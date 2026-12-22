@@ -68,6 +68,16 @@ func lex_next(source: string, offset: int) -> LexToken {
         } else if byte == 47 && lex_byte(source, pos + 1) == 47 {
             pos += 2;
             for lex_byte(source, pos) != 0 && lex_byte(source, pos) != 10 { pos += 1; }
+        } else if byte == 47 && lex_byte(source, pos + 1) == 42 {
+            val opener = pos;
+            pos += 2;
+            for lex_byte(source, pos) != 42 || lex_byte(source, pos + 1) != 47 {
+                if lex_byte(source, pos) == 0 {
+                    compiler_parse_error(opener, 2, "unterminated block comment");
+                }
+                pos += 1;
+            }
+            pos += 2;
         } else {
             break;
         }

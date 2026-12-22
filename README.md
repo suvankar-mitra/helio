@@ -64,6 +64,8 @@ func main() {
 }
 ```
 
+- `//` starts a line comment. `/* ... */` starts a block comment that can
+  span lines. The first `*/` ends the block comment.
 - `val` and parameters are immutable. `var` permits assignment and updates to
   its fields and elements. Blocks provide lexical scopes and allow shadowing.
 - Types are `int` (signed 64-bit), `float` (double), `bool`, `string` (byte

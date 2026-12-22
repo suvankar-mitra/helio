@@ -96,6 +96,20 @@ positive fib "$root/examples/fib.hlo" '55
 '
 positive aggregates "$root/examples/arrays_and_structs.hlo" '15
 '
+cat > "$suite/block-comments.hlo" <<'PROGRAM'
+/* Block comments end at the first */ import/* module */math;
+/**/func/* between tokens */main() {
+    println(8/**//2);
+    println("/* literal */");
+    // The following /* inside a line comment does nothing.
+    println("${isqrt(16) /* } // " /* remain comment text
+        until the first closing delimiter */ + 1}");
+}/* trailing comment */
+PROGRAM
+positive block-comments "$suite/block-comments.hlo" '4
+/* literal */
+5
+'
 positive is-prime-example "$root/examples/is_prime.hlo" '-7: false
 0: false
 1: false
@@ -664,6 +678,14 @@ negative lexer 'func main() { @ }' 1:15 \
     'unexpected character' 'func main() { @ }' '              ^'
 negative unterminated 'func main() { println("hi); }' 1:23 \
     'unterminated string' 'func main() { println("hi); }' '                      ^'
+negative unterminated-block-comment 'func main() {
+  /* missing closing delimiter
+}' 2:3 \
+    'unterminated block comment' '  /* missing closing delimiter' '  ^^'
+negative overlapping-block-comment '/*/' 1:1 \
+    'unterminated block comment' '/*/' '^^'
+negative block-comment-crlf-span "$(printf 'func main() {\r\n  /* first\r\n  */ @\r\n}')" 3:6 \
+    'unexpected character' '  */ @' '     ^'
 negative parser 'func main() { val x = 1 val y = 2; }' 1:25 \
     'expected ;' 'func main() { val x = 1 val y = 2; }' '                        ^^^'
 

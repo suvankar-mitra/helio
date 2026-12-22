@@ -5,6 +5,11 @@ Helio has **14 reserved words**. The
 classify the same spellings. The parser also recognizes
 [contextual forms](#contextual-forms) that the lexer classifies as identifiers.
 
+The lexer treats `//` line comments and `/* ... */` block comments as
+whitespace between tokens. A block comment can span lines and ends at the
+first `*/`. An unterminated block comment is diagnosed at its opening
+`/*`. Inside string text, comment delimiters are ordinary characters.
+
 The syntax boxes use `name` for an identifier, `Expr` for an expression,
 `Type` for a type, and `Block` for a brace-delimited block. Quoted punctuation
 is literal, brackets mark optional syntax, and braces mark repetition. Each

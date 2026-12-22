@@ -8,6 +8,11 @@
       "end": "$"
     },
     {
+      "name": "comment.block.helio",
+      "begin": "/\\*",
+      "end": "\\*/"
+    },
+    {
       "name": "string.quoted.double.helio",
       "begin": "\"",
       "end": "\"|$",

@@ -40,6 +40,7 @@ for `@installed helio`. From Helio's gear menu, choose **Apply Extension to
 all Profiles**, then reload the project window. This shares just the Helio
 extension across profiles.
 
-The editor highlights and toggles Helio's `//` line comments. Highlighting
+The editor highlights and toggles Helio's `//` line comments and
+`/* ... */` block comments. Highlighting
 also covers `$name` and `${expression}` interpolation, `arena` blocks,
 `owned[T]` and `view[T]` annotations, and `import math;`.

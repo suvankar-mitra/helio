@@ -1,6 +1,7 @@
 {
   "comments": {
-    "lineComment": "//"
+    "lineComment": "//",
+    "blockComment": ["/*", "*/"]
   },
   "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
   "autoClosingPairs": [
@@ -11,7 +12,7 @@
   ],
   "surroundingPairs": [["{", "}"], ["[", "]"], ["(", ")"], ["\"", "\""]],
   "indentationRules": {
-    "increaseIndentPattern": "^(?:[^\"/]|\"(?:\\\\.|[^\"\\\\])*\"|/(?!/))*[({\\[]\\s*(?://.*)?$",
+    "increaseIndentPattern": "^(?:[^\"/]|\"(?:\\\\.|[^\"\\\\])*\"|/(?![/*])|/\\*.*?\\*/)*[({\\[]\\s*(?://.*)?$",
     "decreaseIndentPattern": "^\\s*[)\\]}]"
   }
 }

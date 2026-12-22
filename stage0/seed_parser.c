@@ -43,6 +43,18 @@ static Token lex(Program *p) {
                 while (*p->cursor && *p->cursor != '\n') take(p);
                 continue;
             }
+            if (p->cursor[1] == '*') {
+                Span opener = {p->cursor, 2, p->line, p->col, p->parsing};
+                take(p);
+                take(p);
+                while (*p->cursor != '*' || p->cursor[1] != '/') {
+                    if (!*p->cursor) error(p, opener, "unterminated block comment");
+                    take(p);
+                }
+                take(p);
+                take(p);
+                continue;
+            }
             break;
         }
         break;
