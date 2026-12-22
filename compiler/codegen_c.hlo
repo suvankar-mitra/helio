@@ -33,6 +33,8 @@ func emit_type(kind: int, name: string, id: int) -> string {
     if kind == 3 { return "bool"; }
     if kind == 4 { return "HString"; }
     if kind == 5 { return "h_array_" + compiler_int_text(id); }
+    if kind == 7 { return "HArena *"; }
+    if kind == 8 || kind == 9 { return "HView"; }
     "h_t_" + name + "_" + compiler_int_text(id)
 }
 
@@ -45,4 +47,12 @@ func emit_interpolation_part(kind: int, value: string, storage: string) -> strin
 
 func emit_interpolation(parts: string, count: int) -> string {
     "h_interpolate((HString[]){$parts}, $count)"
+}
+
+func emit_memory_call(name: string, first: string, second: string, third: string,
+                      element: string, message: string) -> string {
+    if element != "" {
+        return "$name($first, $second, &$third, sizeof($element), $message)";
+    }
+    "$name($first, $second, $third, $message)"
 }

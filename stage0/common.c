@@ -42,7 +42,7 @@ const char *node_kind_name(NodeKind kind) {
         [N_TEXT] = "text", [N_INTERPOLATION] = "interpolation", [N_NAMED_ARG] = "named_arg",
         [N_UNARY] = "unary", [N_BINARY] = "binary", [N_ASSIGN] = "assign",
         [N_INDEX] = "index", [N_FIELD] = "field", [N_ARRAY] = "array",
-        [N_STRUCT] = "struct", [N_INIT] = "init"
+        [N_STRUCT] = "struct", [N_INIT] = "init", [N_ARENA] = "arena"
     };
     return names[kind];
 }
@@ -100,6 +100,7 @@ void init_program(Program *p) {
         const char *name = names[i];
         p->primitives[i] = (Type){.kind = i, .name = {name, strlen(name), 0, 0}, .declared = true};
     }
+    p->arena_type = (Type){.kind = T_ARENA, .name = {"arena", 5, 0, 0}, .declared = true};
     install_builtins(p);
 }
 
@@ -164,6 +165,16 @@ Type *array_type(Program *program, Type *element, int64_t length) {
     Type *type = allocate(sizeof(*type));
     *type = (Type){.kind = T_ARRAY, .id = ++program->type_id, .element = element,
                    .length = length, .declared = true, .next = program->types};
+    program->types = type;
+    return type;
+}
+
+Type *scoped_type(Program *program, TypeKind kind, Type *element) {
+    if (kind == T_ARENA) return &program->arena_type;
+    for (Type *type = program->types; type; type = type->next)
+        if (type->kind == kind && type->element == element) return type;
+    Type *type = allocate(sizeof(*type));
+    *type = (Type){.kind = kind, .element = element, .declared = true, .next = program->types};
     program->types = type;
     return type;
 }

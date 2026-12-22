@@ -49,6 +49,24 @@ Expected repository layout:
 - **Functions:** `func name(a: int, b: int) -> int { ... }`, recursion, implicit final-expression returns; entry `func main() -> int` or `func main()`.
 - **Aggregates:** Fixed-size typed arrays (`[T; N]` with bounds checks and `.len`) and minimal value structs (`struct Point { ... }`).
 - **Self-hosting I/O builtins (in `helio_rt.h`):** `print`, `println`, `read_file`, `write_file`, `arg_count`, `arg_at`, `exit_code`.
+- **Strings & interpolation:** Immutable strings with `$var` and `${expr}` interpolation; lower in the frontend/codegen to a small stack/arena-backed builder (`helio_rt.h`) with no GC.
+- **Functions:** `func name(a: int, b: int = 0) -> int { ... }`, recursion, implicit final-expression returns, named call arguments, and default parameter values; entry `func main() -> int` or `func main()`.
+
+## Memory Model (Simple, Safe, No GC)
+- **No garbage collector** and **no Rust-style lifetime annotations**.
+- **Value semantics** for primitives, fixed arrays, and structs.
+- **Lexical arenas** (`arena name { ... }`) for dynamic allocations; bulk-freed at block exit.
+- **Move-only owned handles:** Assigning/passing an owned handle marks the source moved; the checker rejects post-move reads.
+- **Scope-depth rule:** Reject returning or storing arenas/views into outer scopes (`depth_of(value) > depth_of(target)`).
+- **Runtime:** Bump-allocator arena + bounds-checked views in `runtime/helio_rt.h`.
+
+## Language Ergonomics (Kotlin-Inspired Additions)
+- **String interpolation:** Support `$ident` and `${expr}` inside string literals for `int`, `float`, `bool`, and `string` (escaped via `\$` or `\\`). Reject unformatted composite/arena types at compile time unless explicitly formatted.
+- **Named arguments:** Allow named call-site arguments (`fn(x: 1, y: 2)`) in addition to positional calls. Keep positional-first with optional trailing named args, and reject duplicate, unknown, or missing required parameters before `cc`.
+- **Default parameter values:** Allow defaults in function signatures (`func connect(host: string = "localhost", port: int = 8080)`).
+  - Defaults must be type-checked against the declared parameter type at definition time.
+  - Because C99 has no native default args, **desugar at the call site** in `checker`/`codegen` by substituting the default expression for any omitted parameter (especially when paired with named args).
+  - Restrict defaults to pure/constant or literal expressions (no side-effecting calls or outer-scope captures) so call-site reordering and evaluation order stay predictable and bug-free.
 
 ## Error Reporting Rules
 - Always include file, line, column, reason, and a caret (`^`) underline on the offending source line.

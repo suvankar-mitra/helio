@@ -510,6 +510,183 @@ negative default-branch-statement 'func f(x: int = if true { 1 } else { return 2
 negative default-assignment 'func f(x: int = (0 = 1)) {} func main() {}' 1:20 \
     'default value must be a constant expression' 'func f(x: int = (0 = 1)) {} func main() {}' '                   ^'
 
+negative arena-view-escape 'func main() { arena a { var out = slice(alloc(a, 1, 0), 0, 1); arena b { out = slice(alloc(b, 1, 1), 0, 1); } } }' 1:80 \
+    'scoped value would escape its arena' 'func main() { arena a { var out = slice(alloc(a, 1, 0), 0, 1); arena b { out = slice(alloc(b, 1, 1), 0, 1); } } }' '                                                                               ^^^^^'
+negative arena-owned-escape 'func main() { arena a { var out = alloc(a, 1, 0); arena b { out = alloc(b, 1, 1); } } }' 1:67 \
+    'scoped value would escape its arena' 'func main() { arena a { var out = alloc(a, 1, 0); arena b { out = alloc(b, 1, 1); } } }' '                                                                  ^^^^^'
+negative arena-branch-escape 'func main() { arena a { var out = slice(alloc(a, 1, 0), 0, 1); arena b { out = if true { out } else { slice(alloc(b, 1, 1), 0, 1) }; } } }' 1:80 \
+    'scoped value would escape its arena' 'func main() { arena a { var out = slice(alloc(a, 1, 0), 0, 1); arena b { out = if true { out } else { slice(alloc(b, 1, 1), 0, 1) }; } } }' '                                                                               ^^'
+negative arena-return-expression 'func f() -> int { arena a { return alloc(a, 1, 0); } } func main() {}' 1:36 \
+    'scoped value would escape its arena' 'func f() -> int { arena a { return alloc(a, 1, 0); } } func main() {}' '                                   ^^^^^'
+negative arena-return-signature 'func leak(items: view[int]) -> view[int] { items } func main() {}' 1:6 \
+    'cannot return a scoped value' 'func leak(items: view[int]) -> view[int] { items } func main() {}' '     ^^^^'
+negative arena-capability 'func main() { arena a { val copy = a; } }' 1:36 \
+    'arena name can only be used by alloc' 'func main() { arena a { val copy = a; } }' '                                   ^'
+negative view-field 'struct S { items: view[int] } func main() {}' 1:12 \
+    'field cannot be a scoped value' 'struct S { items: view[int] } func main() {}' '           ^^^^^'
+negative owned-array-element 'func main() { arena a { val data = alloc(a, 1, 0); val list = [data]; } }' 1:64 \
+    'array element cannot be a scoped value' 'func main() { arena a { val data = alloc(a, 1, 0); val list = [data]; } }' '                                                               ^^^^'
+negative view-read-only 'func main() { arena a { var v = slice(alloc(a, 1, 0), 0, 1); v[0] = 4; } }' 1:67 \
+    'expected an assignable binding, field, or element' 'func main() { arena a { var v = slice(alloc(a, 1, 0), 0, 1); v[0] = 4; } }' '                                                                  ^'
+negative moved-binding 'func main() { arena a { val data = alloc(a, 1, 0); val other = data; println(data.len); } }' 1:78 \
+    'use of moved owned handle '"'"'data'"'"'' 'func main() { arena a { val data = alloc(a, 1, 0); val other = data; println(data.len); } }' '                                                                             ^^^^'
+negative moved-assignment 'func main() { arena a { val data = alloc(a, 1, 0); var other = alloc(a, 1, 1); other = data; println(data[0]); } }' 1:102 \
+    'use of moved owned handle '"'"'data'"'"'' 'func main() { arena a { val data = alloc(a, 1, 0); var other = alloc(a, 1, 1); other = data; println(data[0]); } }' '                                                                                                     ^^^^'
+negative moved-named 'func take(x: owned[int], y: owned[int]) {} func main() { arena a { val data = alloc(a, 1, 0); take(y: data, x: data); } }' 1:112 \
+    'use of moved owned handle '"'"'data'"'"'' 'func take(x: owned[int], y: owned[int]) {} func main() { arena a { val data = alloc(a, 1, 0); take(y: data, x: data); } }' '                                                                                                               ^^^^'
+negative moved-interpolation 'func take(x: owned[int]) -> int { x[0] } func main() { arena a { val data = alloc(a, 1, 0); println("${take(data)} ${data.len}"); } }' 1:118 \
+    'use of moved owned handle '"'"'data'"'"'' 'func take(x: owned[int]) -> int { x[0] } func main() { arena a { val data = alloc(a, 1, 0); println("${take(data)} ${data.len}"); } }' '                                                                                                                     ^^^^'
+negative view-interpolation 'func main() { arena a { val v = slice(alloc(a, 1, 0), 0, 1); println("$v"); } }' 1:72 \
+    'interpolation requires int, float, bool, or string' 'func main() { arena a { val v = slice(alloc(a, 1, 0), 0, 1); println("$v"); } }' '                                                                       ^'
+negative moved-branch 'func take(x: owned[int]) {} func main() { arena a { val data = alloc(a, 1, 0); if arg_count() == 0 { take(data); } println(data.len); } }' 1:124 \
+    'use of moved owned handle '"'"'data'"'"'' 'func take(x: owned[int]) {} func main() { arena a { val data = alloc(a, 1, 0); if arg_count() == 0 { take(data); } println(data.len); } }' '                                                                                                                           ^^^^'
+negative moved-short-circuit 'func take(x: owned[int]) -> bool { true } func main() { arena a { val data = alloc(a, 1, 0); val b = arg_count() == 0 && take(data); println(data.len); } }' 1:142 \
+    'use of moved owned handle '"'"'data'"'"'' 'func take(x: owned[int]) -> bool { true } func main() { arena a { val data = alloc(a, 1, 0); val b = arg_count() == 0 && take(data); println(data.len); } }' '                                                                                                                                             ^^^^'
+negative moved-loop 'func take(x: owned[int]) {} func main() { arena a { val data = alloc(a, 1, 0); for i in 0..2 { take(data); } } }' 1:101 \
+    'cannot move an outer owned handle in a repeating loop' 'func take(x: owned[int]) {} func main() { arena a { val data = alloc(a, 1, 0); for i in 0..2 { take(data); } } }' '                                                                                                    ^^^^'
+negative moved-loop-condition 'func take(x: owned[int]) -> bool { false } func main() { arena a { val data = alloc(a, 1, 0); for take(data) {} } }' 1:104 \
+    'cannot move an outer owned handle in a repeating loop' 'func take(x: owned[int]) -> bool { false } func main() { arena a { val data = alloc(a, 1, 0); for take(data) {} } }' '                                                                                                       ^^^^'
+negative owned-default 'func f(x: owned[int] = alloc(a, 1, 0)) {} func main() {}' 1:24 \
+    'default value must be a constant expression' 'func f(x: owned[int] = alloc(a, 1, 0)) {} func main() {}' '                       ^^^^^'
+
+cat > "$suite/arena-views.hlo" <<'PROGRAM'
+struct Cell { values: [int; 2], weight: float, label: string }
+func read(cells: view[Cell]) -> string {
+    val cell = cells[0];
+    "${cell.values[1]}:${cell.weight}:${cell.label}"
+}
+func main() {
+    arena memory {
+        val flag = alloc(memory, 1, true);
+        val cells: owned[Cell] = alloc(memory, 3, Cell { values: [2, 7], weight: 1.5, label: "ready" });
+        val first = slice(cells, 1, 3);
+        val second = slice(first, 0, 1);
+        val tail = slice(second, 1, 1);
+        val empty = slice(alloc(memory, 0, 0), 0, 0);
+        val large = alloc(memory, 2048, 11);
+        println("${flag[0]} ${first.len} ${tail.len} ${empty.len} ${large[2047]}");
+        println(read(second));
+    }
+}
+PROGRAM
+positive arena-views "$suite/arena-views.hlo" 'true 2 0 0 11
+7:1.5:ready
+'
+
+cat > "$suite/arena-teardown.hlo" <<'PROGRAM'
+func read_before_return() -> int {
+    arena first {
+        arena second { return alloc(second, 2, 21)[1]; }
+    }
+}
+func main() {
+    arena keep {
+        val data = alloc(keep, 1, 5);
+        for n in 0..5 {
+            arena per_iteration {
+                arena nested {
+                    val each = alloc(per_iteration, 1024, n);
+                    if n == 0 { continue; }
+                    if n == 3 { break; }
+                    println(each[0] + data[0]);
+                }
+            }
+        }
+        println(read_before_return());
+        println(data[0]);
+    }
+    arena clean { println(alloc(clean, 1, 42)[0]); }
+}
+PROGRAM
+positive arena-teardown "$suite/arena-teardown.hlo" '6
+7
+21
+5
+42
+'
+
+cat > "$suite/owned-order.hlo" <<'PROGRAM'
+func mark(value: int) -> int { println(value); value }
+func consume(first: owned[int], last: int, offset: int = 4) -> int { first[0] + last + offset }
+func main() {
+    arena memory {
+        val data = alloc(memory, 1, 7);
+        val held = slice(data, 0, 1);
+        var target = alloc(memory, 1, 0);
+        target = data;
+        println("order=${mark(1)},${consume(last: mark(2), first: target)},${held[0]}");
+    }
+}
+PROGRAM
+positive owned-order "$suite/owned-order.hlo" '1
+2
+order=1,13,7
+'
+
+cat > "$suite/owned-branches.hlo" <<'PROGRAM'
+func consume(data: owned[int]) -> int { data[0] }
+func branch(flag: bool) -> int {
+    arena memory {
+        val data = alloc(memory, 1, 9);
+        val joined = if flag { data } else { data };
+        if flag { return consume(joined); }
+        return joined[0] + 1;
+    }
+}
+func main() {
+    println(branch(true));
+    println(branch(false));
+    for n in 0..2 {
+        arena per_iteration { println(consume(alloc(per_iteration, 1, n))); }
+    }
+}
+PROGRAM
+positive owned-branches "$suite/owned-branches.hlo" '9
+10
+0
+1
+'
+
+cat > "$suite/arena-exit.hlo" <<'PROGRAM'
+func main() { arena first { arena second { val a = alloc(second, 5000, 0); exit_code(7); } } }
+PROGRAM
+positive arena-process-exit "$suite/arena-exit.hlo" '' 7
+
+cat > "$suite/arena-runtime.c" <<'PROGRAM'
+#include "helio_rt.h"
+#include <assert.h>
+
+int main(int argc, char **argv) {
+    h_start(argc, argv);
+    HArena *outer = h_arena_init();
+    unsigned char *byte = h_arena_alloc(outer, 1, 1);
+    *byte = 42;
+    double *aligned = h_arena_alloc(outer, sizeof(*aligned), sizeof(*aligned));
+    *aligned = 2.5;
+    HArena *inner = h_arena_init();
+    int initial = 10;
+    HView items = h_arena_fill(inner, 2000, &initial, sizeof(initial), "bad allocation");
+    HView tail = h_view_slice(items, 1999, 2000, "bad slice");
+    int last;
+    h_view_read(tail, 0, &last, "bad index");
+    assert(last == 10);
+    h_arena_reset(inner);
+    assert(inner->chunks == NULL);
+    int *reused = h_arena_alloc(inner, sizeof(*reused), sizeof(*reused));
+    *reused = 17;
+    assert(*reused == 17);
+    h_arena_destroy(inner);
+    assert(*byte == 42 && *aligned == 2.5);
+    h_arena_destroy(outer);
+    assert(h_arenas == NULL);
+}
+PROGRAM
+status_is 0 "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -I"$root/runtime" \
+    "$suite/arena-runtime.c" -o "$suite/arena-runtime"
+status_is 0 "$suite/arena-runtime"
+[ ! -s "$suite/stdout" ] && [ ! -s "$suite/stderr" ] || fail "C arena runtime produced output"
+pass arena-runtime-reset
+
 runtime_failure() {
     label=$1
     source=$2
@@ -540,6 +717,21 @@ runtime_failure nested-bound 'func mark() -> int { println(99); 0 } func main() 
     'array index out of bounds' '                                                                    ^'
 runtime_failure omitted-default-trap 'func f(x: int = 1 / 0) -> int { x } func main() { println(f()); }' 1:19 \
     'integer division by zero or overflow' '                  ^'
+
+runtime_failure view-upper-bound 'func main() { arena a { val v = slice(alloc(a, 2, 0), 0, 1); println(v[1]); } }' 1:71 \
+    'view index out of bounds' '                                                                      ^'
+runtime_failure view-lower-bound 'func main() { arena a { val v = slice(alloc(a, 2, 0), 0, 1); println(v[-1]); } }' 1:71 \
+    'view index out of bounds' '                                                                      ^'
+runtime_failure view-empty-index 'func main() { arena a { val v = slice(alloc(a, 0, 0), 0, 0); println(v[0]); } }' 1:71 \
+    'view index out of bounds' '                                                                      ^'
+runtime_failure view-reversed-slice 'func main() { arena a { slice(alloc(a, 2, 0), 2, 1); } }' 1:25 \
+    'view slice out of bounds' '                        ^^^^^'
+runtime_failure view-slice-upper-bound 'func main() { arena a { slice(alloc(a, 2, 0), 0, 3); } }' 1:25 \
+    'view slice out of bounds' '                        ^^^^^'
+runtime_failure arena-negative-size 'func main() { arena a { alloc(a, -1, 0); } }' 1:25 \
+    'invalid arena allocation count' '                        ^^^^^'
+runtime_failure arena-size-overflow 'func main() { arena a { alloc(a, 9223372036854775807, 0); } }' 1:25 \
+    'invalid arena allocation count' '                        ^^^^^'
 
 status_is 0 "$compiler" build "$root/examples/hello.hlo" -o "$suite/run-output"
 status_is 1 env CC="$suite/missing-cc" "$compiler" build "$root/examples/hello.hlo" -o "$suite/run-output"

@@ -56,7 +56,7 @@ static Token lex(Program *p) {
             {"val", VAL}, {"var", VAR}, {"func", FUNC}, {"struct", STRUCT},
             {"if", IF}, {"else", ELSE}, {"for", FOR}, {"in", IN},
             {"break", BREAK}, {"continue", CONTINUE}, {"return", RETURN},
-            {"true", TRUE}, {"false", FALSE}
+            {"true", TRUE}, {"false", FALSE}, {"arena", ARENA}
         };
         while (letter(*p->cursor) || digit(*p->cursor)) take(p);
         span.len = (size_t)(p->cursor - span.data);
@@ -134,11 +134,23 @@ static uint64_t integer(Program *p, Span span, uint64_t limit) {
 }
 
 static Type *parse_type(Program *p) {
-    if (!accept(p, '[')) return named_type(p, expect(p, ID));
+    if (!accept(p, '[')) {
+        Span name = expect(p, ID);
+        bool owned = is(name, "owned");
+        if ((!owned && !is(name, "view")) || !accept(p, '[')) return named_type(p, name);
+        enter(p);
+        Type *element = parse_type(p);
+        if (element->kind == T_VOID || element->kind >= T_ARENA)
+            error(p, name, "buffer element must be a value type");
+        expect(p, ']');
+        p->depth--;
+        return scoped_type(p, owned ? T_OWNED : T_VIEW, element);
+    }
     Span opener = p->previous.span;
     enter(p);
     Type *element = parse_type(p);
     if (element->kind == T_VOID) error(p, opener, "array element cannot be void");
+    if (element->kind >= T_ARENA) error(p, opener, "array element cannot be a scoped value");
     expect(p, ';');
     Span length_span = expect(p, INTEGER);
     int64_t length = (int64_t)integer(p, length_span, INT64_MAX);
@@ -346,6 +358,11 @@ static Node *statement(Program *p) {
     switch (start.kind) {
     case '{':
         return block(p);
+    case ARENA:
+        advance(p);
+        result = node(N_ARENA, expect(p, ID));
+        result->a = block(p);
+        return result;
     case VAL: case VAR:
         advance(p);
         result = node(N_BIND, expect(p, ID));
@@ -428,6 +445,7 @@ static Field *fields(Program *p, int closing, bool structure) {
         expect(p, ':');
         Type *type = parse_type(p);
         if (type->kind == T_VOID) error(p, name, "%s cannot be void", structure ? "field" : "parameter");
+        if (structure && type->kind >= T_ARENA) error(p, name, "field cannot be a scoped value");
         Field *field = allocate(sizeof(*field));
         *field = (Field){.name = name, .type = type};
         if (!structure && accept(p, '=')) field->default_value = expression(p, 1);

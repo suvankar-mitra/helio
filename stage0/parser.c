@@ -56,7 +56,7 @@ bool h_compiler_valid_float(int64_t start, int64_t width) {
 
 int64_t h_compiler_node(HString tag, int64_t start, int64_t width) {
     Span name = {tag.data, tag.len, 0, 0};
-    for (int i = N_BLOCK; i <= N_NAMED_ARG; i++) {
+    for (int i = N_BLOCK; i <= N_ARENA; i++) {
         if (is(name, node_kind_name((NodeKind)i))) {
             Node *node = allocate(sizeof(*node));
             *node = (Node){.kind = (NodeKind)i, .span = compiler_span(start, width)};
@@ -109,6 +109,16 @@ int64_t h_compiler_array_type(int64_t element, int64_t length, int64_t start, in
 bool h_compiler_type_is_void(int64_t id) {
     Type *type = record(id, HANDLE_TYPE);
     return type->kind == T_VOID;
+}
+
+int64_t h_compiler_parse_type_kind(int64_t id) {
+    Type *type = record(id, HANDLE_TYPE);
+    return type->kind;
+}
+
+int64_t h_compiler_parse_buffer_type(bool owned, int64_t element) {
+    Type *type = scoped_type(bridge->program, owned ? T_OWNED : T_VIEW, record(element, HANDLE_TYPE));
+    return handle(type, HANDLE_TYPE);
 }
 
 bool h_compiler_type_declared(int64_t id) {

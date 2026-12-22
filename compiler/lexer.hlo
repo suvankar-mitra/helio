@@ -6,7 +6,7 @@ func lex_kind(label: string) -> int {
     val labels = ["end of file", "identifier", "integer", "float", "string",
                   "val", "var", "func", "struct", "if", "else", "for", "in",
                   "break", "continue", "return", "true", "false", "->", "..",
-                  "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "string part"];
+                  "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "string part", "arena"];
     for i in 0..labels.len {
         if label == labels[i] { return 256 + i; }
     }
@@ -82,7 +82,7 @@ func lex_next(source: string, offset: int) -> LexToken {
         pos = lex_ident_end(source, pos);
         val keyword = lex_kind(compiler_text_slice(source, start, pos));
         // Among identifiers, only the reserved words have special token kinds.
-        kind = if keyword >= 261 && keyword <= 273 { keyword } else { 257 };
+        kind = if (keyword >= 261 && keyword <= 273) || keyword == lex_kind("arena") { keyword } else { 257 };
     } else if lex_digit(byte) {
         kind = 258;
         for lex_digit(lex_byte(source, pos)) { pos += 1; }

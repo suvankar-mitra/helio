@@ -25,16 +25,35 @@ typedef struct {
     size_t len, capacity;
 } HBuffer;
 
+typedef struct HArenaChunk {
+    struct HArenaChunk *next;
+    unsigned char *data;
+    size_t used, capacity;
+} HArenaChunk;
+
+typedef struct HArena {
+    struct HArena *outer;
+    HArenaChunk *chunks;
+} HArena;
+
+typedef struct {
+    const unsigned char *data;
+    size_t len, stride;
+} HView;
+
 #if defined(HELIO_RUNTIME_DEFINE)
 HAllocation *h_allocations;
+HArena *h_arenas;
 int h_argc;
 char **h_argv;
 #elif defined(HELIO_RUNTIME_SHARED)
 extern HAllocation *h_allocations;
+extern HArena *h_arenas;
 extern int h_argc;
 extern char **h_argv;
 #else
 static HAllocation *h_allocations;
+static HArena *h_arenas;
 static int h_argc;
 static char **h_argv;
 #endif
@@ -44,7 +63,83 @@ static inline void h_fail(const char *message) {
     exit(1);
 }
 
+static inline HArena *h_arena_init(void) {
+    HArena *arena = malloc(sizeof(*arena));
+    if (!arena) h_fail("out of memory");
+    *arena = (HArena){h_arenas, NULL};
+    h_arenas = arena;
+    return arena;
+}
+
+static inline void h_arena_reset(HArena *arena) {
+    while (arena->chunks) {
+        HArenaChunk *chunk = arena->chunks;
+        arena->chunks = chunk->next;
+        free(chunk->data);
+        free(chunk);
+    }
+}
+
+static inline void h_arena_destroy(HArena *arena) {
+    if (arena != h_arenas) h_fail("internal error: arena teardown out of order");
+    h_arena_reset(arena);
+    h_arenas = arena->outer;
+    free(arena);
+}
+
+// malloc aligns the chunk base for C99 object types. alignment is an
+// offset multiple that preserves the alignment required by the object.
+static inline void *h_arena_alloc(HArena *arena, size_t size, size_t alignment) {
+    HArenaChunk *chunk = arena->chunks;
+    if (!size || !alignment) h_fail("internal error: invalid arena allocation");
+    if (chunk) {
+        size_t remainder = chunk->used % alignment;
+        size_t padding = remainder ? alignment - remainder : 0;
+        size_t available = chunk->capacity - chunk->used;
+        if (padding <= available && size <= available - padding) {
+            size_t offset = chunk->used + padding;
+            chunk->used = offset + size;
+            return chunk->data + offset;
+        }
+    }
+
+    size_t capacity = size < 4096 ? 4096 : size;
+    chunk = malloc(sizeof(*chunk));
+    if (!chunk) h_fail("out of memory");
+    unsigned char *data = malloc(capacity);
+    if (!data) {
+        free(chunk);
+        h_fail("out of memory");
+    }
+    *chunk = (HArenaChunk){arena->chunks, data, size, capacity};
+    arena->chunks = chunk;
+    return data;
+}
+
+static inline HView h_arena_fill(HArena *arena, int64_t count, const void *initial,
+                                 size_t stride, const char *message) {
+    if (count < 0 || !stride || (uint64_t)count > SIZE_MAX / stride) h_fail(message);
+    if (!count) return (HView){NULL, 0, stride};
+    // An element's size preserves its alignment, just as it does in an array.
+    unsigned char *data = h_arena_alloc(arena, (size_t)count * stride, stride);
+    for (size_t i = 0; i < (size_t)count; i++) memcpy(data + i * stride, initial, stride);
+    return (HView){data, (size_t)count, stride};
+}
+
+static inline HView h_view_slice(HView view, int64_t start, int64_t end, const char *message) {
+    if (start < 0 || end < start || (uint64_t)end > view.len) h_fail(message);
+    if (start) view.data += (size_t)start * view.stride;
+    view.len = (size_t)(end - start);
+    return view;
+}
+
+static inline void h_view_read(HView view, int64_t index, void *result, const char *message) {
+    if (index < 0 || (uint64_t)index >= view.len) h_fail(message);
+    memcpy(result, view.data + (size_t)index * view.stride, view.stride);
+}
+
 static inline void h_cleanup(void) {
+    while (h_arenas) h_arena_destroy(h_arenas);
     while (h_allocations) {
         HAllocation *allocation = h_allocations;
         h_allocations = allocation->next;

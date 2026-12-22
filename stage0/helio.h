@@ -12,12 +12,14 @@ typedef struct {
 enum {
     END = 256, ID, INTEGER, REAL, STRING,
     VAL, VAR, FUNC, STRUCT, IF, ELSE, FOR, IN, BREAK, CONTINUE, RETURN,
-    TRUE, FALSE, ARROW, RANGE, EQ, NE, LE, GE, AND, OR, ADD_EQ, SUB_EQ, STRING_PART
+    TRUE, FALSE, ARROW, RANGE, EQ, NE, LE, GE, AND, OR, ADD_EQ, SUB_EQ, STRING_PART, ARENA
 };
 
 typedef struct { int kind; Span span; } Token;
 
-typedef enum { T_VOID, T_INT, T_FLOAT, T_BOOL, T_STRING, T_ARRAY, T_STRUCT } TypeKind;
+typedef enum {
+    T_VOID, T_INT, T_FLOAT, T_BOOL, T_STRING, T_ARRAY, T_STRUCT, T_ARENA, T_OWNED, T_VIEW
+} TypeKind;
 typedef struct Type Type;
 typedef struct Field Field;
 typedef struct Node Node;
@@ -50,7 +52,7 @@ typedef enum {
     N_BLOCK, N_BIND, N_EXPR, N_IF_STMT, N_LOOP, N_RANGE, N_BREAK, N_CONTINUE, N_RETURN,
     N_INT, N_REAL, N_STRING, N_BOOL, N_NAME, N_CALL, N_IF_EXPR,
     N_UNARY, N_BINARY, N_ASSIGN, N_INDEX, N_FIELD, N_ARRAY, N_STRUCT, N_INIT,
-    N_TEXT, N_INTERPOLATION, N_NAMED_ARG
+    N_TEXT, N_INTERPOLATION, N_NAMED_ARG, N_ARENA
 } NodeKind;
 typedef struct Symbol Symbol;
 typedef struct Function Function;
@@ -65,6 +67,7 @@ struct Node {
     Field *parameter;
     Span name;
     int op;
+    int64_t origin_depth;
     bool mutable, stops;
 #ifdef HELIO_HOSTED
     int64_t check_handle;
@@ -76,6 +79,8 @@ struct Symbol {
     bool mutable;
     unsigned id;
     Symbol *next;
+    int64_t scope_depth, origin_depth;
+    bool moved;
 #ifdef HELIO_HOSTED
     int64_t check_handle;
 #endif
@@ -105,7 +110,7 @@ typedef struct {
     size_t source_len;
     int line, col;
     Token current, previous;
-    Type primitives[5], *types;
+    Type primitives[5], arena_type, *types;
     Function *functions, *entry;
     unsigned type_id, symbol_id, temp_id;
     int order, depth;
@@ -126,6 +131,7 @@ void error(Program *program, Span span, const char *pattern, ...);
 const char *spelling(int kind);
 Type *primitive(Program *program, TypeKind kind);
 Type *array_type(Program *program, Type *element, int64_t length);
+Type *scoped_type(Program *program, TypeKind kind, Type *element);
 Field *find_field(Type *type, Span name);
 Function *find_function(Program *program, Span name);
 void install_builtins(Program *program);

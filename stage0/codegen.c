@@ -3,9 +3,15 @@
 
 #include <stdarg.h>
 
+typedef struct ArenaScope {
+    const char *name;
+    struct ArenaScope *outer;
+} ArenaScope;
+
 typedef struct {
     const char *exit_label, *step_label;
     bool breaks, continues;
+    ArenaScope *arena_boundary;
 } Loop;
 
 typedef struct {
@@ -13,6 +19,7 @@ typedef struct {
     Buffer *out;
     unsigned indent;
     Loop *loop;
+    ArenaScope *arena;
 } Code;
 
 static void line(Code *code, const char *pattern, ...) {
@@ -42,6 +49,8 @@ static const char *c_type(Type *type) {
     if (type->kind < T_ARRAY) return names[type->kind];
     if (type->kind == T_STRUCT)
         return format("h_t_%.*s_%u", (int)type->name.len, type->name.data, type->id);
+    if (type->kind == T_ARENA) return "HArena *";
+    if (type->kind == T_OWNED || type->kind == T_VIEW) return "HView";
     return format("h_array_%u", type->id);
 #endif
 }
@@ -160,6 +169,8 @@ HString h_f_emit_unit(HString types, HString declarations, HString functions, bo
                       bool internal);
 HString h_f_emit_interpolation_part(int64_t kind, HString value, HString storage);
 HString h_f_emit_interpolation(HString parts, int64_t count);
+HString h_f_emit_memory_call(HString name, HString first, HString second, HString third,
+                             HString element, HString message);
 #endif
 
 static const char *binary(Code *code, Span span, int op, Type *type,
@@ -203,9 +214,32 @@ static const char *place(Code *code, Node *node) {
     return format("*%s", address);
 }
 
+static const char *memory_call(Code *code, Node *node, const char *name) {
+    bool allocates = strcmp(name, "h_arena_fill") == 0;
+    const char *first = freeze(code, node->a);
+    const char *second = freeze(code, node->a->next);
+    const char *third = freeze(code, node->a->next->next);
+    const char *element = allocates ? c_type(node->type->element) : "";
+    const char *message = trap(code, node->span,
+        allocates ? "invalid arena allocation count" : "view slice out of bounds");
+#ifdef HELIO_HOSTED
+    const char *invocation = h_f_emit_memory_call(h_string(name, strlen(name)),
+        h_string(first, strlen(first)), h_string(second, strlen(second)), h_string(third, strlen(third)),
+        h_string(element, strlen(element)), h_string(message, strlen(message))).data;
+#else
+    const char *invocation = allocates ?
+        format("%s(%s, %s, &%s, sizeof(%s), %s)",
+               name, first, second, third, element, message) :
+        format("%s(%s, %s, %s, %s)", name, first, second, third, message);
+#endif
+    return save(code, node->type, invocation);
+}
+
 static const char *call(Code *code, Node *node) {
     Buffer args = {0};
     const char *name = function_name(node->function);
+    if (node->function->native && (strcmp(name, "h_arena_fill") == 0 || strcmp(name, "h_view_slice") == 0))
+        return memory_call(code, node, name);
     if (node->function->native && (strcmp(name, "print") == 0 || strcmp(name, "println") == 0)) {
         static const char *suffixes[] = {"", "int", "float", "bool", "string"};
         Node *value = node->arguments[0];
@@ -297,12 +331,13 @@ static const char *expression(Code *code, Node *node) {
     case N_ASSIGN: {
         const char *target = place(code, node->a);
         const char *address = temp(code);
-        line(code, "%s *%s = &(%s);", c_type(node->type), address, target);
+        line(code, "%s *%s = &(%s);", c_type(node->a->type), address, target);
         const char *old = NULL;
         if (node->op != '=') old = save(code, node->type, format("*%s", address));
         const char *value = expression(code, node->b);
         if (old) value = binary(code, node->span, node->op == ADD_EQ ? '+' : '-', node->type, old, value);
         line(code, "*%s = %s;", address, value);
+        if (node->type->kind == T_VOID) return NULL;
         return format("*%s", address);
     }
     case N_ARRAY: case N_STRUCT: {
@@ -321,7 +356,13 @@ static const char *expression(Code *code, Node *node) {
     }
     case N_INDEX: {
         const char *array = freeze(code, node->a);
-        return index_expression(code, node, array);
+        if (node->a->type->kind == T_ARRAY) return index_expression(code, node, array);
+        const char *index = freeze(code, node->b);
+        const char *result = temp(code);
+        line(code, "%s %s;", c_type(node->type), result);
+        line(code, "h_view_read(%s, %s, &%s, %s);", array, index, result,
+             trap(code, node->span, "view index out of bounds"));
+        return result;
     }
     case N_FIELD:
         if (node->a->type->kind == T_ARRAY) {
@@ -329,6 +370,8 @@ static const char *expression(Code *code, Node *node) {
             return format("INT64_C(%" PRId64 ")", node->a->type->length);
         } else {
             const char *base = expression(code, node->a);
+            if (node->a->type->kind == T_OWNED || node->a->type->kind == T_VIEW)
+                return format("((int64_t)(%s).len)", base);
             return format("(%s).%s", base, field_name(node->span));
         }
     case N_IF_STMT:
@@ -348,7 +391,13 @@ static const char *expression(Code *code, Node *node) {
 
 static Loop loop_labels(Code *code) {
     const char *id = temp(code);
-    return (Loop){.exit_label = format("%s_exit", id), .step_label = format("%s_step", id)};
+    return (Loop){.exit_label = format("%s_exit", id), .step_label = format("%s_step", id),
+                  .arena_boundary = code->arena};
+}
+
+static void teardown(Code *code, ArenaScope *boundary) {
+    for (ArenaScope *arena = code->arena; arena != boundary; arena = arena->outer)
+        line(code, "h_arena_destroy(%s);", arena->name);
 }
 
 static void loop_body(Code *code, Node *body, Loop *loop) {
@@ -380,6 +429,19 @@ static void statement(Code *code, Node *node) {
         code->indent--;
         line(code, "}");
         break;
+    case N_ARENA: {
+        ArenaScope arena = {.name = symbol_name(node->symbol), .outer = code->arena};
+        line(code, "{");
+        code->indent++;
+        line(code, "HArena *%s = h_arena_init();", arena.name);
+        code->arena = &arena;
+        block(code, node->a, NULL, false);
+        if (!node->stops) teardown(code, arena.outer);
+        code->arena = arena.outer;
+        code->indent--;
+        line(code, "}");
+        break;
+    }
     case N_LOOP: {
         line(code, "for (;;) {");
         code->indent++;
@@ -401,14 +463,19 @@ static void statement(Code *code, Node *node) {
     }
     case N_BREAK:
         code->loop->breaks = true;
+        teardown(code, code->loop->arena_boundary);
         line(code, "goto %s;", code->loop->exit_label);
         break;
     case N_CONTINUE:
         code->loop->continues = true;
+        teardown(code, code->loop->arena_boundary);
         line(code, "goto %s;", code->loop->step_label);
         break;
     case N_RETURN: {
         const char *value = node->a ? expression(code, node->a) : NULL;
+        if (node->a && node->a->stops) break;
+        if (value && code->arena) value = save(code, node->a->type, value);
+        teardown(code, NULL);
         if (value) line(code, "return %s;", value);
         else line(code, "return;");
         break;
