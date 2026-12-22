@@ -10,11 +10,12 @@ trap 'exit 143' TERM
 cd "$root"
 "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Iruntime \
     -DHELIO_RUNTIME_SHARED "-DHELIO_ROOT=\"$root\"" \
-    stage0/common.c stage0/parser.c stage0/checker.c stage0/codegen.c stage0/driver.c \
+    stage0/common.c stage0/seed_parser.c stage0/checker.c stage0/codegen.c stage0/driver.c \
     -o "$work/helio_stage0"
 
 bundle="$work/compiler.hlo"
-cat compiler/diagnostics.hlo compiler/checker.hlo compiler/codegen_c.hlo compiler/driver.hlo > "$bundle"
+cat compiler/diagnostics.hlo compiler/lexer.hlo compiler/parser.hlo \
+    compiler/checker.hlo compiler/codegen_c.hlo compiler/driver.hlo > "$bundle"
 
 "$work/helio_stage0" build "$bundle" -o "$work/helio_stage1" --bootstrap-compiler
 echo 'Built Stage 1 with Stage 0'
@@ -36,4 +37,4 @@ cmp "$work/suite.1" "$work/suite.2"
 diff -r "$work/corpus.0" "$work/corpus.1"
 diff -r "$work/corpus.1" "$work/corpus.2"
 echo 'PASS: compiler C, fixture C, diagnostics and native behavior agree across Stages 0–2'
-echo 'Host C retained: lexer, parser, AST traversal and storage, statement lowering, and process/file bridge'
+echo 'Hosted C retained: AST and span storage, float validation, checker traversal, C99 lowering, and process/file I/O'

@@ -1,7 +1,7 @@
 #ifndef HELIO_SEED_H
 #define HELIO_SEED_H
 
-#include <stdint.h>
+#include "helio_rt.h"
 
 typedef struct {
     const char *data;
@@ -69,13 +69,11 @@ struct Function {
     Function *next;
 };
 
-typedef struct {
-    char *data;
-    size_t len, capacity;
-} Buffer;
+typedef HBuffer Buffer;
 
 typedef struct {
     const char *source, *path, *cursor;
+    size_t source_len;
     int line, col;
     Token current, previous;
     Type primitives[5], *types;
@@ -100,6 +98,9 @@ Field *find_field(Type *type, Span name);
 Function *find_function(Program *program, Span name);
 void install_builtins(Program *program);
 void parse(Program *program);
+void init_program(Program *program);
+Type *named_type(Program *program, Span name);
+bool valid_float(Span span);
 void check(Program *program);
 void generate(Program *program, Buffer *output);
 

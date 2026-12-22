@@ -1,6 +1,8 @@
 #include "helio_rt.h"
 #include "helio.h"
 
+#include <errno.h>
+#include <math.h>
 #include <stdarg.h>
 
 void *allocate(size_t len) {
@@ -32,15 +34,8 @@ void append(Buffer *buffer, const char *pattern, ...) {
     va_copy(copy, args);
     int length = vsnprintf(NULL, 0, pattern, copy);
     va_end(copy);
-    if (length < 0 || (size_t)length >= SIZE_MAX - buffer->len) h_fail("formatting failed");
-    size_t needed = buffer->len + (size_t)length + 1;
-    if (needed > buffer->capacity) {
-        size_t capacity = needed <= SIZE_MAX / 2 ? needed * 2 : needed;
-        char *data = h_allocate(capacity);
-        if (buffer->len) memcpy(data, buffer->data, buffer->len);
-        buffer->data = data;
-        buffer->capacity = capacity;
-    }
+    if (length < 0) h_fail("formatting failed");
+    h_buffer_reserve(buffer, (size_t)length + 1);
     vsnprintf(buffer->data + buffer->len, buffer->capacity - buffer->len, pattern, args);
     va_end(args);
     buffer->len += (size_t)length;
@@ -52,6 +47,32 @@ bool same(Span lhs, Span rhs) {
 
 bool is(Span span, const char *name) {
     return same(span, (Span){name, strlen(name), 0, 0});
+}
+
+bool valid_float(Span span) {
+    errno = 0;
+    double value = strtod(span.data, NULL);
+    return isfinite(value) && (errno != ERANGE || value != 0);
+}
+
+void init_program(Program *p) {
+    static const char *names[] = {"void", "int", "float", "bool", "string"};
+    for (int i = T_VOID; i <= T_STRING; i++) {
+        const char *name = names[i];
+        p->primitives[i] = (Type){.kind = i, .name = {name, strlen(name), 0, 0}, .declared = true};
+    }
+    install_builtins(p);
+}
+
+Type *named_type(Program *p, Span name) {
+    for (int i = T_VOID; i <= T_STRING; i++)
+        if (same(p->primitives[i].name, name)) return &p->primitives[i];
+    for (Type *type = p->types; type; type = type->next)
+        if (type->kind == T_STRUCT && same(type->name, name)) return type;
+    Type *type = allocate(sizeof(*type));
+    *type = (Type){.kind = T_STRUCT, .id = ++p->type_id, .name = name, .next = p->types};
+    p->types = type;
+    return type;
 }
 
 Span whole(Program *program) {
@@ -118,4 +139,26 @@ Function *find_function(Program *program, Span name) {
     for (Function *function = program->functions; function; function = function->next)
         if (same(function->name, name)) return function;
     return NULL;
+}
+
+const char *spelling(int kind) {
+    switch (kind) {
+    case END: return "end of file";
+    case ID: return "identifier";
+    case INTEGER: return "integer";
+    case REAL: return "float";
+    case STRING: return "string";
+    case ARROW: return "->";
+    case RANGE: return "..";
+    case EQ: return "==";
+    case NE: return "!=";
+    case LE: return "<=";
+    case GE: return ">=";
+    case AND: return "&&";
+    case OR: return "||";
+    case ADD_EQ: return "+=";
+    case SUB_EQ: return "-=";
+    case IN: return "in";
+    default: return kind < 128 ? format("%c", kind) : "token";
+    }
 }

@@ -13,9 +13,17 @@ typedef struct {
     size_t len;
 } HString;
 
-typedef struct HAllocation {
-    struct HAllocation *next;
+typedef union HAllocation {
+    union HAllocation *next;
+    long double alignment;
+    int64_t integer_alignment;
+    void *pointer_alignment;
 } HAllocation;
+
+typedef struct {
+    char *data;
+    size_t len, capacity;
+} HBuffer;
 
 #if defined(HELIO_RUNTIME_DEFINE)
 HAllocation *h_allocations;
@@ -65,6 +73,47 @@ static inline char *h_allocate(size_t len) {
     return data;
 }
 
+static inline int64_t h_text_size(HString text) {
+    if (text.len > INT64_MAX) h_fail("string too large");
+    return (int64_t)text.len;
+}
+
+static inline int64_t h_text_byte(HString text, int64_t index) {
+    if (index < 0 || (uint64_t)index >= text.len) h_fail("string byte index out of bounds");
+    return (unsigned char)text.data[index];
+}
+
+// A byte slice borrows the source allocation and need not end in a NUL.
+static inline HString h_text_slice(HString text, int64_t start, int64_t end) {
+    if (start < 0 || end < start || (uint64_t)end > text.len)
+        h_fail("string slice out of bounds");
+    return h_string(text.data + start, (size_t)(end - start));
+}
+
+static inline void h_buffer_reserve(HBuffer *buffer, size_t extra) {
+    if (extra > SIZE_MAX - buffer->len) h_fail("buffer too large");
+    size_t needed = buffer->len + extra;
+    if (needed <= buffer->capacity) return;
+    size_t capacity = buffer->capacity ? buffer->capacity : 64;
+    while (capacity < needed) {
+        if (capacity > SIZE_MAX / 2) {
+            capacity = needed;
+            break;
+        }
+        capacity *= 2;
+    }
+    char *data = h_allocate(capacity);
+    if (buffer->len) memcpy(data, buffer->data, buffer->len);
+    buffer->data = data;
+    buffer->capacity = capacity;
+}
+
+static inline void h_buffer_push(HBuffer *buffer, const void *data, size_t len) {
+    h_buffer_reserve(buffer, len);
+    if (len) memcpy(buffer->data + buffer->len, data, len);
+    buffer->len += len;
+}
+
 static inline HString h_concat(HString lhs, HString rhs) {
     if (lhs.len > SIZE_MAX - rhs.len) h_fail("string too large");
     size_t len = lhs.len + rhs.len;
@@ -91,7 +140,9 @@ static inline void h_newline(void) { putchar('\n'); }
 
 static inline const char *h_path(HString path) {
     if (memchr(path.data, 0, path.len)) h_fail("file path contains a NUL byte");
-    return path.data;
+    char *terminated = h_allocate(path.len);
+    memcpy(terminated, path.data, path.len);
+    return terminated;
 }
 
 static inline HString h_read_file(HString path) {

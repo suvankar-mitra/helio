@@ -253,6 +253,19 @@ negative unterminated 'func main() { println("hi); }' 1:23 \
 negative parser 'func main() { val x = 1 val y = 2; }' 1:25 \
     'expected ;' 'func main() { val x = 1 val y = 2; }' '                        ^^^'
 
+negative invalid-escape 'func main() { println("bad\q"); }' 1:27 \
+    'invalid string escape' 'func main() { println("bad\q"); }' '                          ^^'
+negative missing-exponent 'func main() { println(1e+); }' 1:23 \
+    'expected exponent digits' 'func main() { println(1e+); }' '                      ^'
+negative integer-too-large 'func main() { println(9223372036854775808); }' 1:23 \
+    'integer literal out of range' 'func main() { println(9223372036854775808); }' '                      ^^^^^^^^^^^^^^^^^^^'
+negative integer-too-small 'func main() { println(-9223372036854775809); }' 1:24 \
+    'integer literal out of range' 'func main() { println(-9223372036854775809); }' '                       ^^^^^^^^^^^^^^^^^^^'
+negative lazy-lexing 'func main() { val 3 = 0; @ }' 1:19 \
+    'expected identifier' 'func main() { val 3 = 0; @ }' '                  ^'
+negative crlf-span "$(printf '// comment\r\nfunc main() {\r\n\t@\r\n}')" 3:2 \
+    'unexpected character' "$(printf '\t@')" "$(printf '\t^')"
+
 runtime_failure() {
     label=$1
     source=$2
@@ -310,8 +323,8 @@ status_is 1 env TMPDIR="$suite/private-tmp" CC="$suite/missing-cc" \
 pass temp-cleanup
 
 version=$(sed -n 's/^#define HELIO_VERSION "\([^"]*\)"$/\1/p' "$root/stage0/version.h")
-printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' ||
-    fail "expected a major.minor.patch version in stage0/version.h"
+printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-dev)?$' ||
+    fail "expected a major.minor.patch version with optional -dev in stage0/version.h"
 printf 'helio %s\n' "$version" > "$suite/expected"
 status_is 0 env CC="$suite/missing-cc" "$compiler" --version
 cmp -s "$suite/expected" "$suite/stdout" && [ ! -s "$suite/stderr" ] ||

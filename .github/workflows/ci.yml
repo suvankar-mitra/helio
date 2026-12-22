@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ matrix.os }} / ${{ matrix.cc }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            cc: clang
+          - os: ubuntu-latest
+            cc: gcc
+    env:
+      CC: ${{ matrix.cc }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the seed compiler
+        run: make test
+      - name: Verify bootstrap parity
+        run: sh tests/bootstrap.sh
+      - name: Run benchmarks
+        run: sh benchmarks/run.sh

@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #ifdef __APPLE__
+// Darwin's headers expose POSIX mkdtemp through this feature macro.
 #define _DARWIN_C_SOURCE
 #endif
 #define HELIO_RUNTIME_DEFINE
@@ -22,12 +23,6 @@ static const char *const support_sources[] = {
 };
 
 static HString string(const char *text) { return h_string(text, strlen(text)); }
-
-int64_t h_compiler_text_size(HString text) { return (int64_t)text.len; }
-
-int64_t h_compiler_text_byte(HString text, int64_t index) {
-    return (unsigned char)text.data[h_index(index, text.len, "invalid compiler text offset")];
-}
 
 HString h_compiler_int_text(int64_t value) { return string(format("%" PRId64, value)); }
 
@@ -62,7 +57,9 @@ static HString source_text(const char *path) {
 HString h_compiler_emit(HString path, bool internal) {
     const char *filename = h_path(path);
     HString source = source_text(filename);
-    Program program = {.source = source.data, .path = filename, .internal = internal};
+    Program program = {
+        .source = source.data, .source_len = source.len, .path = filename, .internal = internal
+    };
     Buffer output = {0};
     parse(&program);
     check(&program);

@@ -1,474 +1,201 @@
-#include "helio_rt.h"
+#include "helio_host.h"
 #include "helio.h"
 
-#include <errno.h>
-#include <math.h>
+// A bridge for the hosted frontend. The seed grammar is linked only into Stage 0.
+typedef enum { HANDLE_NODE, HANDLE_TYPE, HANDLE_FIELD } HandleKind;
 
-static bool digit(char ch) { return ch >= '0' && ch <= '9'; }
-static bool letter(char ch) {
-    return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_';
-}
+typedef struct {
+    void *record;
+    HandleKind kind;
+} Handle;
 
-static char take(Program *p) {
-    char ch = *p->cursor++;
-    if (ch == '\n') {
-        p->line++;
-        p->col = 1;
-    } else {
-        p->col++;
+typedef struct {
+    Program *program;
+    HBuffer line_starts, handles;
+    Function **function_tail;
+    int64_t slots[4];
+} ParseBridge;
+
+static ParseBridge *bridge;
+
+void h_f_parse_source(HString source);
+
+static Span compiler_span(int64_t start, int64_t width) {
+    Program *p = bridge->program;
+    if (start < 0 || (uint64_t)start > p->source_len || width < 0 ||
+        (uint64_t)width > p->source_len - (size_t)start + 1)
+        h_fail("internal error: invalid source span");
+
+    size_t low = 0, high = bridge->line_starts.len / sizeof(size_t);
+    const size_t *offsets = (const size_t *)bridge->line_starts.data;
+    while (high - low > 1) {
+        size_t mid = low + (high - low) / 2;
+        if (offsets[mid] <= (uint64_t)start) low = mid;
+        else high = mid;
     }
-    return ch;
+    return (Span){p->source + start, (size_t)width,
+                  (int)(low + 1), (int)((size_t)start - offsets[low] + 1)};
 }
 
-static Token lex(Program *p) {
-    for (;;) {
-        switch (*p->cursor) {
-        case ' ': case '\t': case '\r': case '\n':
-            take(p);
-            continue;
-        case '/':
-            if (p->cursor[1] == '/') {
-                while (*p->cursor && *p->cursor != '\n') take(p);
-                continue;
-            }
-            break;
+static int64_t handle(void *record, HandleKind kind) {
+    Handle entry = {record, kind};
+    h_buffer_push(&bridge->handles, &entry, sizeof(entry));
+    return (int64_t)(bridge->handles.len / sizeof(entry));
+}
+
+static void *record(int64_t id, HandleKind kind) {
+    if (id == 0) return NULL;
+    size_t count = bridge->handles.len / sizeof(Handle);
+    if (id < 0 || (uint64_t)id > count) h_fail("internal error: invalid parser handle");
+    const Handle *entries = (const Handle *)bridge->handles.data;
+    const Handle *entry = &entries[id - 1];
+    if (entry->kind != kind) h_fail("internal error: wrong parser handle type");
+    return entry->record;
+}
+
+void h_compiler_parse_error(int64_t start, int64_t width, HString message) {
+    error(bridge->program, compiler_span(start, width), "%.*s", (int)message.len, message.data);
+}
+
+int64_t h_compiler_parse_get(int64_t slot) {
+    return bridge->slots[h_index(slot, 4, "internal error: invalid parser slot")];
+}
+
+void h_compiler_parse_set(int64_t slot, int64_t value) {
+    bridge->slots[h_index(slot, 4, "internal error: invalid parser slot")] = value;
+}
+
+bool h_compiler_valid_float(int64_t start, int64_t width) {
+    return valid_float(compiler_span(start, width));
+}
+
+int64_t h_compiler_node(HString tag, int64_t start, int64_t width) {
+    static const char *const tags[] = {
+        [N_BLOCK] = "block", [N_BIND] = "bind", [N_EXPR] = "expr",
+        [N_IF_STMT] = "if_stmt", [N_LOOP] = "loop", [N_RANGE] = "range",
+        [N_BREAK] = "break", [N_CONTINUE] = "continue", [N_RETURN] = "return",
+        [N_INT] = "int", [N_REAL] = "real", [N_STRING] = "string", [N_BOOL] = "bool",
+        [N_NAME] = "name", [N_CALL] = "call", [N_IF_EXPR] = "if_expr",
+        [N_UNARY] = "unary", [N_BINARY] = "binary", [N_ASSIGN] = "assign",
+        [N_INDEX] = "index", [N_FIELD] = "field", [N_ARRAY] = "array",
+        [N_STRUCT] = "struct", [N_INIT] = "init"
+    };
+    Span name = {tag.data, tag.len, 0, 0};
+    for (size_t i = 0; i < sizeof(tags) / sizeof(tags[0]); i++) {
+        if (tags[i] && is(name, tags[i])) {
+            Node *node = allocate(sizeof(*node));
+            *node = (Node){.kind = (NodeKind)i, .span = compiler_span(start, width)};
+            return handle(node, HANDLE_NODE);
         }
-        break;
     }
-    Span span = {p->cursor, 1, p->line, p->col};
-    if (!*p->cursor) return (Token){END, span};
-    char ch = take(p);
-    int kind = (unsigned char)ch;
-    if (letter(ch)) {
-        static const struct { const char *word; int kind; } keywords[] = {
-            {"val", VAL}, {"var", VAR}, {"func", FUNC}, {"struct", STRUCT},
-            {"if", IF}, {"else", ELSE}, {"for", FOR}, {"in", IN},
-            {"break", BREAK}, {"continue", CONTINUE}, {"return", RETURN},
-            {"true", TRUE}, {"false", FALSE}
-        };
-        while (letter(*p->cursor) || digit(*p->cursor)) take(p);
-        span.len = (size_t)(p->cursor - span.data);
-        for (size_t i = 0; i < sizeof(keywords) / sizeof(keywords[0]); i++)
-            if (is(span, keywords[i].word)) return (Token){keywords[i].kind, span};
-        kind = ID;
-    } else if (digit(ch)) {
-        kind = INTEGER;
-        while (digit(*p->cursor)) take(p);
-        if (*p->cursor == '.' && digit(p->cursor[1])) {
-            kind = REAL;
-            take(p);
-            while (digit(*p->cursor)) take(p);
-        }
-        if (*p->cursor == 'e' || *p->cursor == 'E') {
-            kind = REAL;
-            take(p);
-            if (*p->cursor == '+' || *p->cursor == '-') take(p);
-            if (!digit(*p->cursor)) error(p, span, "expected exponent digits");
-            while (digit(*p->cursor)) take(p);
-        }
-    } else if (ch == '"') {
-        kind = STRING;
-        while (*p->cursor && *p->cursor != '\n' && *p->cursor != '\r' && *p->cursor != '"') {
-            if (take(p) == '\\') {
-                Span escape = {p->cursor - 1, 2, p->line, p->col - 1};
-                if (!*p->cursor || !strchr("\\\"nrt0", *p->cursor))
-                    error(p, escape, "invalid string escape");
-                take(p);
-            }
-        }
-        if (*p->cursor != '"') error(p, span, "unterminated string");
-        take(p);
-    } else {
-        static const struct { char first, second; int kind; } pairs[] = {
-            {'-', '>', ARROW}, {'.', '.', RANGE}, {'=', '=', EQ}, {'!', '=', NE},
-            {'<', '=', LE}, {'>', '=', GE}, {'&', '&', AND}, {'|', '|', OR},
-            {'+', '=', ADD_EQ}, {'-', '=', SUB_EQ}
-        };
-        for (size_t i = 0; i < sizeof(pairs) / sizeof(pairs[0]); i++) {
-            if (ch == pairs[i].first && *p->cursor == pairs[i].second) {
-                take(p);
-                return (Token){pairs[i].kind, {span.data, 2, span.line, span.col}};
-            }
-        }
-        if (!strchr("(){}[]:;,.+-*/%!=<>", ch)) error(p, span, "unexpected character");
-    }
-    span.len = (size_t)(p->cursor - span.data);
-    return (Token){kind, span};
+    h_fail("internal error: invalid AST node kind");
+    return 0;
 }
 
-const char *spelling(int kind) {
-    switch (kind) {
-    case END: return "end of file";
-    case ID: return "identifier";
-    case INTEGER: return "integer";
-    case REAL: return "float";
-    case STRING: return "string";
-    case ARROW: return "->";
-    case RANGE: return "..";
-    case EQ: return "==";
-    case NE: return "!=";
-    case LE: return "<=";
-    case GE: return ">=";
-    case AND: return "&&";
-    case OR: return "||";
-    case ADD_EQ: return "+=";
-    case SUB_EQ: return "-=";
-    case IN: return "in";
-    default: return kind < 128 ? format("%c", kind) : "token";
-    }
+void h_compiler_node_children(int64_t id, int64_t a, int64_t b, int64_t c) {
+    Node *node = record(id, HANDLE_NODE);
+    node->a = record(a, HANDLE_NODE);
+    node->b = record(b, HANDLE_NODE);
+    node->c = record(c, HANDLE_NODE);
 }
 
-static bool at(Program *p, int kind) { return p->current.kind == kind; }
-
-static Token advance(Program *p) {
-    p->previous = p->current;
-    p->current = lex(p);
-    return p->previous;
+void h_compiler_node_link(int64_t id, int64_t next) {
+    Node *node = record(id, HANDLE_NODE);
+    node->next = record(next, HANDLE_NODE);
 }
 
-static bool accept(Program *p, int kind) {
-    if (!at(p, kind)) return false;
-    advance(p);
-    return true;
+void h_compiler_node_detail(int64_t id, int64_t op, int64_t type, bool mutable) {
+    Node *node = record(id, HANDLE_NODE);
+    node->op = (int)op;
+    node->annotation = record(type, HANDLE_TYPE);
+    node->mutable = mutable;
 }
 
-static Span expect(Program *p, int kind) {
-    if (!at(p, kind)) error(p, p->current.span, "expected %s", spelling(kind));
-    return advance(p).span;
+void h_compiler_node_name(int64_t id, int64_t start, int64_t width) {
+    Node *node = record(id, HANDLE_NODE);
+    node->name = compiler_span(start, width);
 }
 
-static void enter(Program *p) {
-    if (++p->depth > 256) error(p, p->current.span, "source nesting exceeds 256 levels");
+void h_compiler_if_statement(int64_t id) {
+    Node *node = record(id, HANDLE_NODE);
+    node->kind = N_IF_STMT;
 }
 
-static Type *named_type(Program *p, Span name) {
-    for (int i = T_VOID; i <= T_STRING; i++)
-        if (same(p->primitives[i].name, name)) return &p->primitives[i];
-    for (Type *type = p->types; type; type = type->next)
-        if (type->kind == T_STRUCT && same(type->name, name)) return type;
-    Type *type = allocate(sizeof(*type));
-    *type = (Type){.kind = T_STRUCT, .id = ++p->type_id, .name = name, .next = p->types};
-    p->types = type;
-    return type;
+int64_t h_compiler_named_type(int64_t start, int64_t width) {
+    return handle(named_type(bridge->program, compiler_span(start, width)), HANDLE_TYPE);
 }
 
-static uint64_t integer(Program *p, Span span, uint64_t limit) {
-    uint64_t value = 0;
-    for (size_t i = 0; i < span.len; i++) {
-        unsigned next = (unsigned)(span.data[i] - '0');
-        if (value > (limit - next) / 10) error(p, span, "integer literal out of range");
-        value = value * 10 + next;
-    }
-    return value;
+int64_t h_compiler_array_type(int64_t element, int64_t length, int64_t start, int64_t width) {
+    Type *type = array_type(bridge->program, record(element, HANDLE_TYPE), length);
+    if (!type->name.data) type->name = compiler_span(start, width);
+    return handle(type, HANDLE_TYPE);
 }
 
-static Type *parse_type(Program *p) {
-    if (!accept(p, '[')) return named_type(p, expect(p, ID));
-    Span opener = p->previous.span;
-    enter(p);
-    Type *element = parse_type(p);
-    if (element->kind == T_VOID) error(p, opener, "array element cannot be void");
-    expect(p, ';');
-    Span length_span = expect(p, INTEGER);
-    int64_t length = (int64_t)integer(p, length_span, INT64_MAX);
-    if (!length || length > INT32_MAX) error(p, length_span, "array length must be in 1..2147483647");
-    expect(p, ']');
-    p->depth--;
-    Type *type = array_type(p, element, length);
-    if (!type->name.data) type->name = opener;
-    return type;
+bool h_compiler_type_is_void(int64_t id) {
+    Type *type = record(id, HANDLE_TYPE);
+    return type->kind == T_VOID;
 }
 
-static Node *node(NodeKind kind, Span span) {
-    Node *result = allocate(sizeof(*result));
-    *result = (Node){.kind = kind, .span = span};
-    return result;
+bool h_compiler_type_declared(int64_t id) {
+    Type *type = record(id, HANDLE_TYPE);
+    return type->declared;
 }
 
-static Node *expression(Program *p, int minimum);
-static Node *block(Program *p);
-
-static Node *conditional(Program *p, Span span) {
-    Node *result = node(N_IF_EXPR, span);
-    enter(p);
-    result->a = expression(p, 1);
-    result->b = block(p);
-    if (accept(p, ELSE)) {
-        if (accept(p, IF)) result->c = conditional(p, p->previous.span);
-        else result->c = block(p);
-    }
-    p->depth--;
-    return result;
+void h_compiler_declare_type(int64_t id, int64_t start, int64_t width) {
+    Type *type = record(id, HANDLE_TYPE);
+    type->declared = true;
+    type->name = compiler_span(start, width);
 }
 
-static Node *arguments(Program *p, int closing, bool named) {
-    Node *first = NULL;
-    Node **tail = &first;
-    while (!at(p, closing)) {
-        if (named) {
-            Span name = expect(p, ID);
-            *tail = node(N_INIT, name);
-            expect(p, ':');
-            (*tail)->a = expression(p, 1);
-        } else {
-            *tail = expression(p, 1);
-        }
-        tail = &(*tail)->next;
-        if (!accept(p, ',')) break;
-    }
-    expect(p, closing);
-    return first;
+void h_compiler_type_fields(int64_t id, int64_t first) {
+    Type *type = record(id, HANDLE_TYPE);
+    type->fields = record(first, HANDLE_FIELD);
 }
 
-static bool starts_struct_literal(Program *p) {
-    if (!at(p, '{')) return false;
-    Program look = *p;
-    return lex(&look).kind == ID && lex(&look).kind == ':';
+bool h_compiler_has_field(int64_t first, int64_t start, int64_t width) {
+    Span name = compiler_span(start, width);
+    for (Field *field = record(first, HANDLE_FIELD); field; field = field->next)
+        if (same(field->name, name)) return true;
+    return false;
 }
 
-static Node *prefix(Program *p) {
-    Token token = advance(p);
-    Node *result;
-    switch (token.kind) {
-    case INTEGER:
-        integer(p, token.span, INT64_MAX);
-        return node(N_INT, token.span);
-    case REAL: {
-        errno = 0;
-        double value = strtod(token.span.data, NULL);
-        if (!isfinite(value) || (errno == ERANGE && value == 0))
-            error(p, token.span, "float literal out of range");
-        return node(N_REAL, token.span);
-    }
-    case STRING: return node(N_STRING, token.span);
-    case TRUE: case FALSE:
-        result = node(N_BOOL, token.span);
-        result->op = token.kind;
-        return result;
-    case ID:
-        if (starts_struct_literal(p)) {
-            advance(p);
-            result = node(N_STRUCT, token.span);
-            result->annotation = named_type(p, token.span);
-            result->a = arguments(p, '}', true);
-        } else {
-            result = node(N_NAME, token.span);
-        }
-        return result;
-    case '(':
-        result = expression(p, 1);
-        expect(p, ')');
-        return result;
-    case '[':
-        result = node(N_ARRAY, token.span);
-        result->a = arguments(p, ']', false);
-        return result;
-    case IF:
-        return conditional(p, token.span);
-    case '-':
-        if (at(p, INTEGER) &&
-            integer(p, p->current.span, (uint64_t)INT64_MAX + 1) == (uint64_t)INT64_MAX + 1) {
-            result = node(N_INT, advance(p).span);
-            result->op = '-';
-            return result;
-        }
-        /* fall through */
-    case '!': case '+':
-        result = node(N_UNARY, token.span);
-        result->op = token.kind;
-        result->a = expression(p, 8);
-        return result;
-    default:
-        error(p, token.span, "expected expression");
-        return NULL;
-    }
+int64_t h_compiler_field(int64_t start, int64_t width, int64_t type) {
+    Field *field = allocate(sizeof(*field));
+    *field = (Field){compiler_span(start, width), record(type, HANDLE_TYPE), NULL};
+    return handle(field, HANDLE_FIELD);
 }
 
-static int precedence(int kind) {
-    switch (kind) {
-    case '=': case ADD_EQ: case SUB_EQ: return 1;
-    case OR: return 2;
-    case AND: return 3;
-    case EQ: case NE: return 4;
-    case '<': case '>': case LE: case GE: return 5;
-    case '+': case '-': return 6;
-    case '*': case '/': case '%': return 7;
-    case '(': case '[': case '.': return 9;
-    default: return 0;
-    }
+void h_compiler_field_link(int64_t id, int64_t next) {
+    Field *field = record(id, HANDLE_FIELD);
+    field->next = record(next, HANDLE_FIELD);
 }
 
-static Node *expression(Program *p, int minimum) {
-    enter(p);
-    Node *left = prefix(p);
-    unsigned chain = 0;
-    while (precedence(p->current.kind) >= minimum) {
-        if (++chain > 256) error(p, p->current.span, "expression chain exceeds 256 operators");
-        Token op = advance(p);
-        int binding = precedence(op.kind);
-        Node *result;
-        switch (op.kind) {
-        case '(':
-            if (left->kind != N_NAME) error(p, op.span, "expected function name");
-            result = node(N_CALL, left->span);
-            result->a = arguments(p, ')', false);
-            break;
-        case '[':
-            result = node(N_INDEX, op.span);
-            result->a = left;
-            result->b = expression(p, 1);
-            expect(p, ']');
-            break;
-        case '.':
-            result = node(N_FIELD, expect(p, ID));
-            result->a = left;
-            break;
-        default:
-            result = node(binding == 1 ? N_ASSIGN : N_BINARY, op.span);
-            result->a = left;
-            result->b = expression(p, binding == 1 ? 1 : binding + 1);
-            result->op = op.kind;
-            break;
-        }
-        left = result;
-    }
-    p->depth--;
-    return left;
+bool h_compiler_has_function(int64_t start, int64_t width) {
+    return find_function(bridge->program, compiler_span(start, width)) != NULL;
 }
 
-static Node *statement(Program *p) {
-    Token start = p->current;
-    Node *result;
-    switch (start.kind) {
-    case '{':
-        return block(p);
-    case VAL: case VAR:
-        advance(p);
-        result = node(N_BIND, expect(p, ID));
-        result->mutable = start.kind == VAR;
-        if (accept(p, ':')) result->annotation = parse_type(p);
-        expect(p, '=');
-        result->a = expression(p, 1);
-        break;
-    case FOR: {
-        advance(p);
-        Program look = *p;
-        if (at(p, ID) && lex(&look).kind == IN) {
-            result = node(N_RANGE, start.span);
-            result->name = expect(p, ID);
-            expect(p, IN);
-            result->a = expression(p, 1);
-            expect(p, RANGE);
-            result->b = expression(p, 1);
-            result->c = block(p);
-        } else {
-            result = node(N_LOOP, start.span);
-            result->a = expression(p, 1);
-            result->c = block(p);
-        }
-        return result;
-    }
-    case BREAK: case CONTINUE:
-        advance(p);
-        result = node(start.kind == BREAK ? N_BREAK : N_CONTINUE, start.span);
-        break;
-    case RETURN:
-        advance(p);
-        result = node(N_RETURN, start.span);
-        if (!at(p, ';') && !at(p, '}')) result->a = expression(p, 1);
-        if (at(p, '}')) return result;
-        break;
-    default:
-        return NULL;
-    }
-    expect(p, ';');
-    return result;
-}
-
-static Node *block(Program *p) {
-    enter(p);
-    Node *result = node(N_BLOCK, expect(p, '{'));
-    Node **tail = &result->a;
-    while (!at(p, '}')) {
-        if (at(p, END)) error(p, p->current.span, "expected }");
-        Node *item = statement(p);
-        if (!item) {
-            Node *value = expression(p, 1);
-            if (value->kind == N_IF_EXPR && (!at(p, '}') || !value->c) && !at(p, ';')) {
-                value->kind = N_IF_STMT;
-                item = value;
-            } else if (at(p, '}')) {
-                result->b = value;
-                break;
-            } else {
-                expect(p, ';');
-                item = node(N_EXPR, value->span);
-                item->a = value;
-            }
-        }
-        *tail = item;
-        tail = &item->next;
-    }
-    expect(p, '}');
-    p->depth--;
-    return result;
-}
-
-static Field *fields(Program *p, int closing, bool structure) {
-    Field *first = NULL;
-    Field **tail = &first;
-    while (!at(p, closing)) {
-        Span name = expect(p, ID);
-        for (Field *field = first; field; field = field->next)
-            if (same(field->name, name)) error(p, name, "duplicate %s", structure ? "field" : "parameter");
-        expect(p, ':');
-        Type *type = parse_type(p);
-        if (type->kind == T_VOID) error(p, name, "%s cannot be void", structure ? "field" : "parameter");
-        Field *field = allocate(sizeof(*field));
-        *field = (Field){name, type, NULL};
-        *tail = field;
-        tail = &field->next;
-        if (!accept(p, ',') && !(structure && accept(p, ';'))) break;
-    }
-    expect(p, closing);
-    return first;
+void h_compiler_function(int64_t start, int64_t width, int64_t params, int64_t result, int64_t body) {
+    Function *function = allocate(sizeof(*function));
+    function->name = compiler_span(start, width);
+    function->params = record(params, HANDLE_FIELD);
+    function->result = result ? record(result, HANDLE_TYPE) : primitive(bridge->program, T_VOID);
+    function->body = record(body, HANDLE_NODE);
+    *bridge->function_tail = function;
+    bridge->function_tail = &function->next;
 }
 
 void parse(Program *p) {
-    static const char *names[] = {"void", "int", "float", "bool", "string"};
-    for (int i = T_VOID; i <= T_STRING; i++) {
-        const char *name = names[i];
-        p->primitives[i] = (Type){.kind = i, .name = {name, strlen(name), 0, 0}, .declared = true};
+    if (bridge) h_fail("internal error: nested parser session");
+    init_program(p);
+    ParseBridge state = {.program = p, .function_tail = &p->functions};
+    while (*state.function_tail) state.function_tail = &(*state.function_tail)->next;
+
+    size_t first = 0;
+    h_buffer_push(&state.line_starts, &first, sizeof(first));
+    for (size_t i = 1; i <= p->source_len; i++) {
+        if (p->source[i - 1] == '\n') h_buffer_push(&state.line_starts, &i, sizeof(i));
     }
-    install_builtins(p);
-    p->cursor = p->source;
-    p->line = p->col = 1;
-    p->current = lex(p);
-    Function **tail = &p->functions;
-    while (*tail) tail = &(*tail)->next;
-    while (!at(p, END)) {
-        if (accept(p, STRUCT)) {
-            Span name = expect(p, ID);
-            Type *type = named_type(p, name);
-            if (type->declared) error(p, name, "duplicate type");
-            type->declared = true;
-            type->name = name;
-            expect(p, '{');
-            type->fields = fields(p, '}', true);
-            if (!type->fields) error(p, name, "struct must have at least one field");
-        } else if (accept(p, FUNC)) {
-            Span name = expect(p, ID);
-            if (find_function(p, name)) error(p, name, "duplicate or reserved function name");
-            Function *function = allocate(sizeof(*function));
-            function->name = name;
-            expect(p, '(');
-            function->params = fields(p, ')', false);
-            function->result = accept(p, ARROW) ? parse_type(p) : primitive(p, T_VOID);
-            function->body = block(p);
-            *tail = function;
-            tail = &function->next;
-        } else {
-            error(p, p->current.span, "expected func or struct declaration");
-        }
-    }
+    bridge = &state;
+    h_f_parse_source(h_string(p->source, p->source_len));
+    bridge = NULL;
 }

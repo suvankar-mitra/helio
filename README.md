@@ -23,10 +23,11 @@ captured at build time.
 ## Versioning
 
 `stage0/version.h` is the source of truth for the language and compiler release
-version. All compiler stages report it as `helio MAJOR.MINOR.PATCH`. The `0.x`
-series is pre-1.0. Bump the minor version for language or CLI changes and the
-patch version for compatible fixes. The VS Code extension has its own version
-in `editors/vscode-helio/package.json`.
+version. All compiler stages currently report `helio 0.2.0-dev`.
+Development builds use the `-dev` suffix and releases use `MAJOR.MINOR.PATCH`.
+The `0.x` series is pre-1.0. Bump the minor version for language or CLI changes
+and the patch version for compatible fixes. The VS Code extension has its own
+version in `editors/vscode-helio/package.json`.
 
 ## Language
 
@@ -162,7 +163,7 @@ func main() {
 
 ## Bootstrap
 
-`helio bootstrap-check` builds a fresh C seed. It concatenates the four
+`helio bootstrap-check` builds a fresh C seed. It concatenates the six
 `compiler/*.hlo` modules into one compilation unit, builds Stage 1 with Stage
 0, and builds Stage 2 with Stage 1. All stages run the same tests against fixed
 expected stdout, exit statuses, and diagnostics. The script compares emitted C
@@ -172,13 +173,19 @@ temporary directory.
 
 | Pass | Helio implementation in Stages 1 and 2 | C code still linked |
 | --- | --- | --- |
+| Lexer | Tokenization and lexical diagnostics in `compiler/lexer.hlo` | Source file loading and NUL-byte validation |
+| Parser | Declarations, types, statements, and precedence-based expressions in `compiler/parser.hlo` | AST storage and construction helpers, span lookup, and floating-point literal validation |
 | Diagnostics | Message, caret and source-line rendering | Span tracking and source-line extraction |
 | Checker | Lexical name resolution and rules for types, operators, arity, and mutability | Typed AST traversal, symbol storage, type layout, and return-flow analysis |
 | C99 emission | Type spelling, binary expressions, and translation-unit assembly | Ordered AST lowering, including control flow, temporaries, and aggregate layout |
 | Driver | Command parsing and dispatch | Source and file I/O, native compiler and process invocation, and temporary-file management |
-| Frontend | | Lexer and parser |
 
-Stage 2 still links the C components above. Bootstrap parity verifies a stable
-hybrid compiler. The bootstrap ABI is available only when compiling the
-compiler bundle with the internal bootstrap flag. Normal generated executables
-depend on the C99 runtime header alone.
+The seed's C lexer and parser live in `stage0/seed_parser.c`. Stages 1 and 2
+use the Helio frontend and link the C AST bridge in `stage0/parser.c`. The
+bootstrap frontend uses byte-length inspection and borrowed slices from
+`runtime/helio_rt.h`. The C bridge uses the runtime's growable buffer for
+line offsets and AST handles. These are compiler internals. Normal generated
+executables depend on the C99 runtime header alone.
+
+GitHub Actions runs `make test`, `sh tests/bootstrap.sh`, and
+`sh benchmarks/run.sh` on macOS with Clang and on Ubuntu with GCC.

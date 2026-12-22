@@ -1,0 +1,100 @@
+// Token numbers match the seed ABI. Single-character tokens use their ASCII byte.
+struct LexToken { kind: int, start: int, width: int }
+
+func lex_kind(label: string) -> int {
+    if compiler_text_size(label) == 1 { return compiler_text_byte(label, 0); }
+    val labels = ["end of file", "identifier", "integer", "float", "string",
+                  "val", "var", "func", "struct", "if", "else", "for", "in",
+                  "break", "continue", "return", "true", "false", "->", "..",
+                  "==", "!=", "<=", ">=", "&&", "||", "+=", "-="];
+    for i in 0..labels.len {
+        if label == labels[i] { return 256 + i; }
+    }
+    257
+}
+
+func lex_byte(source: string, offset: int) -> int {
+    if offset >= compiler_text_size(source) { return 0; }
+    compiler_text_byte(source, offset)
+}
+
+func lex_digit(byte: int) -> bool { byte >= 48 && byte <= 57 }
+
+func lex_letter(byte: int) -> bool {
+    byte >= 97 && byte <= 122 || byte >= 65 && byte <= 90 || byte == 95
+}
+
+func lex_contains(chars: string, byte: int) -> bool {
+    for i in 0..compiler_text_size(chars) {
+        if compiler_text_byte(chars, i) == byte { return true; }
+    }
+    false
+}
+
+func lex_next(source: string, offset: int) -> LexToken {
+    var pos = offset;
+    for true {
+        val byte = lex_byte(source, pos);
+        if lex_contains(" \t\r\n", byte) {
+            pos += 1;
+        } else if byte == 47 && lex_byte(source, pos + 1) == 47 {
+            pos += 2;
+            for lex_byte(source, pos) != 0 && lex_byte(source, pos) != 10 { pos += 1; }
+        } else {
+            break;
+        }
+    }
+
+    val start = pos;
+    val byte = lex_byte(source, pos);
+    if byte == 0 { return LexToken { kind: 256, start: start, width: 1 }; }
+    pos += 1;
+    var kind = byte;
+    if lex_letter(byte) {
+        for lex_letter(lex_byte(source, pos)) || lex_digit(lex_byte(source, pos)) { pos += 1; }
+        val keyword = lex_kind(compiler_text_slice(source, start, pos));
+        // Among identifiers, only the reserved words have special token kinds.
+        kind = if keyword >= 261 && keyword <= 273 { keyword } else { 257 };
+    } else if lex_digit(byte) {
+        kind = 258;
+        for lex_digit(lex_byte(source, pos)) { pos += 1; }
+        if lex_byte(source, pos) == 46 && lex_digit(lex_byte(source, pos + 1)) {
+            kind = 259;
+            pos += 1;
+            for lex_digit(lex_byte(source, pos)) { pos += 1; }
+        }
+        if lex_byte(source, pos) == 101 || lex_byte(source, pos) == 69 {
+            kind = 259;
+            pos += 1;
+            if lex_byte(source, pos) == 43 || lex_byte(source, pos) == 45 { pos += 1; }
+            if !lex_digit(lex_byte(source, pos)) {
+                compiler_parse_error(start, 1, "expected exponent digits");
+            }
+            for lex_digit(lex_byte(source, pos)) { pos += 1; }
+        }
+    } else if byte == 34 {
+        kind = 260;
+        for !lex_contains("\n\r\"", lex_byte(source, pos)) && lex_byte(source, pos) != 0 {
+            if lex_byte(source, pos) == 92 {
+                if !lex_contains("\\\"nrt0", lex_byte(source, pos + 1)) {
+                    compiler_parse_error(pos, 2, "invalid string escape");
+                }
+                pos += 1;
+            }
+            pos += 1;
+        }
+        if lex_byte(source, pos) != 34 { compiler_parse_error(start, 1, "unterminated string"); }
+        pos += 1;
+    } else {
+        if pos < compiler_text_size(source) {
+            val pair = lex_kind(compiler_text_slice(source, start, pos + 1));
+            if pair >= 274 {
+                return LexToken { kind: pair, start: start, width: 2 };
+            }
+        }
+        if !lex_contains("(){}[]:;,.+-*/%!=<>", byte) {
+            compiler_parse_error(start, 1, "unexpected character");
+        }
+    }
+    LexToken { kind: kind, start: start, width: pos - start }
+}
