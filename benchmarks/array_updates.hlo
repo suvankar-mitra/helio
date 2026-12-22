@@ -1,0 +1,22 @@
+// A rotating index exercises bounds checks, field access, and mutation.
+struct Bucket {
+    count: int,
+    total: int,
+}
+
+func main() {
+    val empty = Bucket { count: 0, total: 0 };
+    var buckets = [empty, empty, empty, empty, empty, empty, empty, empty];
+
+    for i in 0..1000000 {
+        val slot = i % buckets.len;
+        buckets[slot].count += 1;
+        buckets[slot].total += i % 251;
+    }
+
+    var checksum = 0;
+    for slot in 0..buckets.len {
+        checksum += buckets[slot].total * (slot + 1) + buckets[slot].count;
+    }
+    println(checksum);
+}

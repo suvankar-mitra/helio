@@ -4,6 +4,10 @@ func main() -> int {
     if count == 0 { return compiler_usage(); }
 
     val command = arg_at(0);
+    if command == "--version" && count == 1 {
+        println(compiler_version());
+        return 0;
+    }
     if command == "bootstrap-check" && count == 1 { return compiler_bootstrap(); }
     if command == "build" && (count == 4 || count == 5) && arg_at(2) == "-o" {
         val internal = count == 5 && arg_at(4) == "--bootstrap-compiler";

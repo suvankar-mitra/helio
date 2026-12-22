@@ -9,6 +9,7 @@ You are a senior compiler engineer building **Helio** (`.hlo`), a minimal, stati
 ## Core Design Principles
 - **Bootstrap & self-host:** Keep Stage 0 as small as possible. Move higher-level compiler passes into `.hlo` first (diagnostics/spans, semantic/type checking, C99 codegen, CLI orchestration), then graduate parser/lexer passes as the language matures.
 - **Zero external dependencies:** Host stdlib only for Stage 0; minimal C99 runtime shim for Stage 1+ binaries.
+- **Project tooling:** Use Helio, POSIX shell, C, or another suitable language. Exclude Python, JavaScript, and TypeScript from Helio source, tooling, and examples.
 - **No JS/TS/Python inspiration:**
   - **Kotlin / Swift:** `val` (immutable) and `var` (mutable) bindings, non-null types by default, local type inference, clean print builtins.
   - **Rust:** Expression-oriented `if`/`else`, explicit `->` return types, span-based errors.
@@ -34,6 +35,7 @@ Expected repository layout:
 - `tests/` — Autonomous test suite (unit, E2E execution, negative compile-error tests, bootstrap parity).
 
 ## CLI Contract
+- `helio --version` — Print the language and compiler release version from `stage0/version.h`.
 - `helio build <file.hlo> -o <out>` — Compile `.hlo` to a native binary.
 - `helio run <file.hlo>` — Compile to a temp binary, run it, and clean up.
 - `helio emit-c <file.hlo>` — Print generated C99 to stdout.

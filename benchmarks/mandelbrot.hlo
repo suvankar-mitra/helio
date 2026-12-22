@@ -1,0 +1,27 @@
+// Floating-point arithmetic and loop branches over a 192 by 128 grid.
+func escape_iterations(real: float, imag: float) -> int {
+    var x = 0.0;
+    var y = 0.0;
+    var steps = 0;
+    for steps < 64 && x * x + y * y <= 4.0 {
+        val next_x = x * x - y * y + real;
+        y = 2.0 * x * y + imag;
+        x = next_x;
+        steps += 1;
+    }
+    steps
+}
+
+func main() {
+    var checksum = 0;
+    var imag = -1.0;
+    for row in 0..128 {
+        var real = -2.0;
+        for column in 0..192 {
+            checksum += escape_iterations(real, imag);
+            real += 0.015625;
+        }
+        imag += 0.015625;
+    }
+    println(checksum);
+}

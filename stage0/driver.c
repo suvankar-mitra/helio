@@ -5,6 +5,7 @@
 #define HELIO_RUNTIME_DEFINE
 #include "helio_host.h"
 #include "helio.h"
+#include "version.h"
 
 #include <errno.h>
 #include <sys/stat.h>
@@ -162,7 +163,8 @@ int64_t h_compiler_usage(void) {
     fputs("usage: helio build <file.hlo> -o <out>\n"
           "       helio run <file.hlo>\n"
           "       helio emit-c <file.hlo>\n"
-          "       helio bootstrap-check\n", stderr);
+          "       helio bootstrap-check\n"
+          "       helio --version\n", stderr);
     return 2;
 }
 
@@ -171,9 +173,18 @@ int64_t h_compiler_bootstrap(void) {
     return run_process(command);
 }
 
+HString h_compiler_version(void) {
+    return string("helio " HELIO_VERSION);
+}
+
 #ifndef HELIO_HOSTED
 int main(int argc, char **argv) {
     h_start(argc, argv);
+    if (argc == 2 && strcmp(argv[1], "--version") == 0) {
+        h_print_string(h_compiler_version());
+        h_newline();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "bootstrap-check") == 0) return (int)h_compiler_bootstrap();
     bool build = argc >= 2 && strcmp(argv[1], "build") == 0;
     bool emit = argc >= 2 && strcmp(argv[1], "emit-c") == 0;

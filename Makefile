@@ -1,7 +1,7 @@
 CC ?= cc
 CFLAGS ?= -O2
 SEED := stage0/common.c stage0/parser.c stage0/checker.c stage0/codegen.c stage0/driver.c
-HEADERS := stage0/helio.h stage0/helio_host.h runtime/helio_rt.h
+HEADERS := stage0/helio.h stage0/helio_host.h stage0/version.h runtime/helio_rt.h
 ROOT_DEFINE = '-DHELIO_ROOT="$(CURDIR)"'
 
 .PHONY: all test bootstrap-check clean

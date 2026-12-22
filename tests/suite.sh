@@ -309,4 +309,16 @@ status_is 1 env TMPDIR="$suite/private-tmp" CC="$suite/missing-cc" \
 [ -z "$(find "$suite/private-tmp" -name "helio.*" -print)" ] || fail "temporary directory leaked after cc failure"
 pass temp-cleanup
 
+version=$(sed -n 's/^#define HELIO_VERSION "\([^"]*\)"$/\1/p' "$root/stage0/version.h")
+printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' ||
+    fail "expected a major.minor.patch version in stage0/version.h"
+printf 'helio %s\n' "$version" > "$suite/expected"
+status_is 0 env CC="$suite/missing-cc" "$compiler" --version
+cmp -s "$suite/expected" "$suite/stdout" && [ ! -s "$suite/stderr" ] ||
+    fail "compiler version output differs from the release version"
+status_is 2 "$compiler" --version extra
+[ ! -s "$suite/stdout" ] && grep -q 'helio --version' "$suite/stderr" ||
+    fail "expected usage for extra arguments to --version"
+pass version
+
 printf 'PASS: %d cases\n' "$count"

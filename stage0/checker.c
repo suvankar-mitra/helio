@@ -32,7 +32,8 @@ void install_builtins(Program *p) {
         {"compiler_native", "h_compiler_native", T_INT, 5,
          {T_STRING, T_STRING, T_STRING, T_BOOL, T_BOOL}, true},
         {"compiler_bootstrap", "h_compiler_bootstrap", T_INT, 0, {0}, true},
-        {"compiler_usage", "h_compiler_usage", T_INT, 0, {0}, true}
+        {"compiler_usage", "h_compiler_usage", T_INT, 0, {0}, true},
+        {"compiler_version", "h_compiler_version", T_STRING, 0, {0}, true}
     };
     for (size_t i = 0; i < sizeof(builtins) / sizeof(builtins[0]); i++) {
         const Builtin *builtin = &builtins[i];

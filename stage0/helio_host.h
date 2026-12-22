@@ -10,5 +10,6 @@ HString h_compiler_emit(HString path, bool internal);
 int64_t h_compiler_native(HString source, HString path, HString output, bool run, bool internal);
 int64_t h_compiler_bootstrap(void);
 int64_t h_compiler_usage(void);
+HString h_compiler_version(void);
 
 #endif

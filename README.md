@@ -6,6 +6,7 @@ Clang or GCC. The seed uses C99 and POSIX process and temporary-file APIs.
 
 ```sh
 make
+./helio --version
 ./helio run examples/hello.hlo
 ./helio build examples/fib.hlo -o /tmp/helio-fib
 ./helio emit-c examples/arrays_and_structs.hlo
@@ -18,6 +19,14 @@ Set `CC` to a single compiler executable to override `cc`. To compile emitted
 C independently, give the C compiler `-std=c99 -I runtime`. The Helio compiler
 locates its runtime and bootstrap sources using the absolute checkout path
 captured at build time.
+
+## Versioning
+
+`stage0/version.h` is the source of truth for the language and compiler release
+version. All compiler stages report it as `helio MAJOR.MINOR.PATCH`. The `0.x`
+series is pre-1.0. Bump the minor version for language or CLI changes and the
+patch version for compatible fixes. The VS Code extension has its own version
+in `editors/vscode-helio/package.json`.
 
 ## Language
 
@@ -60,6 +69,96 @@ func main() {
 - Programs comprise one source file. Identifiers use ASCII letters, digits, and
   underscores. Source diagnostic columns count bytes. Array sizes and native
   object sizes are also subject to the C toolchain's limits.
+
+## Syntax comparison
+
+Each version sums the integers from 1 up to a limit of 5, excluding the limit,
+and prints `10`. The examples show typed parameters, immutable bindings,
+mutable accumulators, range loops, and return values.
+
+### C
+
+```c
+#include <stdio.h>
+int sum(int limit) {
+    int total = 0;
+    for (int i = 1; i < limit; ++i) {
+        total += i;
+    }
+    return total;
+}
+int main(void) {
+    const int limit = 5;
+    printf("%d\n", sum(limit));
+    return 0;
+}
+```
+
+### Rust
+
+```rust
+fn sum(limit: i32) -> i32 {
+    let mut total = 0;
+    for i in 1..limit {
+        total += i;
+    }
+    total
+}
+fn main() {
+    let limit = 5;
+    println!("{}", sum(limit));
+}
+```
+
+### Kotlin
+
+```kotlin
+fun sum(limit: Int): Int {
+    var total = 0
+    for (i in 1 until limit) {
+        total += i
+    }
+    return total
+}
+fun main() {
+    val limit = 5
+    println(sum(limit))
+}
+```
+
+### Java
+
+```java
+class Main {
+    static int sum(int limit) {
+        int total = 0;
+        for (int i = 1; i < limit; ++i) {
+            total += i;
+        }
+        return total;
+    }
+    public static void main(String[] args) {
+        final int limit = 5;
+        System.out.println(sum(limit));
+    }
+}
+```
+
+### Helio
+
+```helio
+func sum(limit: int) -> int {
+    var total = 0;
+    for i in 1..limit {
+        total += i;
+    }
+    total
+}
+func main() {
+    val limit = 5;
+    println(sum(limit));
+}
+```
 
 ## Bootstrap
 
