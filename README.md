@@ -41,6 +41,12 @@ version in `editors/vscode-helio/package.json`.
 
 ## Language
 
+Every Helio program starts in its required `main` function. Declare it with
+no parameters as `func main()`, `func main() -> void`, or
+`func main() -> int`. When `main` finishes normally, a void result gives
+exit status 0 and an integer result gives its value modulo 256. Use
+`arg_count()` and `arg_at(i)` to read command-line arguments.
+
 ```kotlin
 struct Point { x: int, y: int }
 
@@ -87,8 +93,7 @@ func main() {
 - `print` and `println` take one primitive value. `read_file(path)` returns a
   string and `write_file(path, text)` writes its bytes. `arg_count()` and
   `arg_at(i)` expose the built executable's arguments without its name.
-  `exit_code(n)` exits immediately. Integer main results and exit codes are
-  reduced modulo 256.
+  `exit_code(n)` exits immediately with status `n` modulo 256.
 - A program starts from one source file and can import the standard math
   module. Identifiers use ASCII letters, digits, and underscores. Source
   diagnostic columns count bytes. Array sizes and native object sizes are

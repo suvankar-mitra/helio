@@ -12,8 +12,18 @@ make
 ./helio run examples/hello.hlo
 ```
 
-[hello.hlo](../../examples/hello.hlo) uses a void entry point. The
-[recursion example](../../examples/fib.hlo) and
+## Program entry point
+
+Every Helio program starts in `main`, which takes no parameters.
+[hello.hlo](../../examples/hello.hlo) declares `func main()`. This is
+equivalent to `func main() -> void` and gives exit status 0 on normal
+completion. Use `func main() -> int` to return a process status. The
+returned integer is reduced modulo 256. Read arguments with `arg_count()`
+and `arg_at(i)` from inside the program.
+
+## Build a standalone executable
+
+The [recursion example](../../examples/fib.hlo) and
 [arrays and structs example](../../examples/arrays_and_structs.hlo) are also
 runnable with `./helio run`. Use `build` when you want to keep the executable.
 
