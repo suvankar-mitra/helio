@@ -8,6 +8,8 @@ and temporary-file APIs.
 
 The [Helio Cookbook](doc/cookbook/README.md) covers setup, language recipes,
 arenas, math, and C99 debugging with runnable programs checked by the suite.
+The [feature checklist](doc/features.md) tracks what Helio supports and what
+remains for a small, general-purpose language.
 
 ```sh
 make

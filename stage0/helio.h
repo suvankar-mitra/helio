@@ -18,13 +18,13 @@ typedef struct {
 enum {
     END = 256, ID, INTEGER, REAL, STRING,
     VAL, VAR, FUNC, STRUCT, IF, ELSE, FOR, IN, BREAK, CONTINUE, RETURN,
-    TRUE, FALSE, ARROW, RANGE, EQ, NE, LE, GE, AND, OR, ADD_EQ, SUB_EQ, STRING_PART, ARENA
+    TRUE, FALSE, ARROW, RANGE, EQ, NE, LE, GE, AND, OR, ADD_EQ, SUB_EQ, STRING_PART, ARENA, MATCH
 };
 
 typedef struct { int kind; Span span; } Token;
 
 typedef enum {
-    T_VOID, T_INT, T_FLOAT, T_BOOL, T_STRING, T_ARRAY, T_STRUCT, T_ARENA, T_OWNED, T_VIEW
+    T_VOID, T_INT, T_FLOAT, T_BOOL, T_STRING, T_ARRAY, T_STRUCT, T_ARENA, T_OWNED, T_VIEW, T_OPTION, T_RESULT
 } TypeKind;
 typedef struct Type Type;
 typedef struct Field Field;
@@ -33,12 +33,12 @@ struct Type {
     TypeKind kind;
     unsigned id;
     Span name;
-    Type *element;
+    Type *element, *failure;
     int64_t length;
     Field *fields;
     Type *next;
     int order;
-    bool declared;
+    bool declared, scoped_payload, owned_payload;
 #ifdef HELIO_HOSTED
     int64_t check_handle;
 #endif
@@ -58,7 +58,7 @@ typedef enum {
     N_BLOCK, N_BIND, N_EXPR, N_IF_STMT, N_LOOP, N_RANGE, N_BREAK, N_CONTINUE, N_RETURN,
     N_INT, N_REAL, N_STRING, N_BOOL, N_NAME, N_CALL, N_IF_EXPR,
     N_UNARY, N_BINARY, N_ASSIGN, N_INDEX, N_FIELD, N_ARRAY, N_STRUCT, N_INIT,
-    N_TEXT, N_INTERPOLATION, N_NAMED_ARG, N_ARENA
+    N_TEXT, N_INTERPOLATION, N_NAMED_ARG, N_ARENA, N_TAG, N_MATCH_EXPR, N_MATCH_STMT, N_ARM
 } NodeKind;
 typedef struct Symbol Symbol;
 typedef struct Function Function;
@@ -141,6 +141,9 @@ const char *spelling(int kind);
 Type *primitive(Program *program, TypeKind kind);
 Type *array_type(Program *program, Type *element, int64_t length);
 Type *scoped_type(Program *program, TypeKind kind, Type *element);
+Type *tagged_type(Program *program, Type *element, Type *failure, Span span);
+bool type_is_scoped(const Type *type);
+bool type_is_move_only(const Type *type);
 Field *find_field(Type *type, Span name);
 Function *find_function(Program *program, Span name);
 void install_builtins(Program *program);

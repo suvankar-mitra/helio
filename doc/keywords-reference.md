@@ -1,6 +1,6 @@
 # Helio keyword reference
 
-Helio has **14 reserved words**. The
+Helio has **15 reserved words**. The
 [Helio lexer](../compiler/lexer.hlo) and [Stage 0 lexer](../stage0/seed_parser.c)
 classify the same spellings. The parser also recognizes
 [contextual forms](#contextual-forms) that the lexer classifies as identifiers.
@@ -18,7 +18,7 @@ Helio example is a complete program. See the
 
 ## Reserved words
 
-[`val`](#val) · [`var`](#var) · [`func`](#func) · [`struct`](#struct) · [`if`](#if) · [`else`](#else) · [`for`](#for) · [`in`](#in) · [`break`](#break) · [`continue`](#continue) · [`return`](#return) · [`true`](#true) · [`false`](#false) · [`arena`](#arena)
+[`val`](#val) · [`var`](#var) · [`func`](#func) · [`struct`](#struct) · [`if`](#if) · [`else`](#else) · [`for`](#for) · [`in`](#in) · [`break`](#break) · [`continue`](#continue) · [`return`](#return) · [`true`](#true) · [`false`](#false) · [`arena`](#arena) · [`match`](#match)
 
 ### `val`
 
@@ -425,11 +425,49 @@ func main() {
 Arena teardown happens on normal fallthrough and on `return`, `break`, or `continue`
 that crosses its boundary. See [`alloc` and `slice`](builtins-reference.md#alloc).
 
+### `match`
+
+**Syntax**
+
+```text
+match Expr "{" Case Case "}"
+Case = "some" "(" name ")" Block | "none" Block
+     | "ok" "(" name ")" Block | "err" "(" name ")" Block
+```
+
+**Summary.** Evaluates an option or result once and executes its active arm. An
+arm's payload binding is immutable and local to that arm.
+
+**Rules and constraints.** An option requires one `some` and one `none` arm. A
+result requires one `ok` and one `err` arm. The arms may appear in either order.
+When `match` produces a value, arms that reach the join must produce the same
+type. Arms can use the same control transfers as other blocks.
+
+**Minimal example**
+
+```helio
+func main() {
+    val reading = tag option[int].some(42);
+    val text = match reading {
+        some(value) { "reading: $value" }
+        none { "no reading" }
+    };
+    println(text);
+}
+```
+
+**Edge cases and notes.** Matching a value whose type can contain an owned
+handle consumes it before either arm executes, even if the active case has no
+owned payload. A match binding inherits the backing arena's lifetime when its
+payload is scoped. See [the recoverable errors example](../examples/recoverable_errors.hlo)
+for a result returned from a function.
+
 ## Contextual forms
 
 The lexer emits an identifier for these spellings. The parser interprets
-`import` before the first declaration and `owned` or `view` followed by
-`[` in a type position. Other uses follow identifier rules.
+`import` before the first declaration and `owned`, `view`, `option`, or
+`result` followed by `[` in a type position. In an expression, `tag` followed
+by a type name introduces a tagged value. Other uses follow identifier rules.
 
 ### `import`
 
@@ -518,6 +556,46 @@ func main() {
 **Edge cases and notes.** Views alias existing data. They see writes to the backing
 buffer and remain valid after a move of its handle, until its arena ends. Indices are
 bounds-checked.
+
+### `option`, `result`, and `tag`
+
+**Syntax**
+
+```text
+option "[" Type "]"
+result "[" Type "," Type "]"
+tag option "[" Type "]" "." ("some" "(" Expr ")" | "none" "(" ")")
+tag result "[" Type "," Type "]" "." ("ok" | "err") "(" Expr ")"
+```
+
+**Summary.** `option[T]` represents a value of type `T` or its absence.
+`result[T, E]` represents success with a value of type `T` or failure with an
+error of type `E`. Use `tag` to construct a variant and [`match`](#match) to
+read its payload.
+
+**Rules and constraints.** Payload types are explicit and cannot be `void`.
+Constructing a variant checks its payload type and moves any owned value into
+the container. Tags containing scoped types, including through nested tags,
+follow the same lifetime restrictions as their payloads. They may be local
+bindings or parameters. They cannot be function results, struct fields, or
+array or buffer elements.
+
+**Minimal example**
+
+```helio
+func main() {
+    val answer = tag result[int, string].err("input was empty");
+    match answer {
+        ok(value) { println(value); }
+        err(message) { println(message); }
+    }
+}
+```
+
+**Edge cases and notes.** A plain tag is a copyable value. A tag type containing
+an owned handle is move-only regardless of its active variant. Use
+`option[T]` when the caller only needs to know whether a value exists, and
+`result[T, E]` when the caller needs to know why the operation failed.
 
 ### Other special identifiers
 

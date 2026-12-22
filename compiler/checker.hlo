@@ -79,7 +79,7 @@ func check_binary(node: int, op: string, left: int, right: int) -> int {
 }
 
 func check_move(node: int, type: int, context: CheckContext) {
-    if compiler_check_type_kind(type) == 8 && compiler_check_kind(node) == "name" {
+    if compiler_check_is_move_only(type) && compiler_check_kind(node) == "name" {
         if compiler_check_binding_depth(node, false) < context.loop_depth {
             compiler_check_error(node, "cannot move an outer owned handle in a repeating loop");
         }
@@ -119,7 +119,7 @@ func check_memory_call(node: int, allocates: bool, context: CheckContext) -> int
     compiler_check_set_origin(node, compiler_check_origin(first));
     if allocates {
         val element = compiler_check_type_kind(last);
-        if element == 0 || element >= 7 { compiler_check_error(third, "buffer element must be a value type"); }
+        if element == 0 || compiler_check_is_scoped(last) { compiler_check_error(third, "buffer element must be a value type"); }
         return compiler_check_scoped_type(8, last);
     }
     check_require_type(third, last, integer);
@@ -206,7 +206,7 @@ func check_array_literal(node: int, context: CheckContext) -> int {
     if compiler_check_type_kind(element) == 0 {
         compiler_check_error(first, "array element cannot be void");
     }
-    if compiler_check_type_kind(element) >= 7 {
+    if compiler_check_is_scoped(element) {
         compiler_check_error(first, "array element cannot be a scoped value");
     }
     var length = 1;
@@ -285,11 +285,10 @@ func check_assignment(node: int, context: CheckContext) -> int {
     val op = compiler_check_op(node);
     if op != "=" { check_binary(node, if op == "+=" { "+" } else { "-" }, target, actual); }
     check_require_type(node, actual, target);
-    val kind = compiler_check_type_kind(target);
-    if kind == 8 || kind == 9 {
+    if compiler_check_is_scoped(target) {
         check_escape(right, compiler_check_binding_depth(root, false));
         check_move(right, actual, context);
-        if kind == 8 {
+        if compiler_check_is_move_only(target) {
             if compiler_check_moved(root) { compiler_check_error(node, "cannot move an owned handle into itself"); }
             return compiler_check_primitive(0);
         }
@@ -298,14 +297,101 @@ func check_assignment(node: int, context: CheckContext) -> int {
     target
 }
 
+func tagged_type(kind: int) -> bool { kind == 10 || kind == 11 }
+
+func check_tag_payload(node: int, type: int) -> int {
+    val kind = compiler_check_type_kind(type);
+    val variant = compiler_check_text(node);
+    if kind == 10 {
+        if variant == "some" { return compiler_check_element(type); }
+        if variant == "none" { return 0; }
+    } else if kind == 11 {
+        if variant == "ok" { return compiler_check_element(type); }
+        if variant == "err" { return compiler_check_failure(type); }
+    }
+    compiler_check_error(node, "invalid variant '" + variant + "' for " + compiler_check_type_name(type));
+    0
+}
+
+func check_tag_constructor(node: int, context: CheckContext) -> int {
+    val type = compiler_check_type(node, true);
+    if !tagged_type(compiler_check_type_kind(type)) {
+        compiler_check_error(node, "tag requires an option or result type");
+    }
+    val expected = check_tag_payload(node, type);
+    val payload = compiler_check_child(node, 0);
+    if (expected != 0) != (payload != 0) {
+        compiler_check_error(node, if expected != 0 { "variant requires a payload" }
+            else { "variant does not accept a payload" });
+    }
+    if payload != 0 {
+        check_require_type(payload, check_value(payload, context), expected);
+        check_move(payload, expected, context);
+        compiler_check_set_origin(node, compiler_check_origin(payload));
+    }
+    type
+}
+
+func check_match_subject(node: int, subject: int, type: int, context: CheckContext) {
+    val kind = compiler_check_type_kind(type);
+    if !tagged_type(kind) { compiler_check_error(subject, "match requires an option or result"); }
+    check_move(subject, type, context);
+    var first = false;
+    var second = false;
+    var arm = compiler_check_child(node, 1);
+    for arm != 0 {
+        val payload = check_tag_payload(arm, type);
+        val binding = compiler_check_bind_span(arm);
+        if (payload != 0) != (binding != 0) {
+            compiler_check_error(arm, if payload != 0 { "pattern requires a payload binding" }
+                else { "pattern does not accept a payload binding" });
+        }
+        val variant = compiler_check_text(arm);
+        if variant == "some" || variant == "ok" {
+            if first { compiler_check_error(arm, "duplicate match case"); }
+            first = true;
+        } else {
+            if second { compiler_check_error(arm, "duplicate match case"); }
+            second = true;
+        }
+        if payload != 0 { compiler_check_set_type(arm, payload); }
+        arm = compiler_check_child(arm, 3);
+    }
+    if !first || !second {
+        compiler_check_error(node, "match requires both " + (if kind == 10 { "some and none" } else { "ok and err" }) + " cases");
+    }
+}
+
+func check_match_arm(arm: int, wants_value: bool, origin: int, context: CheckContext) -> int {
+    val scope = compiler_check_scope();
+    val inner = check_inner(context);
+    val payload = compiler_check_type(arm, false);
+    if payload != 0 {
+        check_declare(compiler_check_bind_span(arm), payload, false, arm, scope);
+        compiler_check_lifetime(inner.scope_depth, if compiler_check_is_scoped(payload) { origin } else { 0 });
+    }
+    val type = check_block_contents(compiler_check_child(arm, 0), wants_value, inner, scope);
+    compiler_check_restore_scope(scope);
+    type
+}
+
 func check_conditional(node: int, wants_value: bool, context: CheckContext) -> int {
-    val condition = compiler_check_child(node, 0);
-    check_require_type(condition, check_value(condition, context), compiler_check_primitive(3));
+    val kind = compiler_check_kind(node);
+    val match_form = kind == "match_expr" || kind == "match_stmt";
+    val subject = compiler_check_child(node, 0);
+    val subject_type = check_value(subject, context);
+    if match_form { check_match_subject(node, subject, subject_type, context); }
+    else { check_require_type(subject, subject_type, compiler_check_primitive(3)); }
+
     val before = compiler_check_move_snapshot();
-    val yes = compiler_check_child(node, 1);
-    val yes_type = check_block(yes, wants_value, context);
+    val first = compiler_check_child(node, 1);
+    val yes = if match_form { compiler_check_child(first, 0) } else { first };
+    val origin = compiler_check_origin(subject);
+    val yes_type = if match_form { check_match_arm(first, wants_value, origin, context) }
+        else { check_block(yes, wants_value, context) };
     val yes_stops = compiler_check_stops(yes);
-    val no = compiler_check_child(node, 2);
+    val second = if match_form { compiler_check_child(first, 3) } else { 0 };
+    val no = if match_form { compiler_check_child(second, 0) } else { compiler_check_child(node, 2) };
     var result = compiler_check_primitive(0);
     if no == 0 {
         if wants_value { compiler_check_error(node, "if expression requires an else branch"); }
@@ -313,7 +399,8 @@ func check_conditional(node: int, wants_value: bool, context: CheckContext) -> i
     } else {
         val after_yes = compiler_check_move_snapshot();
         compiler_check_restore_moves(before, false);
-        val no_type = if compiler_check_kind(no) == "block" { check_block(no, wants_value, context) }
+        val no_type = if match_form { check_match_arm(second, wants_value, origin, context) }
+            else if compiler_check_kind(no) == "block" { check_block(no, wants_value, context) }
             else { check_conditional(no, wants_value, context) };
         val no_stops = compiler_check_stops(no);
         if !yes_stops { compiler_check_restore_moves(after_yes, !no_stops); }
@@ -342,13 +429,15 @@ func check_value_type(node: int, context: CheckContext) -> int {
         if type == 0 && compiler_check_math_constant(node) { return compiler_check_primitive(2); }
         if type == 0 { compiler_check_error(node, "undefined binding '" + compiler_check_text(node) + "'"); }
         if compiler_check_moved(node) {
-            compiler_check_error(node, "use of moved owned handle '" + compiler_check_text(node) + "'");
+            val moved_kind = if compiler_check_type_kind(type) == 8 { "owned handle" } else { "tagged value" };
+            compiler_check_error(node, "use of moved " + moved_kind + " '" + compiler_check_text(node) + "'");
         }
         compiler_check_set_origin(node, compiler_check_binding_depth(node, true));
         return type;
     }
     if kind == "call" { return check_call(node, context); }
-    if kind == "if_expr" { return check_conditional(node, true, context); }
+    if kind == "tag" { return check_tag_constructor(node, context); }
+    if kind == "if_expr" || kind == "match_expr" { return check_conditional(node, true, context); }
     if kind == "array" { return check_array_literal(node, context); }
     if kind == "struct" { return check_struct_literal(node, context); }
     if kind == "assign" { return check_assignment(node, context); }
@@ -393,8 +482,9 @@ func check_declare(span: int, type: int, mutable: bool, owner: int, boundary: in
 }
 
 func check_discard(node: int, context: CheckContext) {
-    if compiler_check_kind(node) == "if_expr" {
-        compiler_check_discard_if(node);
+    val kind = compiler_check_kind(node);
+    if kind == "if_expr" || kind == "match_expr" {
+        compiler_check_discard_branch(node);
         check_conditional(node, false, context);
     } else {
         check_value(node, context);
@@ -418,7 +508,8 @@ func check_block_contents(node: int, wants_value: bool, context: CheckContext, b
     var type = compiler_check_primitive(0);
     val tail = compiler_check_child(node, 1);
     if tail != 0 {
-        if !wants_value && compiler_check_kind(tail) == "if_expr" {
+        val tail_kind = compiler_check_kind(tail);
+        if !wants_value && (tail_kind == "if_expr" || tail_kind == "match_expr") {
             check_discard(tail, context);
         } else {
             type = check_value(tail, context);
@@ -488,13 +579,13 @@ func check_statement(node: int, context: CheckContext, boundary: int) {
         check_move(initializer, actual, context);
         val mutable = compiler_check_is_var(node);
         check_declare(compiler_check_bind_span(node), actual, mutable, node, boundary);
-        val origin = if mutable && actual_kind >= 8 { context.scope_depth } else { compiler_check_origin(initializer) };
+        val origin = if mutable && compiler_check_is_scoped(actual) { context.scope_depth } else { compiler_check_origin(initializer) };
         compiler_check_lifetime(context.scope_depth, origin);
     } else if kind == "expr" {
         val expression = compiler_check_child(node, 0);
         check_discard(expression, context);
         compiler_check_set_stops(node, compiler_check_stops(expression));
-    } else if kind == "if_stmt" {
+    } else if kind == "if_stmt" || kind == "match_stmt" {
         check_conditional(node, false, context);
     } else if kind == "loop" || kind == "range" {
         check_loop(node, kind, context);
@@ -523,7 +614,10 @@ func check_entry(function: int) {
 func check_constant(node: int) {
     if compiler_check_depth(true) > 1024 { compiler_check_error(node, "expression nesting exceeds 1024 nodes"); }
     val kind = compiler_check_kind(node);
-    if kind == "unary" || kind == "binary" || kind == "index" || kind == "field" {
+    if kind == "tag" {
+        val payload = compiler_check_child(node, 0);
+        if payload != 0 { check_constant(payload); }
+    } else if kind == "unary" || kind == "binary" || kind == "index" || kind == "field" {
         check_constant(compiler_check_child(node, 0));
         if kind == "binary" || kind == "index" { check_constant(compiler_check_child(node, 1)); }
     } else if kind == "if_expr" {
@@ -552,7 +646,7 @@ func check_constant(node: int) {
 
 func check_defaults(function: int) {
     val result = compiler_check_result(function);
-    if compiler_check_type_kind(result) >= 7 {
+    if compiler_check_is_scoped(result) {
         compiler_check_span_error(compiler_check_function_span(function), "cannot return a scoped value");
     }
     val context = CheckContext { result: result, in_loop: false, scope_depth: 1, loop_depth: 0 };
@@ -573,7 +667,7 @@ func check_function(function: int) {
     for parameter != 0 {
         val type = compiler_check_field_type(parameter);
         check_declare(compiler_check_param_span(parameter), type, false, 0, boundary);
-        compiler_check_lifetime(1, if compiler_check_type_kind(type) >= 7 { 1 } else { 0 });
+        compiler_check_lifetime(1, if compiler_check_is_scoped(type) { 1 } else { 0 });
         parameter = compiler_check_field_next(parameter);
     }
     compiler_check_save_params(function);

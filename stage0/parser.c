@@ -57,7 +57,7 @@ bool h_compiler_valid_float(int64_t start, int64_t width) {
 
 int64_t h_compiler_node(HString tag, int64_t start, int64_t width) {
     Span name = {.data = tag.data, .len = tag.len};
-    for (int i = N_BLOCK; i <= N_ARENA; i++) {
+    for (int i = N_BLOCK; i <= N_ARM; i++) {
         if (is(name, node_kind_name((NodeKind)i))) {
             Node *node = allocate(sizeof(*node));
             *node = (Node){.kind = (NodeKind)i, .span = compiler_span(start, width)};
@@ -92,9 +92,9 @@ void h_compiler_node_name(int64_t id, int64_t start, int64_t width) {
     node->name = compiler_span(start, width);
 }
 
-void h_compiler_if_statement(int64_t id) {
+void h_compiler_branch_statement(int64_t id) {
     Node *node = record(id, HANDLE_NODE);
-    node->kind = N_IF_STMT;
+    node->kind = node->kind == N_MATCH_EXPR ? N_MATCH_STMT : N_IF_STMT;
 }
 
 int64_t h_compiler_named_type(int64_t start, int64_t width) {
@@ -112,9 +112,14 @@ bool h_compiler_type_is_void(int64_t id) {
     return type->kind == T_VOID;
 }
 
-int64_t h_compiler_parse_type_kind(int64_t id) {
-    Type *type = record(id, HANDLE_TYPE);
-    return type->kind;
+bool h_compiler_parse_is_scoped(int64_t id) {
+    return type_is_scoped(record(id, HANDLE_TYPE));
+}
+
+int64_t h_compiler_parse_tagged_type(int64_t element, int64_t failure, int64_t start, int64_t width) {
+    Type *type = tagged_type(bridge->program, record(element, HANDLE_TYPE),
+                             record(failure, HANDLE_TYPE), compiler_span(start, width));
+    return handle(type, HANDLE_TYPE);
 }
 
 int64_t h_compiler_parse_buffer_type(bool owned, int64_t element) {

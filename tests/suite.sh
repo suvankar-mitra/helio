@@ -136,6 +136,92 @@ pow(2, 8) = 256
 angle is PI: true
 '
 
+positive recoverable-errors-example "$root/examples/recoverable_errors.hlo" 'half: 21
+error: expected an even integer
+'
+
+cat > "$suite/tagged-values.hlo" <<'PROGRAM'
+struct Reading { value: option[int] }
+
+func sample(found: bool) -> option[int] {
+    println("sample");
+    if found { tag option[int].some(42) } else { tag option[int].none() }
+}
+
+func render(reading: Reading = Reading { value: tag option[int].none() }) -> int {
+    match reading.value {
+        none { return -1; }
+        some(value) { value }
+    }
+}
+
+func main() {
+    val readings = [Reading { value: sample(true) }, Reading { value: sample(false) }];
+    for i in 0..readings.len { println(render(readings[i])); }
+    println(render());
+    val nested = tag result[string, option[int]].err(tag option[int].some(9));
+    match nested {
+        err(optional) {
+            match optional { some(value) { println(value); } none { println(0); } }
+        }
+        ok(text) { println(text); }
+    }
+}
+PROGRAM
+positive tagged-values "$suite/tagged-values.hlo" 'sample
+sample
+42
+-1
+-1
+9
+'
+
+cat > "$suite/tagged-memory.hlo" <<'PROGRAM'
+func read_twice(wrapped: result[view[int], int]) -> int {
+    val first = match wrapped {
+        ok(part) { part[0] }
+        err(code) { code }
+    };
+    match wrapped {
+        ok(part) { return first + part[0]; }
+        err(code) { return code; }
+    }
+}
+
+func unwrap(wrapped: option[owned[int]], absent: int) -> int {
+    match wrapped {
+        some(handle) { handle[0] }
+        none { absent }
+    }
+}
+
+func main() {
+    arena storage {
+        val handle = alloc(storage, 2, 7);
+        val original_view = slice(handle, 0, 2);
+        val wrapped = tag option[owned[int]].some(handle);
+        val owned_again = match wrapped {
+            some(payload) { payload }
+            none { alloc(storage, 1, 0) }
+        };
+        println(unwrap(tag option[owned[int]].some(owned_again), -1));
+        println(unwrap(tag option[owned[int]].none(), -1));
+        var borrowed = tag result[view[int], int].err(0);
+        {
+            val copy = tag result[view[int], int].ok(original_view);
+            borrowed = copy;
+        }
+        println(read_twice(borrowed));
+        println(read_twice(borrowed));
+    }
+}
+PROGRAM
+positive tagged-memory "$suite/tagged-memory.hlo" '7
+-1
+14
+14
+'
+
 # Each cookbook recipe pairs a standalone Helio program with exact stdout.
 for chapter in "$root"/doc/cookbook/[0-9][0-9]-*.md; do
     chapter_name=${chapter##*/}
@@ -857,6 +943,67 @@ positive owned-order "$suite/owned-order.hlo" '1
 2
 order=1,13,7
 '
+
+negative match-missing 'func main() { match (tag option[int].none()) { some(n) { println(n); } } }' 1:15 \
+    'match requires both some and none cases' \
+    'func main() { match (tag option[int].none()) { some(n) { println(n); } } }' '              ^^^^^'
+negative match-duplicate 'func main() { match (tag option[int].none()) { none {} none {} } }' 1:56 \
+    'duplicate match case' \
+    'func main() { match (tag option[int].none()) { none {} none {} } }' '                                                       ^^^^'
+negative match-wrong-variant 'func main() { match (tag option[int].none()) { err(message) {} none {} } }' 1:48 \
+    'invalid variant '"'"'err'"'"' for option[int]' \
+    'func main() { match (tag option[int].none()) { err(message) {} none {} } }' '                                               ^^^'
+negative match-missing-binding 'func main() { match (tag option[int].none()) { some {} none {} } }' 1:48 \
+    'pattern requires a payload binding' \
+    'func main() { match (tag option[int].none()) { some {} none {} } }' '                                               ^^^^'
+negative match-unexpected-binding 'func main() { match (tag option[int].none()) { none(x) {} some(n) {} } }' 1:48 \
+    'pattern does not accept a payload binding' \
+    'func main() { match (tag option[int].none()) { none(x) {} some(n) {} } }' '                                               ^^^^'
+negative match-wrong-type 'func main() { match 2 { none {} some(n) {} } }' 1:21 \
+    'match requires an option or result' \
+    'func main() { match 2 { none {} some(n) {} } }' '                    ^'
+negative match-branch-type 'func main() { val value = match (tag result[int, string].ok(1)) { ok(n) { n } err(e) { e } }; }' 1:86 \
+    'type mismatch: expected int, got string' \
+    'func main() { val value = match (tag result[int, string].ok(1)) { ok(n) { n } err(e) { e } }; }' '                                                                                     ^'
+negative tag-payload-type 'func main() { val value = tag result[int, bool].ok("wrong"); }' 1:52 \
+    'type mismatch: expected int, got string' \
+    'func main() { val value = tag result[int, bool].ok("wrong"); }' '                                                   ^^^^^^^'
+negative tag-void-type 'func main() { val value = tag option[void].none(); }' 1:31 \
+    'tagged payload cannot be void' \
+    'func main() { val value = tag option[void].none(); }' '                              ^^^^^^'
+negative tag-payload-count 'func main() { val value = tag option[int].some(); }' 1:43 \
+    'variant requires a payload' \
+    'func main() { val value = tag option[int].some(); }' '                                          ^^^^'
+negative tag-absent-payload 'func main() { val value = tag option[int].none(2); }' 1:43 \
+    'variant does not accept a payload' \
+    'func main() { val value = tag option[int].none(2); }' '                                          ^^^^'
+negative tag-owned-source-moved 'func main() { arena a { val data = alloc(a, 1, 0); val wrapped = tag option[owned[int]].some(data); println(data.len); } }' 1:109 \
+    'use of moved owned handle '"'"'data'"'"'' \
+    'func main() { arena a { val data = alloc(a, 1, 0); val wrapped = tag option[owned[int]].some(data); println(data.len); } }' '                                                                                                            ^^^^'
+negative tag-match-moved-twice 'func main() { arena a { val wrapped = tag option[owned[int]].none(); match wrapped { some(x) {} none {} } match wrapped { none {} some(x) {} } } }' 1:113 \
+    'use of moved tagged value '"'"'wrapped'"'"'' \
+    'func main() { arena a { val wrapped = tag option[owned[int]].none(); match wrapped { some(x) {} none {} } match wrapped { none {} some(x) {} } } }' '                                                                                                                ^^^^^^^'
+negative tag-match-payload-moved 'func main() { arena a { val wrapped = tag option[owned[int]].some(alloc(a, 1, 0)); match wrapped { some(x) { val copy = x; println(x.len); } none {} } } }' 1:132 \
+    'use of moved owned handle '"'"'x'"'"'' \
+    'func main() { arena a { val wrapped = tag option[owned[int]].some(alloc(a, 1, 0)); match wrapped { some(x) { val copy = x; println(x.len); } none {} } } }' '                                                                                                                                   ^'
+negative tag-nested-moved 'func main() { arena a { val inside = tag option[owned[int]].none(); val box = tag result[int, option[owned[int]]].err(inside); val copy = inside; } }' 1:139 \
+    'use of moved tagged value '"'"'inside'"'"'' \
+    'func main() { arena a { val inside = tag option[owned[int]].none(); val box = tag result[int, option[owned[int]]].err(inside); val copy = inside; } }' '                                                                                                                                          ^^^^^^'
+negative tag-view-escape 'func main() { var out = tag option[view[int]].none(); arena a { out = tag option[view[int]].some(slice(alloc(a, 1, 9), 0, 1)); } }' 1:93 \
+    'scoped value would escape its arena' \
+    'func main() { var out = tag option[view[int]].none(); arena a { out = tag option[view[int]].some(slice(alloc(a, 1, 9), 0, 1)); } }' '                                                                                            ^^^^'
+negative tag-view-unwrapped-escape 'func main() { arena a { var out = slice(alloc(a, 1, 0), 0, 1); arena b { val v = tag option[view[int]].some(slice(alloc(b, 1, 9), 0, 1)); out = match v { some(part) { part } none { out } }; } } }' 1:145 \
+    'scoped value would escape its arena' \
+    'func main() { arena a { var out = slice(alloc(a, 1, 0), 0, 1); arena b { val v = tag option[view[int]].some(slice(alloc(b, 1, 9), 0, 1)); out = match v { some(part) { part } none { out } }; } } }' '                                                                                                                                                ^^^^^'
+negative tag-view-return 'func leak(v: view[int]) -> result[int, option[view[int]]] { tag result[int, option[view[int]]].err(tag option[view[int]].some(v)) } func main() {}' 1:6 \
+    'cannot return a scoped value' \
+    'func leak(v: view[int]) -> result[int, option[view[int]]] { tag result[int, option[view[int]]].err(tag option[view[int]].some(v)) } func main() {}' '     ^^^^'
+negative tag-owned-field 'struct Box { items: option[owned[int]] } func main() {}' 1:14 \
+    'field cannot be a scoped value' \
+    'struct Box { items: option[owned[int]] } func main() {}' '             ^^^^^'
+negative tag-recursive-value 'struct Chain { next: option[Chain] } func main() {}' 1:22 \
+    'recursive value type' \
+    'struct Chain { next: option[Chain] } func main() {}' '                     ^^^^^^'
 
 cat > "$suite/owned-branches.hlo" <<'PROGRAM'
 func consume(data: owned[int]) -> int { data[0] }

@@ -68,7 +68,7 @@ static Token lex(Program *p) {
             {"val", VAL}, {"var", VAR}, {"func", FUNC}, {"struct", STRUCT},
             {"if", IF}, {"else", ELSE}, {"for", FOR}, {"in", IN},
             {"break", BREAK}, {"continue", CONTINUE}, {"return", RETURN},
-            {"true", TRUE}, {"false", FALSE}, {"arena", ARENA}
+            {"true", TRUE}, {"false", FALSE}, {"arena", ARENA}, {"match", MATCH}
         };
         while (letter(*p->cursor) || digit(*p->cursor)) take(p);
         span.len = (size_t)(p->cursor - span.data);
@@ -149,20 +149,31 @@ static Type *parse_type(Program *p) {
     if (!accept(p, '[')) {
         Span name = expect(p, ID);
         bool owned = is(name, "owned");
-        if ((!owned && !is(name, "view")) || !accept(p, '[')) return named_type(p, name);
+        bool option = is(name, "option"), result = is(name, "result");
+        if ((!owned && !is(name, "view") && !option && !result) || !accept(p, '['))
+            return named_type(p, name);
         enter(p);
-        Type *element = parse_type(p);
-        if (element->kind == T_VOID || element->kind >= T_ARENA)
+        Type *element = parse_type(p), *failure = NULL;
+        if (result) {
+            expect(p, ',');
+            failure = parse_type(p);
+        }
+        if (option || result) {
+            if (element->kind == T_VOID || (failure && failure->kind == T_VOID))
+                error(p, name, "tagged payload cannot be void");
+        } else if (element->kind == T_VOID || type_is_scoped(element)) {
             error(p, name, "buffer element must be a value type");
+        }
         expect(p, ']');
         p->depth--;
+        if (option || result) return tagged_type(p, element, failure, name);
         return scoped_type(p, owned ? T_OWNED : T_VIEW, element);
     }
     Span opener = p->previous.span;
     enter(p);
     Type *element = parse_type(p);
     if (element->kind == T_VOID) error(p, opener, "array element cannot be void");
-    if (element->kind >= T_ARENA) error(p, opener, "array element cannot be a scoped value");
+    if (type_is_scoped(element)) error(p, opener, "array element cannot be a scoped value");
     expect(p, ';');
     Span length_span = expect(p, INTEGER);
     int64_t length = (int64_t)integer(p, length_span, INT64_MAX);
@@ -256,6 +267,36 @@ static bool starts_struct_literal(Program *p) {
     return lex(&look).kind == ID && lex(&look).kind == ':';
 }
 
+static Node *tag_constructor(Program *p) {
+    Type *type = parse_type(p);
+    expect(p, '.');
+    Node *result = node(N_TAG, expect(p, ID));
+    result->annotation = type;
+    expect(p, '(');
+    if (!at(p, ')')) result->a = expression(p, 1);
+    expect(p, ')');
+    return result;
+}
+
+static Node *match_expression(Program *p, Span span) {
+    Node *result = node(N_MATCH_EXPR, span);
+    result->a = expression(p, 1);
+    expect(p, '{');
+    Node **tail = &result->b;
+    while (!at(p, '}')) {
+        Node *arm = node(N_ARM, expect(p, ID));
+        if (accept(p, '(')) {
+            arm->name = expect(p, ID);
+            expect(p, ')');
+        }
+        arm->a = block(p);
+        *tail = arm;
+        tail = &arm->next;
+    }
+    expect(p, '}');
+    return result;
+}
+
 static Node *prefix(Program *p) {
     if (at(p, STRING_PART)) return interpolation(p);
     if (at(p, '}')) error(p, p->current.span, "expected expression");
@@ -274,6 +315,7 @@ static Node *prefix(Program *p) {
         result->op = token.kind;
         return result;
     case ID:
+        if (is(token.span, "tag") && at(p, ID)) return tag_constructor(p);
         if (starts_struct_literal(p)) {
             advance(p);
             result = node(N_STRUCT, token.span);
@@ -293,6 +335,8 @@ static Node *prefix(Program *p) {
         return result;
     case IF:
         return conditional(p, token.span);
+    case MATCH:
+        return match_expression(p, token.span);
     case '-':
         if (at(p, INTEGER) &&
             integer(p, p->current.span, (uint64_t)INT64_MAX + 1) == (uint64_t)INT64_MAX + 1) {
@@ -427,8 +471,10 @@ static Node *block(Program *p) {
         Node *item = statement(p);
         if (!item) {
             Node *value = expression(p, 1);
-            if (value->kind == N_IF_EXPR && (!at(p, '}') || !value->c) && !at(p, ';')) {
-                value->kind = N_IF_STMT;
+            bool if_statement = value->kind == N_IF_EXPR && (!at(p, '}') || !value->c);
+            bool match_statement = value->kind == N_MATCH_EXPR && !at(p, '}');
+            if ((if_statement || match_statement) && !at(p, ';')) {
+                value->kind = match_statement ? N_MATCH_STMT : N_IF_STMT;
                 item = value;
             } else if (at(p, '}')) {
                 result->b = value;
@@ -457,7 +503,7 @@ static Field *fields(Program *p, int closing, bool structure) {
         expect(p, ':');
         Type *type = parse_type(p);
         if (type->kind == T_VOID) error(p, name, "%s cannot be void", structure ? "field" : "parameter");
-        if (structure && type->kind >= T_ARENA) error(p, name, "field cannot be a scoped value");
+        if (structure && type_is_scoped(type)) error(p, name, "field cannot be a scoped value");
         Field *field = allocate(sizeof(*field));
         *field = (Field){.name = name, .type = type};
         if (!structure && accept(p, '=')) field->default_value = expression(p, 1);

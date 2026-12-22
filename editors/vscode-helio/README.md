@@ -41,6 +41,7 @@ all Profiles**, then reload the project window. This shares just the Helio
 extension across profiles.
 
 The editor highlights and toggles Helio's `//` line comments and
-`/* ... */` block comments. Highlighting
-also covers `$name` and `${expression}` interpolation, `arena` blocks,
-`owned[T]` and `view[T]` annotations, and `import math;`.
+`/* ... */` block comments. Highlighting also covers string interpolation,
+`arena` blocks, `owned[T]` and `view[T]` annotations, and `import math;`.
+For recoverable errors it highlights `option[T]` and `result[T, E]` types,
+`tag` constructors, and variant names and payload bindings in `match` arms.

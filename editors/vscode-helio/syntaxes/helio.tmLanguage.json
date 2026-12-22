@@ -2,16 +2,7 @@
   "name": "Helio",
   "scopeName": "source.helio",
   "patterns": [
-    {
-      "name": "comment.line.double-slash.helio",
-      "begin": "//",
-      "end": "$"
-    },
-    {
-      "name": "comment.block.helio",
-      "begin": "/\\*",
-      "end": "\\*/"
-    },
+    { "include": "#comments" },
     {
       "name": "string.quoted.double.helio",
       "begin": "\"",
@@ -55,7 +46,7 @@
     },
     {
       "name": "keyword.control.helio",
-      "match": "\\b(?:if|else|for|in|break|continue|return|arena)\\b"
+      "match": "\\b(?:if|else|for|in|break|continue|return|arena|match)\\b"
     },
     {
       "match": "\\b(import)[ \\t]+(math)\\b(?=[ \\t]*;)",
@@ -72,6 +63,11 @@
       "name": "support.type.buffer.helio",
       "match": "\\b(?:owned|view)\\b(?=[ \\t]*\\[)"
     },
+    { "include": "#tag-constructor" },
+    {
+      "name": "support.type.tagged.helio",
+      "match": "\\b(?:option|result)\\b(?=[ \\t]*\\[)"
+    },
     {
       "name": "constant.language.boolean.helio",
       "match": "\\b(?:true|false)\\b"
@@ -84,6 +80,7 @@
       "name": "support.function.builtin.helio",
       "match": "\\b(?:print|println|read_file|write_file|arg_count|arg_at|exit_code|alloc|slice)\\b(?=[ \\t]*\\()"
     },
+    { "include": "#match-arm" },
     {
       "name": "entity.name.function.call.helio",
       "match": "\\b[A-Za-z_][A-Za-z_0-9]*\\b(?=[ \\t]*\\()"
@@ -98,6 +95,63 @@
     }
   ],
   "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.helio",
+          "begin": "//",
+          "end": "$"
+        },
+        {
+          "name": "comment.block.helio",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "tag-constructor": {
+      "name": "meta.tagged.constructor.helio",
+      "begin": "\\b(tag)[ \\t]+(option|result)\\b(?=[ \\t]*\\[)",
+      "beginCaptures": {
+        "1": { "name": "storage.type.helio" },
+        "2": { "name": "support.type.tagged.helio" }
+      },
+      "end": "(\\.)[ \\t]*(some|none|ok|err)\\b|(?=\\S)",
+      "endCaptures": {
+        "1": { "name": "punctuation.accessor.helio" },
+        "2": { "name": "constant.language.variant.helio" }
+      },
+      "applyEndPatternLast": 1,
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#tag-type-arguments" }
+      ]
+    },
+    "tag-type-arguments": {
+      "begin": "\\[",
+      "end": "\\]",
+      "patterns": [
+        { "include": "#tag-type-arguments" },
+        { "include": "$self" }
+      ]
+    },
+    "match-arm": {
+      "patterns": [
+        {
+          "match": "(?:^|(?<=[{}]))[ \\t]*(some|ok|err)[ \\t]*\\([ \\t]*([A-Za-z_][A-Za-z_0-9]*)[ \\t]*\\)(?=[ \\t]*\\{)",
+          "captures": {
+            "1": { "name": "constant.language.variant.helio" },
+            "2": { "name": "variable.other.binding.helio" }
+          }
+        },
+        {
+          "match": "(?:^|(?<=[{}]))[ \\t]*(none)\\b(?=[ \\t]*\\{)",
+          "captures": {
+            "1": { "name": "constant.language.variant.helio" }
+          }
+        }
+      ]
+    },
     "interpolation": {
       "name": "meta.interpolation.helio",
       "contentName": "meta.embedded.block.helio",

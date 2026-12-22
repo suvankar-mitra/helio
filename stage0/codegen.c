@@ -51,6 +51,7 @@ static const char *c_type(Type *type) {
         return format("h_t_%.*s_%u", (int)type->name.len, type->name.data, type->id);
     if (type->kind == T_ARENA) return "HArena *";
     if (type->kind == T_OWNED || type->kind == T_VIEW) return "HView";
+    if (type->kind == T_OPTION || type->kind == T_RESULT) return format("h_tagged_%u", type->id);
     return format("h_array_%u", type->id);
 #endif
 }
@@ -160,6 +161,47 @@ static void conditional(Code *code, Node *node, const char *result) {
         else conditional(code, node->c, result);
         code->indent--;
     }
+    line(code, "}");
+}
+
+static bool first_variant(Node *node) {
+    return is(node->span, "some") || is(node->span, "ok");
+}
+
+static const char *variant_tag(Node *node) {
+    return first_variant(node) ? "H_TAG_FIRST" : "H_TAG_SECOND";
+}
+
+static const char *variant_member(Node *node) {
+    return first_variant(node) ? "first" : "second";
+}
+
+static const char *tag_constructor(Code *code, Node *node) {
+    const char *type = c_type(node->type);
+    const char *tag = variant_tag(node);
+    if (!node->a) return format("(%s){.tag = %s}", type, tag);
+    const char *value = expression(code, node->a);
+    return format("(%s){.tag = %s, .payload = {.%s = %s}}", type, tag, variant_member(node), value);
+}
+
+static void match_arm(Code *code, Node *arm, const char *subject, const char *result) {
+    code->indent++;
+    if (arm->symbol) {
+        const char *name = symbol_name(arm->symbol);
+        line(code, "const %s %s = %s.payload.%s;", c_type(arm->symbol->type), name, subject, variant_member(arm));
+        line(code, "(void)%s;", name);
+    }
+    block(code, arm->a, result, false);
+    code->indent--;
+}
+
+static void match(Code *code, Node *node, const char *result) {
+    const char *subject = freeze(code, node->a);
+    Node *first = node->b;
+    line(code, "if (%s.tag == %s) {", subject, variant_tag(first));
+    match_arm(code, first, subject, result);
+    line(code, "} else {");
+    match_arm(code, first->next, subject, result);
     line(code, "}");
 }
 
@@ -321,6 +363,7 @@ static const char *expression(Code *code, Node *node) {
     case N_NAME:
         return node->symbol ? symbol_name(node->symbol) : math_constant(code->program, node->span);
     case N_CALL: return call(code, node);
+    case N_TAG: return tag_constructor(code, node);
     case N_UNARY: {
         const char *value = expression(code, node->a);
         if (node->op == '-' && node->type->kind == T_INT)
@@ -390,10 +433,14 @@ static const char *expression(Code *code, Node *node) {
     case N_IF_STMT:
         conditional(code, node, NULL);
         return NULL;
-    case N_IF_EXPR: {
+    case N_MATCH_STMT:
+        match(code, node, NULL);
+        return NULL;
+    case N_MATCH_EXPR: case N_IF_EXPR: {
         const char *result = NULL;
         if (node->type->kind != T_VOID) result = save(code, node->type, "{0}");
-        conditional(code, node, result);
+        if (node->kind == N_MATCH_EXPR) match(code, node, result);
+        else conditional(code, node, result);
         return result;
     }
     default:
@@ -435,6 +482,7 @@ static void statement(Code *code, Node *node) {
     }
     case N_EXPR: discard(code, node->a); break;
     case N_IF_STMT: conditional(code, node, NULL); break;
+    case N_MATCH_STMT: match(code, node, NULL); break;
     case N_BLOCK:
         line(code, "{");
         code->indent++;
@@ -519,12 +567,22 @@ void generate(Program *program, Buffer *output) {
     Buffer types = {0}, declarations = {0}, functions = {0};
     Type **ordered = allocate(((size_t)program->order + 1) * sizeof(*ordered));
     for (Type *type = program->types; type; type = type->next) ordered[type->order] = type;
+    bool tag_enum = false;
     for (int i = 1; i <= program->order; i++) {
         Type *type = ordered[i];
+        bool tagged = type->kind == T_OPTION || type->kind == T_RESULT;
+        if (tagged && !tag_enum) {
+            append(&types, "typedef enum { H_TAG_FIRST, H_TAG_SECOND } HTag;\n\n");
+            tag_enum = true;
+        }
         append(&types, "typedef struct {\n");
         if (type->kind == T_ARRAY)
             append(&types, "    %s items[%" PRId64 "];\n", c_type(type->element), type->length);
-        else for (Field *field = type->fields; field; field = field->next)
+        else if (tagged) {
+            append(&types, "    HTag tag;\n    union {\n        %s first;\n", c_type(type->element));
+            if (type->failure) append(&types, "        %s second;\n", c_type(type->failure));
+            append(&types, "    } payload;\n");
+        } else for (Field *field = type->fields; field; field = field->next)
             append(&types, "    %s %s;\n", c_type(field->type), field_name(field->name));
         append(&types, "} %s;\n\n", c_type(type));
     }

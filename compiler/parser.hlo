@@ -70,22 +70,35 @@ func parse_type(source: string) -> int {
     if !parse_at("[") {
         val name = parse_expect(source, "identifier");
         val text = compiler_text_slice(source, name.start, name.start + name.width);
-        if (text != "owned" && text != "view") || !parse_accept(source, "[") {
+        val option = text == "option";
+        val result = text == "result";
+        if (text != "owned" && text != "view" && !option && !result) || !parse_accept(source, "[") {
             return parse_named_type(name);
         }
         parse_enter();
         val element = parse_type(source);
-        val kind = compiler_parse_type_kind(element);
-        if kind == 0 || kind >= 7 { parse_error(name, "buffer element must be a value type"); }
+        var failure = 0;
+        if result {
+            parse_expect(source, ",");
+            failure = parse_type(source);
+        }
+        if option || result {
+            if compiler_type_is_void(element) || (failure != 0 && compiler_type_is_void(failure)) {
+                parse_error(name, "tagged payload cannot be void");
+            }
+        } else if compiler_type_is_void(element) || compiler_parse_is_scoped(element) {
+            parse_error(name, "buffer element must be a value type");
+        }
         parse_expect(source, "]");
         parse_leave();
+        if option || result { return compiler_parse_tagged_type(element, failure, name.start, name.width); }
         return compiler_parse_buffer_type(text == "owned", element);
     }
     val opener = parse_advance(source);
     parse_enter();
     val element = parse_type(source);
     if compiler_type_is_void(element) { parse_error(opener, "array element cannot be void"); }
-    if compiler_parse_type_kind(element) >= 7 { parse_error(opener, "array element cannot be a scoped value"); }
+    if compiler_parse_is_scoped(element) { parse_error(opener, "array element cannot be a scoped value"); }
     parse_expect(source, ";");
     val length_token = parse_expect(source, "integer");
     val length = -parse_integer(source, length_token, false);
@@ -186,6 +199,38 @@ func parse_starts_struct(source: string) -> bool {
     name.kind == lex_kind("identifier") && parse_peek(source, name).kind == lex_kind(":")
 }
 
+func parse_tag_constructor(source: string) -> ParseNode {
+    val type = parse_type(source);
+    parse_expect(source, ".");
+    val result = parse_node("tag", parse_expect(source, "identifier"));
+    parse_expect(source, "(");
+    val payload = if parse_at(")") { 0 } else { parse_expression(source, 1).id };
+    parse_expect(source, ")");
+    compiler_node_children(result.id, payload, 0, 0);
+    compiler_node_detail(result.id, 0, type, false);
+    result
+}
+
+func parse_match(source: string, start: LexToken) -> ParseNode {
+    val result = parse_node("match_expr", start);
+    val subject = parse_expression(source, 1);
+    parse_expect(source, "{");
+    var arms = parse_empty_list();
+    for !parse_at("}") {
+        val arm = parse_node("arm", parse_expect(source, "identifier"));
+        if parse_accept(source, "(") {
+            val binding = parse_expect(source, "identifier");
+            compiler_node_name(arm.id, binding.start, binding.width);
+            parse_expect(source, ")");
+        }
+        compiler_node_children(arm.id, parse_block(source), 0, 0);
+        arms = parse_append(arms, arm.id, false);
+    }
+    parse_expect(source, "}");
+    compiler_node_children(result.id, subject.id, arms.first, 0);
+    result
+}
+
 func parse_prefix(source: string) -> ParseNode {
     if parse_at("string part") { return parse_interpolation(source, parse_current()); }
     if parse_at("}") { parse_error(parse_current(), "expected expression"); }
@@ -208,6 +253,9 @@ func parse_prefix(source: string) -> ParseNode {
         return result;
     }
     if kind == lex_kind("identifier") {
+        if parse_at("identifier") && compiler_text_slice(source, token.start, token.start + token.width) == "tag" {
+            return parse_tag_constructor(source);
+        }
         if !parse_starts_struct(source) { return parse_node("name", token); }
         parse_advance(source);
         val result = parse_node("struct", token);
@@ -228,6 +276,7 @@ func parse_prefix(source: string) -> ParseNode {
         return result;
     }
     if kind == lex_kind("if") { return parse_conditional(source, token); }
+    if kind == lex_kind("match") { return parse_match(source, token); }
     if kind == lex_kind("-") && parse_at("integer") &&
         parse_integer(source, parse_current(), true) == -9223372036854775808 {
         val result = parse_node("int", parse_advance(source));
@@ -357,8 +406,10 @@ func parse_block(source: string) -> int {
         var item = parse_statement(source);
         if item == 0 {
             val value = parse_expression(source, 1);
-            if value.kind == "if_expr" && (!parse_at("}") || !value.has_else) && !parse_at(";") {
-                compiler_if_statement(value.id);
+            val if_statement = value.kind == "if_expr" && (!parse_at("}") || !value.has_else);
+            val match_statement = value.kind == "match_expr" && !parse_at("}");
+            if (if_statement || match_statement) && !parse_at(";") {
+                compiler_branch_statement(value.id);
                 item = value.id;
             } else if parse_at("}") {
                 tail_value = value.id;
@@ -389,7 +440,7 @@ func parse_fields(source: string, closing: string, structure: bool) -> int {
         parse_expect(source, ":");
         val field_type = parse_type(source);
         if compiler_type_is_void(field_type) { parse_error(name, label + " cannot be void"); }
-        if structure && compiler_parse_type_kind(field_type) >= 7 {
+        if structure && compiler_parse_is_scoped(field_type) {
             parse_error(name, "field cannot be a scoped value");
         }
         val field = compiler_field(name.start, name.width, field_type);

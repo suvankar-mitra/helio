@@ -42,7 +42,8 @@ const char *node_kind_name(NodeKind kind) {
         [N_TEXT] = "text", [N_INTERPOLATION] = "interpolation", [N_NAMED_ARG] = "named_arg",
         [N_UNARY] = "unary", [N_BINARY] = "binary", [N_ASSIGN] = "assign",
         [N_INDEX] = "index", [N_FIELD] = "field", [N_ARRAY] = "array",
-        [N_STRUCT] = "struct", [N_INIT] = "init", [N_ARENA] = "arena"
+        [N_STRUCT] = "struct", [N_INIT] = "init", [N_ARENA] = "arena",
+        [N_TAG] = "tag", [N_MATCH_EXPR] = "match_expr", [N_MATCH_STMT] = "match_stmt", [N_ARM] = "arm"
     };
     return names[kind];
 }
@@ -176,6 +177,27 @@ Type *scoped_type(Program *program, TypeKind kind, Type *element) {
         if (type->kind == kind && type->element == element) return type;
     Type *type = allocate(sizeof(*type));
     *type = (Type){.kind = kind, .element = element, .declared = true, .next = program->types};
+    program->types = type;
+    return type;
+}
+
+bool type_is_scoped(const Type *type) {
+    return type->kind == T_ARENA || type->kind == T_OWNED || type->kind == T_VIEW || type->scoped_payload;
+}
+
+bool type_is_move_only(const Type *type) {
+    return type->kind == T_OWNED || type->owned_payload;
+}
+
+Type *tagged_type(Program *program, Type *element, Type *failure, Span span) {
+    TypeKind kind = failure ? T_RESULT : T_OPTION;
+    for (Type *type = program->types; type; type = type->next)
+        if (type->kind == kind && type->element == element && type->failure == failure) return type;
+    Type *type = allocate(sizeof(*type));
+    *type = (Type){.kind = kind, .id = ++program->type_id, .name = span,
+                   .element = element, .failure = failure, .declared = true, .next = program->types,
+                   .scoped_payload = type_is_scoped(element) || (failure && type_is_scoped(failure)),
+                   .owned_payload = type_is_move_only(element) || (failure && type_is_move_only(failure))};
     program->types = type;
     return type;
 }

@@ -80,10 +80,11 @@ void install_builtins(Program *p) {
         {"compiler_node_link", "h_compiler_node_link", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_node_detail", "h_compiler_node_detail", T_VOID, 4, {T_INT, T_INT, T_INT, T_BOOL}, true},
         {"compiler_node_name", "h_compiler_node_name", T_VOID, 3, {T_INT, T_INT, T_INT}, true},
-        {"compiler_if_statement", "h_compiler_if_statement", T_VOID, 1, {T_INT}, true},
+        {"compiler_branch_statement", "h_compiler_branch_statement", T_VOID, 1, {T_INT}, true},
         {"compiler_named_type", "h_compiler_named_type", T_INT, 2, {T_INT, T_INT}, true},
         {"compiler_array_type", "h_compiler_array_type", T_INT, 4, {T_INT, T_INT, T_INT, T_INT}, true},
-        {"compiler_parse_type_kind", "h_compiler_parse_type_kind", T_INT, 1, {T_INT}, true},
+        {"compiler_parse_is_scoped", "h_compiler_parse_is_scoped", T_BOOL, 1, {T_INT}, true},
+        {"compiler_parse_tagged_type", "h_compiler_parse_tagged_type", T_INT, 4, {T_INT, T_INT, T_INT, T_INT}, true},
         {"compiler_parse_buffer_type", "h_compiler_parse_buffer_type", T_INT, 2, {T_BOOL, T_INT}, true},
         {"compiler_type_is_void", "h_compiler_type_is_void", T_BOOL, 1, {T_INT}, true},
         {"compiler_type_declared", "h_compiler_type_declared", T_BOOL, 1, {T_INT}, true},
@@ -108,6 +109,9 @@ void install_builtins(Program *p) {
         {"compiler_check_type_kind", "h_compiler_check_type_kind", T_INT, 1, {T_INT}, true},
         {"compiler_check_type_name", "h_compiler_check_type_name", T_STRING, 1, {T_INT}, true},
         {"compiler_check_element", "h_compiler_check_element", T_INT, 1, {T_INT}, true},
+        {"compiler_check_failure", "h_compiler_check_failure", T_INT, 1, {T_INT}, true},
+        {"compiler_check_is_scoped", "h_compiler_check_is_scoped", T_BOOL, 1, {T_INT}, true},
+        {"compiler_check_is_move_only", "h_compiler_check_is_move_only", T_BOOL, 1, {T_INT}, true},
         {"compiler_check_array", "h_compiler_check_array", T_INT, 3, {T_INT, T_INT, T_INT}, true},
         {"compiler_check_math_constant", "h_compiler_check_math_constant", T_BOOL, 1, {T_INT}, true},
         {"compiler_check_binding", "h_compiler_check_binding", T_INT, 1, {T_INT}, true},
@@ -132,7 +136,7 @@ void install_builtins(Program *p) {
         {"compiler_check_duplicate", "h_compiler_check_duplicate", T_BOOL, 2, {T_INT, T_INT}, true},
         {"compiler_check_declare", "h_compiler_check_declare", T_VOID, 4, {T_INT, T_INT, T_BOOL, T_INT}, true},
         {"compiler_check_is_var", "h_compiler_check_is_var", T_BOOL, 1, {T_INT}, true},
-        {"compiler_check_discard_if", "h_compiler_check_discard_if", T_VOID, 1, {T_INT}, true},
+        {"compiler_check_discard_branch", "h_compiler_check_discard_branch", T_VOID, 1, {T_INT}, true},
         {"compiler_check_body", "h_compiler_check_body", T_INT, 1, {T_INT}, true},
         {"compiler_check_save_params", "h_compiler_check_save_params", T_VOID, 1, {T_INT}, true},
         {"compiler_check_stops", "h_compiler_check_stops", T_BOOL, 1, {T_INT}, true},
@@ -183,19 +187,21 @@ static const char *type_name(Type *type) {
         return format("[%s; %" PRId64 "]", type_name(type->element), type->length);
     if (type->kind == T_OWNED || type->kind == T_VIEW)
         return format("%s[%s]", type->kind == T_OWNED ? "owned" : "view", type_name(type->element));
+    if (type->kind == T_OPTION) return format("option[%s]", type_name(type->element));
+    if (type->kind == T_RESULT) return format("result[%s, %s]", type_name(type->element), type_name(type->failure));
     return format("%.*s", (int)type->name.len, type->name.data);
 }
 
-// Move snapshots only contain the visible owned bindings, innermost first.
+// Move snapshots only contain the visible move-only bindings, innermost first.
 static HString move_snapshot(Symbol *scope) {
     size_t count = 0;
     for (Symbol *symbol = scope; symbol; symbol = symbol->next)
-        if (symbol->type->kind == T_OWNED) count++;
+        if (type_is_move_only(symbol->type)) count++;
     if (!count) return h_string("", 0);
     char *bits = h_allocate(count);
     size_t i = 0;
     for (Symbol *symbol = scope; symbol; symbol = symbol->next)
-        if (symbol->type->kind == T_OWNED) bits[i++] = symbol->moved;
+        if (type_is_move_only(symbol->type)) bits[i++] = symbol->moved;
     return h_string(bits, count);
 }
 
@@ -203,7 +209,7 @@ static void restore_moves(Symbol *scope, HString bits, bool merge) {
     if (!bits.len) return;
     size_t i = 0;
     for (Symbol *symbol = scope; symbol; symbol = symbol->next)
-        if (symbol->type->kind == T_OWNED)
+        if (type_is_move_only(symbol->type))
             symbol->moved = bits.data[i++] || (merge && symbol->moved);
 }
 
@@ -267,7 +273,7 @@ static Type *value(Check *ctx, Node *node);
 static void statement(Check *ctx, Node *node);
 
 static void move_value(Check *ctx, Node *node, Type *type) {
-    if (type->kind != T_OWNED || node->kind != N_NAME) return;
+    if (!type_is_move_only(type) || node->kind != N_NAME) return;
     if (node->symbol->scope_depth < ctx->loop_depth)
         error(ctx->program, node->span, "cannot move an outer owned handle in a repeating loop");
     node->symbol->moved = true;
@@ -290,8 +296,8 @@ static Type *block_type(Check *ctx, Node *block, bool function_body, bool wants_
     }
     Type *type = primitive(ctx->program, T_VOID);
     if (block->b) {
-        if (!wants_value && block->b->kind == N_IF_EXPR) {
-            block->b->kind = N_IF_STMT;
+        if (!wants_value && (block->b->kind == N_IF_EXPR || block->b->kind == N_MATCH_EXPR)) {
+            block->b->kind = block->b->kind == N_MATCH_EXPR ? N_MATCH_STMT : N_IF_STMT;
             statement(&inner, block->b);
         } else {
             type = value(&inner, block->b);
@@ -421,6 +427,19 @@ HString h_compiler_check_type_name(int64_t handle) {
 int64_t h_compiler_check_element(int64_t handle) {
     Type *type = check_record(handle, HANDLE_TYPE);
     return type_id(type->element);
+}
+
+int64_t h_compiler_check_failure(int64_t handle) {
+    Type *type = check_record(handle, HANDLE_TYPE);
+    return type_id(type->failure);
+}
+
+bool h_compiler_check_is_scoped(int64_t handle) {
+    return type_is_scoped(check_record(handle, HANDLE_TYPE));
+}
+
+bool h_compiler_check_is_move_only(int64_t handle) {
+    return type_is_move_only(check_record(handle, HANDLE_TYPE));
 }
 
 int64_t h_compiler_check_array(int64_t handle, int64_t element, int64_t length) {
@@ -559,7 +578,9 @@ void h_compiler_check_restore_scope(int64_t scope) {
 
 int64_t h_compiler_check_bind_span(int64_t handle) {
     Node *node = check_record(handle, HANDLE_NODE);
-    return host_handle(check_handles(), node->kind == N_RANGE ? &node->name : &node->span, HANDLE_SPAN);
+    if (node->kind == N_ARM && !node->name.data) return 0;
+    Span *binding = node->kind == N_RANGE || node->kind == N_ARM ? &node->name : &node->span;
+    return host_handle(check_handles(), binding, HANDLE_SPAN);
 }
 
 int64_t h_compiler_check_param_span(int64_t handle) {
@@ -604,9 +625,9 @@ bool h_compiler_check_is_var(int64_t handle) {
     return node->mutable;
 }
 
-void h_compiler_check_discard_if(int64_t handle) {
+void h_compiler_check_discard_branch(int64_t handle) {
     Node *node = check_record(handle, HANDLE_NODE);
-    node->kind = N_IF_STMT;
+    node->kind = node->kind == N_MATCH_EXPR ? N_MATCH_STMT : N_IF_STMT;
 }
 
 int64_t h_compiler_check_body(int64_t handle) {
@@ -632,28 +653,83 @@ void h_compiler_check_set_stops(int64_t handle, bool stops) {
 #endif
 
 #ifndef HELIO_HOSTED
+static Type *tag_payload(Program *p, Node *node, Type *type) {
+    if (type->kind == T_OPTION) {
+        if (is(node->span, "some")) return type->element;
+        if (is(node->span, "none")) return NULL;
+    }
+    if (type->kind == T_RESULT) {
+        if (is(node->span, "ok")) return type->element;
+        if (is(node->span, "err")) return type->failure;
+    }
+    error(p, node->span, "invalid variant '%.*s' for %s",
+          (int)node->span.len, node->span.data, type_name(type));
+    return NULL;
+}
+
+static void check_match_subject(Check *ctx, Node *node, Type *type) {
+    Program *p = ctx->program;
+    if (type->kind != T_OPTION && type->kind != T_RESULT)
+        error(p, node->a->span, "match requires an option or result");
+    move_value(ctx, node->a, type);
+    Node *first = NULL, *second = NULL;
+    for (Node *arm = node->b; arm; arm = arm->next) {
+        Type *payload = tag_payload(p, arm, type);
+        if ((payload != NULL) != (arm->name.data != NULL))
+            error(p, arm->span, "%s", payload ? "pattern requires a payload binding" :
+                                                 "pattern does not accept a payload binding");
+        Node **slot = is(arm->span, "some") || is(arm->span, "ok") ? &first : &second;
+        if (*slot) error(p, arm->span, "duplicate match case");
+        *slot = arm;
+        arm->type = payload;
+    }
+    if (!first || !second)
+        error(p, node->span, "match requires both %s cases", type->kind == T_OPTION ? "some and none" : "ok and err");
+}
+
+static Type *match_arm_type(Check *ctx, Node *arm, bool wants_value, int64_t origin) {
+    Check inner = *ctx;
+    inner.boundary = inner.scope;
+    inner.scope_depth++;
+    if (arm->type) {
+        arm->symbol = bind(&inner, arm->name, arm->type, false);
+        if (type_is_scoped(arm->type)) arm->symbol->origin_depth = origin;
+    }
+    return block_type(&inner, arm->a, true, wants_value);
+}
+
 static Type *conditional_type(Check *ctx, Node *node, bool wants_value) {
     Program *p = ctx->program;
-    require_type(ctx, node->a->span, value(ctx, node->a), primitive(p, T_BOOL));
+    bool match = node->kind == N_MATCH_EXPR || node->kind == N_MATCH_STMT;
+    Type *subject = value(ctx, node->a);
+    if (match) check_match_subject(ctx, node, subject);
+    else require_type(ctx, node->a->span, subject, primitive(p, T_BOOL));
+
     HString before = move_snapshot(ctx->scope);
-    Type *yes = block_type(ctx, node->b, false, wants_value);
-    if (!node->c) {
+    Node *yes_body = match ? node->b->a : node->b;
+    Type *yes = match ? match_arm_type(ctx, node->b, wants_value, node->a->origin_depth) :
+                        block_type(ctx, yes_body, false, wants_value);
+    Node *no_arm = match ? node->b->next : NULL;
+    Node *no_body = match ? no_arm->a : node->c;
+    if (!no_body) {
         if (wants_value) error(p, node->span, "if expression requires an else branch");
-        if (node->b->stops) restore_moves(ctx->scope, before, false);
+        if (yes_body->stops) restore_moves(ctx->scope, before, false);
         return node->type = primitive(p, T_VOID);
     }
     HString after_yes = move_snapshot(ctx->scope);
     restore_moves(ctx->scope, before, false);
-    Type *no = node->c->kind == N_BLOCK ? block_type(ctx, node->c, false, wants_value) :
-                                          conditional_type(ctx, node->c, wants_value);
-    if (!node->b->stops) restore_moves(ctx->scope, after_yes, !node->c->stops);
-    node->stops = node->b->stops && node->c->stops;
+    Type *no;
+    if (match) no = match_arm_type(ctx, no_arm, wants_value, node->a->origin_depth);
+    else if (no_body->kind == N_BLOCK) no = block_type(ctx, no_body, false, wants_value);
+    else no = conditional_type(ctx, no_body, wants_value);
+    if (!yes_body->stops) restore_moves(ctx->scope, after_yes, !no_body->stops);
+    node->stops = yes_body->stops && no_body->stops;
     if (!wants_value) return node->type = primitive(p, T_VOID);
-    if (!node->b->stops && !node->c->stops) require_type(ctx, node->c->span, no, yes);
-    int64_t yes_depth = node->b->stops ? 0 : node->b->origin_depth;
-    int64_t no_depth = node->c->stops ? 0 : node->c->origin_depth;
+    if (!yes_body->stops && !no_body->stops) require_type(ctx, no_body->span, no, yes);
+    int64_t yes_depth = yes_body->stops ? 0 : yes_body->origin_depth;
+    int64_t no_depth = no_body->stops ? 0 : no_body->origin_depth;
     node->origin_depth = yes_depth > no_depth ? yes_depth : no_depth;
-    return node->type = node->b->stops ? no : yes;
+    return node->type = yes_body->stops ? no : yes;
 }
 
 static Type *binary_type(Check *ctx, Span span, int op, Type *left, Type *right) {
@@ -688,7 +764,7 @@ static Type *memory_call(Check *ctx, Node *node, bool allocates) {
     Type *last = value(ctx, third);
     node->origin_depth = first->origin_depth;
     if (allocates) {
-        if (last->kind == T_VOID || last->kind >= T_ARENA)
+        if (last->kind == T_VOID || type_is_scoped(last))
             error(p, third->span, "buffer element must be a value type");
         return scoped_type(p, T_OWNED, last);
     }
@@ -750,7 +826,7 @@ static Type *aggregate(Check *ctx, Node *node) {
         if (!node->a) error(p, node->span, "empty array literals are unsupported");
         Type *element = value(ctx, node->a);
         if (element->kind == T_VOID) error(p, node->a->span, "array element cannot be void");
-        if (element->kind >= T_ARENA) error(p, node->a->span, "array element cannot be a scoped value");
+        if (type_is_scoped(element)) error(p, node->a->span, "array element cannot be a scoped value");
         int64_t length = 1;
         for (Node *item = node->a->next; item; item = item->next) {
             require_type(ctx, item->span, value(ctx, item), element);
@@ -811,14 +887,30 @@ static Type *value(Check *ctx, Node *node) {
         if (!node->symbol)
             error(p, node->span, "undefined binding '%.*s'", (int)node->span.len, node->span.data);
         if (node->symbol->moved)
-            error(p, node->span, "use of moved owned handle '%.*s'", (int)node->span.len, node->span.data);
+            error(p, node->span, "use of moved %s '%.*s'",
+                  node->symbol->type->kind == T_OWNED ? "owned handle" : "tagged value",
+                  (int)node->span.len, node->span.data);
         node->origin_depth = node->symbol->origin_depth;
         type = node->symbol->type;
         break;
     case N_CALL:
         type = call(ctx, node);
         break;
-    case N_IF_EXPR:
+    case N_TAG: {
+        type = node->annotation;
+        if (type->kind != T_OPTION && type->kind != T_RESULT)
+            error(p, node->span, "tag requires an option or result type");
+        Type *payload = tag_payload(p, node, type);
+        if ((payload != NULL) != (node->a != NULL))
+            error(p, node->span, "%s", payload ? "variant requires a payload" : "variant does not accept a payload");
+        if (payload) {
+            require_type(ctx, node->a->span, value(ctx, node->a), payload);
+            move_value(ctx, node->a, payload);
+            node->origin_depth = node->a->origin_depth;
+        }
+        break;
+    }
+    case N_IF_EXPR: case N_MATCH_EXPR:
         type = conditional_type(ctx, node, true);
         break;
     case N_ARRAY: case N_STRUCT:
@@ -865,10 +957,10 @@ static Type *value(Check *ctx, Node *node) {
         if (node->op != '=') binary_type(ctx, node->span, node->op == ADD_EQ ? '+' : '-', target, actual);
         require_type(ctx, node->span, actual, target);
         type = target;
-        if (target->kind == T_OWNED || target->kind == T_VIEW) {
+        if (type_is_scoped(target)) {
             check_escape(ctx, node->b, root->scope_depth);
             move_value(ctx, node->b, actual);
-            if (target->kind == T_OWNED) {
+            if (type_is_move_only(target)) {
                 if (root->moved) error(p, node->span, "cannot move an owned handle into itself");
                 type = primitive(p, T_VOID);
             } else {
@@ -893,7 +985,7 @@ static void statement(Check *ctx, Node *node) {
         if (node->annotation) require_type(ctx, node->a->span, actual, node->annotation);
         move_value(ctx, node->a, actual);
         node->symbol = bind(ctx, node->span, actual, node->mutable);
-        node->symbol->origin_depth = node->mutable && actual->kind >= T_OWNED ?
+        node->symbol->origin_depth = node->mutable && type_is_scoped(actual) ?
             ctx->scope_depth : node->a->origin_depth;
         break;
     }
@@ -911,15 +1003,15 @@ static void statement(Check *ctx, Node *node) {
         block_type(ctx, node, false, false);
         break;
     case N_EXPR:
-        if (node->a->kind == N_IF_EXPR) {
-            node->a->kind = N_IF_STMT;
+        if (node->a->kind == N_IF_EXPR || node->a->kind == N_MATCH_EXPR) {
+            node->a->kind = node->a->kind == N_MATCH_EXPR ? N_MATCH_STMT : N_IF_STMT;
             conditional_type(ctx, node->a, false);
         } else {
             value(ctx, node->a);
         }
         node->stops = node->a->stops;
         break;
-    case N_IF_STMT:
+    case N_IF_STMT: case N_MATCH_STMT:
         conditional_type(ctx, node, false);
         break;
     case N_LOOP: case N_RANGE: {
@@ -960,11 +1052,15 @@ static void statement(Check *ctx, Node *node) {
 #endif
 
 static void order_type(Program *p, Type *type, unsigned depth) {
-    if (type->kind < T_ARRAY || type->kind > T_STRUCT || type->order > 0) return;
+    bool tagged = type->kind == T_OPTION || type->kind == T_RESULT;
+    if ((!tagged && type->kind != T_ARRAY && type->kind != T_STRUCT) || type->order > 0) return;
     if (type->order < 0) error(p, type->name, "recursive value type");
     if (depth > 256) error(p, type->name, "aggregate nesting exceeds 256 levels");
     type->order = -1;
-    if (type->kind == T_ARRAY) order_type(p, type->element, depth + 1);
+    if (type->kind == T_ARRAY || tagged) {
+        order_type(p, type->element, depth + 1);
+        if (type->failure) order_type(p, type->failure, depth + 1);
+    }
     else for (Field *field = type->fields; field; field = field->next) order_type(p, field->type, depth + 1);
     type->order = ++p->order;
 }
@@ -975,6 +1071,9 @@ static void check_constant(Check *ctx, Node *node) {
     if (++ctx->expression_depth > 1024) error(p, node->span, "expression nesting exceeds 1024 nodes");
     switch (node->kind) {
     case N_INT: case N_REAL: case N_BOOL: case N_STRING: case N_TEXT:
+        break;
+    case N_TAG:
+        if (node->a) check_constant(ctx, node->a);
         break;
     case N_UNARY: case N_FIELD:
         check_constant(ctx, node->a);
@@ -1031,7 +1130,7 @@ void check(Program *p) {
 #ifdef HELIO_HOSTED
         h_f_check_defaults(host_handle(check_handles(), function, HANDLE_FUNCTION));
 #else
-        if (function->result->kind >= T_ARENA)
+        if (type_is_scoped(function->result))
             error(p, function->name, "cannot return a scoped value");
         Check defaults = {.program = p, .function = function, .scope_depth = 1};
         for (Field *field = function->params; field; field = field->next) {
@@ -1050,7 +1149,7 @@ void check(Program *p) {
         Check ctx = {.program = p, .function = function, .scope_depth = 1};
         for (Field *field = function->params; field; field = field->next) {
             Symbol *symbol = bind(&ctx, field->name, field->type, false);
-            if (field->type->kind >= T_ARENA) symbol->origin_depth = 1;
+            if (type_is_scoped(field->type)) symbol->origin_depth = 1;
         }
         function->symbols = ctx.scope;
         Type *result = block_type(&ctx, function->body, true, function->result->kind != T_VOID);
