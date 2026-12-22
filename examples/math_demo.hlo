@@ -1,0 +1,17 @@
+import math;
+
+func show(x: int = 42, y: int = 30, angle: float = PI) {
+    println("gcd($x, $y) = ${gcd(x, y)}");
+    println("lcm($x, $y) = ${lcm(x, y)}");
+    println("clamp_int = ${clamp_int(x, low: 0, high: 20)}");
+    println("clamp_float = ${clamp_float(1.25, low: 0.0, high: 1.0)}");
+    println("sqrt(81) = ${sqrt(81.0)}");
+    println("sin(0) = ${sin(0.0)}");
+    println("cos(angle) = ${cos(angle)}");
+    println("pow(2, 8) = ${pow(2.0, 8.0)}");
+    println("angle is PI: ${angle == PI}");
+}
+
+func main() {
+    show(y: 18);
+}

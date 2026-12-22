@@ -53,7 +53,7 @@ positive() {
     [ ! -s "$suite/stderr" ] || fail "$label emit-c stderr"
     cp "$suite/stdout" "$suite/emitted.c"
     status_is 0 "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -I"$root/runtime" \
-        "$suite/emitted.c" -o "$suite/from-c"
+        "$suite/emitted.c" -o "$suite/from-c" -lm
     status_is "$exit_status" "$suite/from-c"
     cmp -s "$suite/expected" "$suite/stdout" && [ ! -s "$suite/stderr" ] ||
         fail "$label emitted C output"
@@ -96,6 +96,169 @@ positive fib "$root/examples/fib.hlo" '55
 '
 positive aggregates "$root/examples/arrays_and_structs.hlo" '15
 '
+positive is-prime-example "$root/examples/is_prime.hlo" '-7: false
+0: false
+1: false
+2: true
+3: true
+4: false
+17: true
+25: false
+49: false
+97: true
+221: false
+'
+positive sieve-example "$root/examples/sieve.hlo" '2 3 5 7 11 13 17 19 23 29
+10 primes up to 30
+'
+positive math-demo-example "$root/examples/math_demo.hlo" 'gcd(42, 18) = 6
+lcm(42, 18) = 126
+clamp_int = 20
+clamp_float = 1
+sqrt(81) = 9
+sin(0) = 0
+cos(angle) = -1
+pow(2, 8) = 256
+angle is PI: true
+'
+
+cat > "$suite/integer-math.hlo" <<'PROGRAM'
+// The module is loaded through the standard frontend.
+import math;
+func main() {
+    val minimum = -9223372036854775808;
+    println(abs_int(-7));
+    println(min_int(-4, 7));
+    println(max_int(-4, 7));
+    println(clamp_int(-2, 0, 9));
+    println(clamp_int(5, 0, 9));
+    println(gcd(0, 0));
+    println(gcd(minimum, -1));
+    println(gcd(12, minimum));
+    println(lcm(0, minimum));
+    println(lcm(-21, 6));
+    println(lcm(3037000500, 3037000500));
+    println(isqrt(0));
+    println(isqrt(1));
+    println(isqrt(9223372030926249000));
+    println(isqrt(9223372030926249001));
+    println(isqrt(9223372036854775807));
+}
+PROGRAM
+positive integer-math "$suite/integer-math.hlo" '7
+-4
+7
+0
+5
+0
+1
+4
+0
+42
+3037000500
+0
+1
+3037000498
+3037000499
+3037000499
+'
+
+cat > "$suite/float-math.hlo" <<'PROGRAM'
+import math;
+func main() {
+    val nan = sqrt(-1.0);
+    val infinity = pow(2.0, 1024.0);
+    val zero = -0.0;
+    val clamped_nan = clamp_float(nan, 0.0, 1.0);
+    println(nan != nan && sin(infinity) != sin(infinity));
+    println(floor(nan) != floor(nan) && clamped_nan != clamped_nan);
+    println(infinity > 1.7976931348623157e308 && sqrt(infinity) == infinity);
+    println(floor(-infinity) == -infinity && ceil(infinity) == infinity);
+    println(round(-2.5) == -3.0 && round(2.5) == 3.0);
+    println(floor(-2.25) == -3.0 && ceil(-2.25) == -2.0);
+    println(pow(sqrt(zero), -3.0) == -infinity && pow(sin(zero), -3.0) == -infinity);
+    println(pow(ceil(-0.25), -3.0) == -infinity && pow(round(-0.25), -3.0) == -infinity);
+    println(pow(fabs(zero), -3.0) == infinity && fabs(-infinity) == infinity && fabs(nan) != nan);
+    println(pow(clamp_float(zero, 0.0, 1.0), -3.0) == -infinity);
+    println(clamp_float(infinity, -1.0, 1.0) == 1.0 && clamp_float(-infinity, -1.0, 1.0) == -1.0);
+    println(E == 2.718281828459045 && PI == 3.141592653589793);
+    println(cos(0.0) == 1.0 && pow(nan, 0.0) == 1.0);
+}
+PROGRAM
+positive float-math "$suite/float-math.hlo" 'true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+'
+
+cat > "$suite/no-math-import.hlo" <<'PROGRAM'
+func sqrt(x: int) -> int { x }
+func isqrt() -> int { 6 }
+func main() { val PI = 3; println(sqrt(PI) + isqrt()); }
+PROGRAM
+positive math-names-opt-in "$suite/no-math-import.hlo" '9
+'
+
+negative unknown-module 'import extra; func main() {}' 1:8 \
+    "unknown module 'extra'" 'import extra; func main() {}' '       ^^^^^'
+negative duplicate-math-import 'import math; import math; func main() {}' 1:21 \
+    'duplicate math import' 'import math; import math; func main() {}' '                    ^^^^'
+negative math-needs-import 'func main() { println(sqrt(4.0)); }' 1:23 \
+    "undefined function 'sqrt'" 'func main() { println(sqrt(4.0)); }' '                      ^^^^'
+negative math-native-collision 'import math; func sqrt() {} func main() {}' 1:19 \
+    'duplicate or reserved function name' 'import math; func sqrt() {} func main() {}' '                  ^^^^'
+negative math-helio-collision 'import math; func gcd() {} func main() {}' 1:19 \
+    'duplicate or reserved function name' 'import math; func gcd() {} func main() {}' '                  ^^^'
+negative math-private-trap 'import math; func main() { negative_isqrt(); }' 1:28 \
+    "undefined function 'negative_isqrt'" 'import math; func main() { negative_isqrt(); }' '                           ^^^^^^^^^^^^^^'
+negative math-wrong-type 'import math; func main() { sqrt(4); }' 1:33 \
+    'type mismatch: expected float, got int' 'import math; func main() { sqrt(4); }' '                                ^'
+
+cat > "$suite/isqrt-negative.hlo" <<'PROGRAM'
+import math;
+func main() { println(isqrt(arg_count() - 1)); }
+PROGRAM
+cat > "$suite/expected" <<DIAGNOSTIC
+$root/stdlib/math.hlo:37:16: error: isqrt requires a nonnegative integer
+    if n < 0 { negative_isqrt(); }
+               ^^^^^^^^^^^^^^
+DIAGNOSTIC
+status_is 1 "$compiler" run "$suite/isqrt-negative.hlo"
+[ ! -s "$suite/stdout" ] && cmp -s "$suite/expected" "$suite/stderr" ||
+    fail "negative isqrt diagnostic differs from oracle"
+if [ -n "$artifacts" ]; then
+    sed '1s|^.*/stdlib/math\.hlo:|stdlib/math.hlo:|' "$suite/stderr" > "$artifacts/isqrt-negative.raw"
+fi
+pass isqrt-negative
+
+cat > "$suite/owned-write.hlo" <<'PROGRAM'
+struct Sample { items: [float; 2] }
+func main() {
+    arena scratch {
+        val source = alloc(scratch, 1000, Sample { items: [1.5, 2.0] });
+        val view = slice(source, 998, 1000);
+        var moved = source;
+        moved[999].items[1] += 7.25;
+        moved[998] = Sample { items: [3.0, 4.0] };
+        println(view[0].items[0]);
+        println(view[1].items[1]);
+    }
+}
+PROGRAM
+positive owned-write "$suite/owned-write.hlo" '3
+9.25
+'
+negative owned-val-write 'func main() { arena a { val x = alloc(a, 1, 0); x[0] = 1; } }' 1:54 \
+    'cannot assign through a val binding' 'func main() { arena a { val x = alloc(a, 1, 0); x[0] = 1; } }' '                                                     ^'
 
 cat > "$suite/expression.hlo" <<'PROGRAM'
 func twice(x: int) -> int { x * 2 }
@@ -682,7 +845,7 @@ int main(int argc, char **argv) {
 }
 PROGRAM
 status_is 0 "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -I"$root/runtime" \
-    "$suite/arena-runtime.c" -o "$suite/arena-runtime"
+    "$suite/arena-runtime.c" -o "$suite/arena-runtime" -lm
 status_is 0 "$suite/arena-runtime"
 [ ! -s "$suite/stdout" ] && [ ! -s "$suite/stderr" ] || fail "C arena runtime produced output"
 pass arena-runtime-reset
@@ -718,6 +881,8 @@ runtime_failure nested-bound 'func mark() -> int { println(99); 0 } func main() 
 runtime_failure omitted-default-trap 'func f(x: int = 1 / 0) -> int { x } func main() { println(f()); }' 1:19 \
     'integer division by zero or overflow' '                  ^'
 
+runtime_failure owned-write-upper-bound 'func main() { arena a { var x = alloc(a, 1, 0); x[1] = if true { println(99); 1 } else { 0 }; } }' 1:50 \
+    'owned index out of bounds' '                                                 ^'
 runtime_failure view-upper-bound 'func main() { arena a { val v = slice(alloc(a, 2, 0), 0, 1); println(v[1]); } }' 1:71 \
     'view index out of bounds' '                                                                      ^'
 runtime_failure view-lower-bound 'func main() { arena a { val v = slice(alloc(a, 2, 0), 0, 1); println(v[-1]); } }' 1:71 \

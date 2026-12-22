@@ -1,0 +1,38 @@
+import math;
+
+func list_primes(composite: view[bool]) -> int {
+    var count = 0;
+    for n in 2..composite.len {
+        if !composite[n] {
+            print(if count == 0 { "$n" } else { " $n" });
+            count += 1;
+        }
+    }
+    println("");
+    count
+}
+
+func sieve(limit: int) {
+    if limit < 2 { return; }
+    arena scratch {
+        var composite: owned[bool] = alloc(scratch, limit + 1, false);
+        for prime in 2..isqrt(limit) + 1 {
+            if !composite[prime] {
+                var multiple = prime * prime;
+                // A final addition may reach the exclusive end, but must not overflow.
+                for true {
+                    composite[multiple] = true;
+                    if multiple > limit - prime { break; }
+                    multiple += prime;
+                }
+            }
+        }
+        val read_only: view[bool] = slice(composite, 0, composite.len);
+        val count = list_primes(read_only);
+        println("$count primes up to $limit");
+    }
+}
+
+func main() {
+    sieve(30);
+}

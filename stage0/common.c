@@ -85,7 +85,7 @@ bool same(Span lhs, Span rhs) {
 }
 
 bool is(Span span, const char *name) {
-    return same(span, (Span){name, strlen(name), 0, 0});
+    return same(span, (Span){.data = name, .len = strlen(name)});
 }
 
 bool valid_float(Span span) {
@@ -98,9 +98,9 @@ void init_program(Program *p) {
     static const char *names[] = {"void", "int", "float", "bool", "string"};
     for (int i = T_VOID; i <= T_STRING; i++) {
         const char *name = names[i];
-        p->primitives[i] = (Type){.kind = i, .name = {name, strlen(name), 0, 0}, .declared = true};
+        p->primitives[i] = (Type){.kind = i, .name = {name, strlen(name), 0, 0, NULL}, .declared = true};
     }
-    p->arena_type = (Type){.kind = T_ARENA, .name = {"arena", 5, 0, 0}, .declared = true};
+    p->arena_type = (Type){.kind = T_ARENA, .name = {"arena", 5, 0, 0, NULL}, .declared = true};
     install_builtins(p);
 }
 
@@ -116,7 +116,7 @@ Type *named_type(Program *p, Span name) {
 }
 
 Span whole(Program *program) {
-    return (Span){program->source, 0, 1, 1};
+    return (Span){program->input.text.data, 0, 1, 1, &program->input};
 }
 
 #ifdef HELIO_HOSTED
@@ -125,8 +125,9 @@ HString h_f_render_diagnostic(HString path, int64_t line, int64_t col, HString m
 #endif
 
 char *diagnostic(Program *program, Span span, const char *message) {
+    const Source *source = span.source ? span.source : &program->input;
     const char *start = span.data;
-    while (start > program->source && start[-1] != '\n') start--;
+    while (start > source->text.data && start[-1] != '\n') start--;
     size_t line_len = strcspn(start, "\r\n");
     size_t prefix_len = (size_t)(span.data - start);
     size_t width = line_len > prefix_len ? line_len - prefix_len : 0;
@@ -135,14 +136,14 @@ char *diagnostic(Program *program, Span span, const char *message) {
     char *padding = h_allocate(prefix_len);
     for (size_t i = 0; i < prefix_len; i++) padding[i] = start[i] == '\t' ? '\t' : ' ';
 #ifdef HELIO_HOSTED
-    HString rendered = h_f_render_diagnostic(h_string(program->path, strlen(program->path)),
+    HString rendered = h_f_render_diagnostic(h_string(source->path, strlen(source->path)),
         span.line, span.col, h_string(message, strlen(message)), h_string(start, line_len),
         h_string(padding, prefix_len), (int64_t)width);
     return (char *)rendered.data;
 #else
     char *marks = h_allocate(width);
     memset(marks, '^', width);
-    return format("%s:%d:%d: error: %s\n%.*s\n%s%s", program->path, span.line, span.col,
+    return format("%s:%d:%d: error: %s\n%.*s\n%s%s", source->path, span.line, span.col,
                   message, (int)line_len, start, padding, marks);
 #endif
 }
@@ -187,11 +188,33 @@ Field *find_field(Type *type, Span name) {
 
 Function *find_function(Program *program, Span name) {
     for (Function *function = program->functions; function; function = function->next)
-        if (same(function->name, name)) return function;
+        if (same(function->name, name) && (!function->math_private || name.source == &program->math))
+            return function;
+    return NULL;
+}
+
+void import_module(Program *p, Span name) {
+    if (!is(name, "math")) error(p, name, "unknown module '%.*s'", (int)name.len, name.data);
+    if (name.source != &p->input || p->math_import.data) error(p, name, "duplicate math import");
+    p->math_import = name;
+}
+
+void require_new_function(Program *p, Span name) {
+    Function *existing = find_function(p, name);
+    if (!existing) return;
+    if (name.source == &p->math && existing->name.source == &p->input) name = existing->name;
+    error(p, name, "duplicate or reserved function name");
+}
+
+const char *math_constant(Program *p, Span name) {
+    if (!p->math_import.data) return NULL;
+    if (is(name, "PI")) return "H_MATH_PI";
+    if (is(name, "E")) return "H_MATH_E";
     return NULL;
 }
 
 const char *spelling(int kind) {
+
     switch (kind) {
     case END: return "end of file";
     case ID: return "identifier";

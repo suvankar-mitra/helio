@@ -21,6 +21,42 @@ typedef struct {
     bool internal;
 } Builtin;
 
+static void install_builtin(Program *p, const Builtin *builtin, bool math_private) {
+    Function *function = allocate(sizeof(*function));
+    *function = (Function){
+        .name = {.data = builtin->name, .len = strlen(builtin->name)},
+        .result = primitive(p, builtin->result), .native = builtin->native,
+        .math_private = math_private, .next = p->functions
+    };
+    p->functions = function;
+    Field **tail = &function->params;
+    for (unsigned arg = 0; arg < builtin->argc; arg++) {
+        *tail = allocate(sizeof(**tail));
+        (*tail)->type = primitive(p, builtin->args[arg]);
+        tail = &(*tail)->next;
+    }
+}
+
+void install_math_builtins(Program *p) {
+    static const Builtin math[] = {
+        {"sqrt", "sqrt", T_FLOAT, 1, {T_FLOAT}, false},
+        {"floor", "floor", T_FLOAT, 1, {T_FLOAT}, false},
+        {"ceil", "ceil", T_FLOAT, 1, {T_FLOAT}, false},
+        {"round", "round", T_FLOAT, 1, {T_FLOAT}, false},
+        {"sin", "sin", T_FLOAT, 1, {T_FLOAT}, false},
+        {"cos", "cos", T_FLOAT, 1, {T_FLOAT}, false},
+        {"pow", "pow", T_FLOAT, 2, {T_FLOAT, T_FLOAT}, false},
+        {"fabs", "fabs", T_FLOAT, 1, {T_FLOAT}, false}
+    };
+    for (size_t i = 0; i < sizeof(math) / sizeof(math[0]); i++) {
+        Span name = {.data = math[i].name, .len = strlen(math[i].name), .source = &p->math};
+        require_new_function(p, name);
+        install_builtin(p, &math[i], false);
+    }
+    const Builtin domain_error = {"negative_isqrt", "h_fail", T_VOID, 0, {0}, false};
+    install_builtin(p, &domain_error, true);
+}
+
 void install_builtins(Program *p) {
     static const Builtin builtins[] = {
         {"print", "print", T_VOID, 1, {T_VOID}, false},
@@ -57,7 +93,8 @@ void install_builtins(Program *p) {
         {"compiler_field", "h_compiler_field", T_INT, 3, {T_INT, T_INT, T_INT}, true},
         {"compiler_field_link", "h_compiler_field_link", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_field_default", "h_compiler_field_default", T_VOID, 2, {T_INT, T_INT}, true},
-        {"compiler_has_function", "h_compiler_has_function", T_BOOL, 2, {T_INT, T_INT}, true},
+        {"compiler_require_new_function", "h_compiler_require_new_function", T_VOID, 2, {T_INT, T_INT}, true},
+        {"compiler_import", "h_compiler_import", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_function", "h_compiler_function", T_VOID, 5, {T_INT, T_INT, T_INT, T_INT, T_INT}, true},
         {"compiler_check_kind", "h_compiler_check_kind", T_STRING, 1, {T_INT}, true},
         {"compiler_check_child", "h_compiler_check_child", T_INT, 2, {T_INT, T_INT}, true},
@@ -72,6 +109,7 @@ void install_builtins(Program *p) {
         {"compiler_check_type_name", "h_compiler_check_type_name", T_STRING, 1, {T_INT}, true},
         {"compiler_check_element", "h_compiler_check_element", T_INT, 1, {T_INT}, true},
         {"compiler_check_array", "h_compiler_check_array", T_INT, 3, {T_INT, T_INT, T_INT}, true},
+        {"compiler_check_math_constant", "h_compiler_check_math_constant", T_BOOL, 1, {T_INT}, true},
         {"compiler_check_binding", "h_compiler_check_binding", T_INT, 1, {T_INT}, true},
         {"compiler_check_mutable", "h_compiler_check_mutable", T_BOOL, 1, {T_INT}, true},
         {"compiler_check_target", "h_compiler_check_target", T_INT, 1, {T_INT}, true},
@@ -119,18 +157,7 @@ void install_builtins(Program *p) {
     for (size_t i = 0; i < sizeof(builtins) / sizeof(builtins[0]); i++) {
         const Builtin *builtin = &builtins[i];
         if (builtin->internal && !p->internal) continue;
-        Function *function = allocate(sizeof(*function));
-        *function = (Function){
-            .name = {builtin->name, strlen(builtin->name), 0, 0},
-            .result = primitive(p, builtin->result), .native = builtin->native, .next = p->functions
-        };
-        p->functions = function;
-        Field **tail = &function->params;
-        for (unsigned arg = 0; arg < builtin->argc; arg++) {
-            *tail = allocate(sizeof(**tail));
-            (*tail)->type = primitive(p, builtin->args[arg]);
-            tail = &(*tail)->next;
-        }
+        install_builtin(p, builtin, false);
     }
 }
 
@@ -453,6 +480,11 @@ int64_t h_compiler_check_binding(int64_t handle) {
     return node->symbol ? type_id(node->symbol->type) : 0;
 }
 
+bool h_compiler_check_math_constant(int64_t handle) {
+    Node *node = check_record(handle, HANDLE_NODE);
+    return math_constant(current_check()->program, node->span) != NULL;
+}
+
 bool h_compiler_check_mutable(int64_t handle) {
     Node *node = check_record(handle, HANDLE_NODE);
     return node->symbol && node->symbol->mutable;
@@ -747,7 +779,7 @@ static Type *aggregate(Check *ctx, Node *node) {
 }
 
 static Symbol *assignment_root(Node *node) {
-    while ((node->kind == N_INDEX && node->a->type->kind == T_ARRAY) ||
+    while ((node->kind == N_INDEX && (node->a->type->kind == T_ARRAY || node->a->type->kind == T_OWNED)) ||
            (node->kind == N_FIELD && node->a->type->kind == T_STRUCT))
         node = node->a;
     return node->kind == N_NAME ? node->symbol : NULL;
@@ -772,6 +804,10 @@ static Type *value(Check *ctx, Node *node) {
         break;
     case N_NAME:
         node->symbol = lookup(ctx->scope, NULL, node->span);
+        if (!node->symbol && math_constant(p, node->span)) {
+            type = primitive(p, T_FLOAT);
+            break;
+        }
         if (!node->symbol)
             error(p, node->span, "undefined binding '%.*s'", (int)node->span.len, node->span.data);
         if (node->symbol->moved)
@@ -961,6 +997,9 @@ static void check_constant(Check *ctx, Node *node) {
         for (Node *item = node->a; item; item = item->next)
             check_constant(ctx, node->kind == N_STRUCT ? item->a : item);
         break;
+    case N_NAME:
+        if (math_constant(p, node->span)) break;
+        /* fall through */
     default:
         error(p, node->span, "default value must be a constant expression");
     }
@@ -969,7 +1008,7 @@ static void check_constant(Check *ctx, Node *node) {
 #endif
 
 void check(Program *p) {
-    p->entry = find_function(p, (Span){"main", 4, 0, 0});
+    p->entry = find_function(p, (Span){.data = "main", .len = 4});
     if (!p->entry) error(p, whole(p), "missing main function");
 #ifdef HELIO_HOSTED
     Check ctx = {.program = p};

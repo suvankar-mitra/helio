@@ -1,0 +1,23 @@
+import math;
+
+func is_prime(n: int) -> bool {
+    if n <= 1 { return false; }
+    if n == 2 { return true; }
+    if n % 2 == 0 { return false; }
+
+    val limit = isqrt(n);
+    var divisor = 3;
+    for divisor <= limit {
+        if n % divisor == 0 { return false; }
+        divisor += 2;
+    }
+    true
+}
+
+func main() {
+    val cases = [-7, 0, 1, 2, 3, 4, 17, 25, 49, 97, 221];
+    for i in 0..cases.len {
+        val n = cases[i];
+        println("$n: ${is_prime(n)}");
+    }
+}

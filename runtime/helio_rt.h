@@ -133,9 +133,18 @@ static inline HView h_view_slice(HView view, int64_t start, int64_t end, const c
     return view;
 }
 
-static inline void h_view_read(HView view, int64_t index, void *result, const char *message) {
+static inline const unsigned char *h_view_at(HView view, int64_t index, const char *message) {
     if (index < 0 || (uint64_t)index >= view.len) h_fail(message);
-    memcpy(result, view.data + (size_t)index * view.stride, view.stride);
+    return view.data + (size_t)index * view.stride;
+}
+
+static inline void h_view_read(HView view, int64_t index, void *result, const char *message) {
+    memcpy(result, h_view_at(view, index, message), view.stride);
+}
+
+// Only checked owned-buffer writes use this address. The backing arena is mutable.
+static inline void *h_owned_at(HView owned, int64_t index, const char *message) {
+    return (void *)h_view_at(owned, index, message);
 }
 
 static inline void h_cleanup(void) {

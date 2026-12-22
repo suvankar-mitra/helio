@@ -23,7 +23,7 @@ static void scan_string_part(Program *p, Span opener) {
         if (!ch || ch == '\n' || ch == '\r') error(p, opener, "unterminated string");
         if (ch == '$' && (p->cursor[1] == '{' || letter(p->cursor[1]))) return;
         if (ch == '\\') {
-            Span escape = {p->cursor, 2, p->line, p->col};
+            Span escape = {p->cursor, 2, p->line, p->col, p->parsing};
             take(p);
             if (!*p->cursor || !strchr("\\\"nrt0$", *p->cursor))
                 error(p, escape, "invalid string escape");
@@ -47,7 +47,7 @@ static Token lex(Program *p) {
         }
         break;
     }
-    Span span = {p->cursor, 1, p->line, p->col};
+    Span span = {p->cursor, 1, p->line, p->col, p->parsing};
     if (!*p->cursor) return (Token){END, span};
     char ch = take(p);
     int kind = (unsigned char)ch;
@@ -91,7 +91,7 @@ static Token lex(Program *p) {
         for (size_t i = 0; i < sizeof(pairs) / sizeof(pairs[0]); i++) {
             if (ch == pairs[i].first && *p->cursor == pairs[i].second) {
                 take(p);
-                return (Token){pairs[i].kind, {span.data, 2, span.line, span.col}};
+                return (Token){pairs[i].kind, {span.data, 2, span.line, span.col, span.source}};
             }
         }
         if (!strchr("(){}[]:;,.+-*/%!=<>", ch)) error(p, span, "unexpected character");
@@ -210,7 +210,7 @@ static Node *interpolation(Program *p) {
     opener.len = 1;
     Node *result = node(N_INTERPOLATION, opener);
     Node **tail = &result->a;
-    Span part = {opener.data + 1, 0, opener.line, opener.col + 1};
+    Span part = {opener.data + 1, 0, opener.line, opener.col + 1, opener.source};
     for (;;) {
         part.len = (size_t)(p->cursor - part.data);
         if (part.len) {
@@ -230,7 +230,7 @@ static Node *interpolation(Program *p) {
             *tail = node(N_NAME, name.span);
         }
         tail = &(*tail)->next;
-        part = (Span){p->cursor, 0, p->line, p->col};
+        part = (Span){p->cursor, 0, p->line, p->col, p->parsing};
         scan_string_part(p, opener);
     }
     take(p);
@@ -457,11 +457,17 @@ static Field *fields(Program *p, int closing, bool structure) {
     return first;
 }
 
-void parse(Program *p) {
-    init_program(p);
-    p->cursor = p->source;
+void parse(Program *p, const Source *source) {
+    p->parsing = source;
+    p->cursor = source->text.data;
     p->line = p->col = 1;
     p->current = lex(p);
+    while (at(p, ID) && is(p->current.span, "import")) {
+        advance(p);
+        Span module = expect(p, ID);
+        expect(p, ';');
+        import_module(p, module);
+    }
     Function **tail = &p->functions;
     while (*tail) tail = &(*tail)->next;
     while (!at(p, END)) {
@@ -476,7 +482,7 @@ void parse(Program *p) {
             if (!type->fields) error(p, name, "struct must have at least one field");
         } else if (accept(p, FUNC)) {
             Span name = expect(p, ID);
-            if (find_function(p, name)) error(p, name, "duplicate or reserved function name");
+            require_new_function(p, name);
             Function *function = allocate(sizeof(*function));
             function->name = name;
             expect(p, '(');

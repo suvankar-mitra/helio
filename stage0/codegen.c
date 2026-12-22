@@ -166,7 +166,7 @@ static void conditional(Code *code, Node *node, const char *result) {
 #ifdef HELIO_HOSTED
 HString h_f_emit_binary(HString op, int64_t type, HString left, HString right, HString message);
 HString h_f_emit_unit(HString types, HString declarations, HString functions, bool entry_int,
-                      bool internal);
+                      bool internal, bool math);
 HString h_f_emit_interpolation_part(int64_t kind, HString value, HString storage);
 HString h_f_emit_interpolation(HString parts, int64_t count);
 HString h_f_emit_memory_call(HString name, HString first, HString second, HString third,
@@ -208,6 +208,14 @@ static const char *place(Code *code, Node *node) {
     if (node->kind == N_NAME) return symbol_name(node->symbol);
     const char *base = place(code, node->a);
     if (node->kind == N_FIELD) return format("(%s).%s", base, field_name(node->span));
+    if (node->a->type->kind == T_OWNED) {
+        base = save(code, node->a->type, base);
+        const char *index = freeze(code, node->b);
+        const char *address = temp(code);
+        line(code, "%s *%s = h_owned_at(%s, %s, %s);", c_type(node->type), address, base, index,
+             trap(code, node->span, "owned index out of bounds"));
+        return format("*%s", address);
+    }
     const char *selected = index_expression(code, node, base);
     const char *address = temp(code);
     line(code, "%s *%s = &(%s);", c_type(node->type), address, selected);
@@ -238,6 +246,10 @@ static const char *memory_call(Code *code, Node *node, const char *name) {
 static const char *call(Code *code, Node *node) {
     Buffer args = {0};
     const char *name = function_name(node->function);
+    if (node->function->math_private) {
+        line(code, "%s(%s);", name, trap(code, node->span, "isqrt requires a nonnegative integer"));
+        return NULL;
+    }
     if (node->function->native && (strcmp(name, "h_arena_fill") == 0 || strcmp(name, "h_view_slice") == 0))
         return memory_call(code, node, name);
     if (node->function->native && (strcmp(name, "print") == 0 || strcmp(name, "println") == 0)) {
@@ -306,7 +318,8 @@ static const char *expression(Code *code, Node *node) {
     case N_BOOL: return node->op == TRUE ? "true" : "false";
     case N_STRING: case N_TEXT: return string_literal(node->span, node->kind == N_STRING);
     case N_INTERPOLATION: return interpolation(code, node);
-    case N_NAME: return symbol_name(node->symbol);
+    case N_NAME:
+        return node->symbol ? symbol_name(node->symbol) : math_constant(code->program, node->span);
     case N_CALL: return call(code, node);
     case N_UNARY: {
         const char *value = expression(code, node->a);
@@ -532,11 +545,12 @@ void generate(Program *program, Buffer *output) {
 #ifdef HELIO_HOSTED
     HString unit = h_f_emit_unit(h_string(types.data ? types.data : "", types.len),
         h_string(declarations.data, declarations.len), h_string(functions.data, functions.len),
-        entry_int, program->internal);
+        entry_int, program->internal, program->math_import.data != NULL);
     append(output, "%s", unit.data);
 #else
     append(output, "#include \"helio_rt.h\"\n");
     if (program->internal) append(output, "#include \"helio_host.h\"\n");
+    if (program->math_import.data) append(output, "#include \"helio_math.h\"\n");
     append(output, "\n%s%s\n%s", types.data ? types.data : "", declarations.data, functions.data);
     append(output, "int main(int argc, char **argv) {\n    h_start(argc, argv);\n");
     if (entry_int) append(output, "    return h_status(h_f_main());\n");

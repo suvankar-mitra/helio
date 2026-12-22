@@ -405,6 +405,14 @@ func parse_fields(source: string, closing: string, structure: bool) -> int {
 
 func parse_source(source: string) {
     parse_set_token(lex_next(source, 0));
+    for parse_at("identifier") {
+        val token = parse_current();
+        if compiler_text_slice(source, token.start, token.start + token.width) != "import" { break; }
+        parse_advance(source);
+        val module = parse_expect(source, "identifier");
+        parse_expect(source, ";");
+        compiler_import(module.start, module.width);
+    }
     for !parse_at("end of file") {
         if parse_accept(source, "struct") {
             val name = parse_expect(source, "identifier");
@@ -417,9 +425,7 @@ func parse_source(source: string) {
             compiler_type_fields(type_id, fields);
         } else if parse_accept(source, "func") {
             val name = parse_expect(source, "identifier");
-            if compiler_has_function(name.start, name.width) {
-                parse_error(name, "duplicate or reserved function name");
-            }
+            compiler_require_new_function(name.start, name.width);
             parse_expect(source, "(");
             val params = parse_fields(source, ")", false);
             val result = if parse_accept(source, "->") { parse_type(source) } else { 0 };

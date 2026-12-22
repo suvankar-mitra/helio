@@ -12,7 +12,7 @@ cd "$root"
 "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Iruntime \
     -DHELIO_RUNTIME_SHARED "-DHELIO_ROOT=\"$root\"" \
     stage0/common.c stage0/seed_parser.c stage0/checker.c stage0/codegen.c stage0/driver.c \
-    -o "$work/helio_stage0"
+    -o "$work/helio_stage0" -lm
 
 bundle="$work/compiler.hlo"
 cat compiler/*.hlo > "$bundle"

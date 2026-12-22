@@ -261,9 +261,12 @@ func check_assignment_root(target: int) -> int {
     var node = target;
     for true {
         val kind = compiler_check_kind(node);
-        if kind == "name" { return node; }
+        if kind == "name" { return if compiler_check_binding(node) == 0 { 0 } else { node }; }
         val base = compiler_check_child(node, 0);
-        if kind == "index" && compiler_check_type_kind(compiler_check_type(base, false)) != 5 { return 0; }
+        if kind == "index" {
+            val type = compiler_check_type_kind(compiler_check_type(base, false));
+            if type != 5 && type != 8 { return 0; }
+        }
         if kind != "index" && (kind != "field" ||
             compiler_check_type_kind(compiler_check_type(base, false)) != 6) { return 0; }
         node = base;
@@ -336,6 +339,7 @@ func check_value_type(node: int, context: CheckContext) -> int {
     if kind == "interpolation" { return check_interpolation(node, context); }
     if kind == "name" {
         val type = compiler_check_binding(node);
+        if type == 0 && compiler_check_math_constant(node) { return compiler_check_primitive(2); }
         if type == 0 { compiler_check_error(node, "undefined binding '" + compiler_check_text(node) + "'"); }
         if compiler_check_moved(node) {
             compiler_check_error(node, "use of moved owned handle '" + compiler_check_text(node) + "'");
@@ -539,7 +543,8 @@ func check_constant(node: int) {
             check_constant(if kind == "struct" { compiler_check_child(item, 0) } else { item });
             item = compiler_check_child(item, 3);
         }
-    } else if kind != "int" && kind != "real" && kind != "bool" && kind != "string" && kind != "text" {
+    } else if kind != "int" && kind != "real" && kind != "bool" && kind != "string" && kind != "text" &&
+        !(kind == "name" && compiler_check_math_constant(node)) {
         compiler_check_error(node, "default value must be a constant expression");
     }
     compiler_check_depth(false);

@@ -4,9 +4,15 @@
 #include "helio_rt.h"
 
 typedef struct {
+    const char *path;
+    HString text;
+} Source;
+
+typedef struct {
     const char *data;
     size_t len;
     int line, col;
+    const Source *source;
 } Span;
 
 enum {
@@ -93,6 +99,7 @@ struct Function {
     Symbol *symbols;
     Node *body;
     const char *native;
+    bool math_private;
     Function *next;
 };
 
@@ -106,8 +113,10 @@ const char *node_kind_name(NodeKind kind);
 #endif
 
 typedef struct {
-    const char *source, *path, *cursor;
-    size_t source_len;
+    Source input, math;
+    Span math_import;
+    const Source *parsing;
+    const char *cursor;
     int line, col;
     Token current, previous;
     Type primitives[5], arena_type, *types;
@@ -135,7 +144,11 @@ Type *scoped_type(Program *program, TypeKind kind, Type *element);
 Field *find_field(Type *type, Span name);
 Function *find_function(Program *program, Span name);
 void install_builtins(Program *program);
-void parse(Program *program);
+void install_math_builtins(Program *program);
+void import_module(Program *program, Span name);
+void require_new_function(Program *program, Span name);
+const char *math_constant(Program *program, Span name);
+void parse(Program *program, const Source *source);
 void init_program(Program *program);
 Type *named_type(Program *program, Span name);
 bool valid_float(Span span);

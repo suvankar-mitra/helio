@@ -17,11 +17,12 @@ func emit_binary(operation: string, kind: int, left: string, right: string,
 }
 
 func emit_unit(types: string, declarations: string, functions: string, entry_int: bool,
-               internal: bool) -> string {
+               internal: bool, math: bool) -> string {
     val includes = if internal { "#include \"helio_host.h\"\n" } else { "" };
+    val math_include = if math { "#include \"helio_math.h\"\n" } else { "" };
     val entry_call = if entry_int { "    return h_status(h_f_main());\n" }
                      else { "    h_f_main();\n    return 0;\n" };
-    "#include \"helio_rt.h\"\n" + includes + "\n" + types + declarations + "\n" +
+    "#include \"helio_rt.h\"\n" + includes + math_include + "\n" + types + declarations + "\n" +
         functions + "int main(int argc, char **argv) {\n    h_start(argc, argv);\n" +
         entry_call + "}\n"
 }

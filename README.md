@@ -1,4 +1,4 @@
-# Helio
+<h1><img src="assets/helio-icon.svg" width="32" align="absmiddle" alt="" /> Helio</h1>
 
 Helio is a statically typed toy language that compiles through C99 to a native
 executable. The checkout needs a POSIX system, Make, and a C compiler such as
@@ -17,10 +17,15 @@ make test
 make clean
 ```
 
-Set `CC` to a single compiler executable to override `cc`. To compile emitted
-C independently, give the C compiler `-std=c99 -I runtime`. The Helio compiler
-locates its runtime and bootstrap sources using the absolute checkout path
-captured at build time.
+Set `CC` to a single compiler executable to override `cc`. The Helio compiler
+locates its runtime, standard library, and bootstrap sources using the absolute
+checkout path captured at build time. To compile emitted C independently, put
+`-lm` after the source or object files when the program calls C math functions.
+
+```sh
+./helio emit-c examples/math_demo.hlo > /tmp/helio-math.c
+cc -std=c99 -I runtime /tmp/helio-math.c -o /tmp/helio-math -lm
+```
 
 ## Versioning
 
@@ -81,9 +86,10 @@ func main() {
   `arg_at(i)` expose the built executable's arguments without its name.
   `exit_code(n)` exits immediately. Integer main results and exit codes are
   reduced modulo 256.
-- Programs comprise one source file. Identifiers use ASCII letters, digits, and
-  underscores. Source diagnostic columns count bytes. Array sizes and native
-  object sizes are also subject to the C toolchain's limits.
+- A program starts from one source file and can import the standard math
+  module. Identifiers use ASCII letters, digits, and underscores. Source
+  diagnostic columns count bytes. Array sizes and native object sizes are
+  subject to the C toolchain's limits.
 
 ```kotlin
 func greet(name: string = "world", count: int = 1) -> string {
@@ -122,6 +128,9 @@ func main() {
   `initial` once and copies the value into each element. `slice(buffer, start,
   end)` returns a copyable `view[T]` over a half-open range of an owned buffer
   or another view. Both support `.len` and bounds-checked read indexing.
+  A `var` owned handle also supports bounds-checked writes such as
+  `buffer[i] = value`. Views are read-only aliases and see writes to their
+  backing storage.
 - Binding, assigning, or passing an owned handle transfers it. Reading the
   source afterward is a compile error. Owned assignment is a statement-style
   operation with a `void` result. A moved binding stays moved. When multiple
@@ -136,6 +145,31 @@ func main() {
   storing an arena-backed value in a binding that could outlive its arena.
   For a mutable owned handle or view binding, lifetime checks use the
   binding's declaration depth.
+
+## Math
+
+Add `import math;` before the first declaration to bring the math functions
+and the float constants `PI` and `E` into the file. The imported functions
+share the file's function namespace. Local bindings can shadow the constants.
+
+| Implementation | Functions |
+| --- | --- |
+| Helio in `stdlib/math.hlo` | `abs_int`, `min_int`, `max_int`, `clamp_int`, `gcd`, `lcm`, `isqrt`, `clamp_float` |
+| C99 `math.h` | `fabs`, `sqrt`, `floor`, `ceil`, `round`, `sin`, `cos`, `pow` |
+
+`isqrt` returns the floor of the square root and traps on negative integers.
+`gcd` and `lcm` return nonnegative integers, with `gcd(0, 0) == 0` and
+`lcm(a, 0) == 0`. Integer results outside the signed 64-bit range trap.
+Pass ordered bounds to either clamp. `clamp_float` uses ordinary comparisons
+and preserves a NaN or signed zero that passes through unchanged. The C99
+functions take floats and preserve the platform's math behavior for NaN,
+infinity, and signed zero.
+
+| Run | Example |
+| --- | --- |
+| `./helio run examples/is_prime.hlo` | Tests negative numbers, zero, one, primes, and composites using trial division up to `isqrt(n)`. |
+| `./helio run examples/sieve.hlo` | Lists and counts the ten primes through 30 using an arena-owned buffer and a read-only view. |
+| `./helio run examples/math_demo.hlo` | Combines integer and float math with interpolation, named arguments, and defaults. |
 
 ## Syntax comparison
 
@@ -243,7 +277,7 @@ temporary directory.
 | Pass | Helio implementation in Stages 1 and 2 | C code still linked |
 | --- | --- | --- |
 | Lexer | Tokenization and lexical diagnostics in `compiler/lexer.hlo` | Source file loading and NUL-byte validation |
-| Parser | Declarations, types, statements, and precedence-based expressions in `compiler/parser.hlo` | AST storage and construction helpers, span lookup, and floating-point literal validation |
+| Parser | Declarations, standard math import syntax, types, statements, and precedence-based expressions in `compiler/parser.hlo` | AST storage and construction helpers, source loading and span lookup, and floating-point literal validation |
 | Diagnostics | Message, caret and source-line rendering | Span tracking and source-line extraction |
 | Checker | Expression, statement and block traversal, lexical scoping, bindings and mutability, interpolation, call argument binding, defaults, operator checks, function return paths, arena escapes, and move flow in `compiler/checker.hlo` | Typed AST, call-slot and symbol storage, move snapshots, entry lookup, type interning, declaration validation, and aggregate layout |
 | C99 emission | Type spelling, interpolation formatting and assembly, arena and slice call spelling, binary expressions, and translation-unit assembly | Ordered AST lowering, including control flow, arena teardown, temporaries, and aggregate layout |
@@ -253,16 +287,16 @@ The seed's C lexer and parser live in `stage0/seed_parser.c`. Stages 1 and 2
 use the Helio frontend and link the C AST bridge in `stage0/parser.c`. The
 bootstrap frontend uses byte-length inspection and borrowed slices from
 `runtime/helio_rt.h`. The parser and checker use typed handles to access C
-records. These are compiler internals. Normal generated
-executables depend on the C99 runtime header alone.
+records. These are compiler internals. Generated C uses the C99 runtime
+header and includes the math bridge when the source imports math.
 
 Interpolated results copy bytes into strings owned by the runtime until process
 exit. Numeric formatting uses local C storage that stays within the generated
-expression's scope. Lexical arena syntax, move-only handles, and
-language-visible slices are planned features.
+expression's scope. Lexical arenas own buffers created with `alloc`.
 
-GitHub Actions runs `make test`, `make bootstrap-check`, and
-`sh benchmarks/run.sh` on macOS with Clang and on Ubuntu with GCC.
+GitHub Actions runs the test suite, bootstrap parity check, and benchmarks on
+macOS with Clang and Ubuntu with GCC. It also compiles and runs the emitted C
+for the math demo with `-lm`.
 
 ## Authorship & AI Collaboration
 

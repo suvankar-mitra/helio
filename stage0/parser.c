@@ -4,6 +4,7 @@
 // A bridge for the hosted frontend. The seed grammar is linked only into Stage 0.
 typedef struct {
     Program *program;
+    const Source *source;
     HBuffer line_starts, handles;
     Function **function_tail;
     int64_t slots[4];
@@ -14,9 +15,9 @@ static ParseBridge *bridge;
 void h_f_parse_source(HString source);
 
 static Span compiler_span(int64_t start, int64_t width) {
-    Program *p = bridge->program;
-    if (start < 0 || (uint64_t)start > p->source_len || width < 0 ||
-        (uint64_t)width > p->source_len - (size_t)start + 1)
+    const Source *source = bridge->source;
+    if (start < 0 || (uint64_t)start > source->text.len || width < 0 ||
+        (uint64_t)width > source->text.len - (size_t)start + 1)
         h_fail("internal error: invalid source span");
 
     size_t low = 0, high = bridge->line_starts.len / sizeof(size_t);
@@ -26,8 +27,8 @@ static Span compiler_span(int64_t start, int64_t width) {
         if (offsets[mid] <= (uint64_t)start) low = mid;
         else high = mid;
     }
-    return (Span){p->source + start, (size_t)width,
-                  (int)(low + 1), (int)((size_t)start - offsets[low] + 1)};
+    return (Span){source->text.data + start, (size_t)width,
+                  (int)(low + 1), (int)((size_t)start - offsets[low] + 1), source};
 }
 
 static int64_t handle(void *record, HandleKind kind) {
@@ -55,7 +56,7 @@ bool h_compiler_valid_float(int64_t start, int64_t width) {
 }
 
 int64_t h_compiler_node(HString tag, int64_t start, int64_t width) {
-    Span name = {tag.data, tag.len, 0, 0};
+    Span name = {.data = tag.data, .len = tag.len};
     for (int i = N_BLOCK; i <= N_ARENA; i++) {
         if (is(name, node_kind_name((NodeKind)i))) {
             Node *node = allocate(sizeof(*node));
@@ -160,8 +161,12 @@ void h_compiler_field_default(int64_t id, int64_t value) {
     field->default_value = record(value, HANDLE_NODE);
 }
 
-bool h_compiler_has_function(int64_t start, int64_t width) {
-    return find_function(bridge->program, compiler_span(start, width)) != NULL;
+void h_compiler_require_new_function(int64_t start, int64_t width) {
+    require_new_function(bridge->program, compiler_span(start, width));
+}
+
+void h_compiler_import(int64_t start, int64_t width) {
+    import_module(bridge->program, compiler_span(start, width));
 }
 
 void h_compiler_function(int64_t start, int64_t width, int64_t params, int64_t result, int64_t body) {
@@ -174,18 +179,17 @@ void h_compiler_function(int64_t start, int64_t width, int64_t params, int64_t r
     bridge->function_tail = &function->next;
 }
 
-void parse(Program *p) {
+void parse(Program *p, const Source *source) {
     if (bridge) h_fail("internal error: nested parser session");
-    init_program(p);
-    ParseBridge state = {.program = p, .function_tail = &p->functions};
+    ParseBridge state = {.program = p, .source = source, .function_tail = &p->functions};
     while (*state.function_tail) state.function_tail = &(*state.function_tail)->next;
 
     size_t first = 0;
     h_buffer_push(&state.line_starts, &first, sizeof(first));
-    for (size_t i = 1; i <= p->source_len; i++) {
-        if (p->source[i - 1] == '\n') h_buffer_push(&state.line_starts, &i, sizeof(i));
+    for (size_t i = 1; i <= source->text.len; i++) {
+        if (source->text.data[i - 1] == '\n') h_buffer_push(&state.line_starts, &i, sizeof(i));
     }
     bridge = &state;
-    h_f_parse_source(h_string(p->source, p->source_len));
+    h_f_parse_source(source->text);
     bridge = NULL;
 }

@@ -2,7 +2,8 @@
 set -eu
 
 benchmarks=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
-compiler="$benchmarks/../helio"
+root=$(CDPATH= cd -- "$benchmarks/.." && pwd -P)
+compiler="$root/helio"
 runs=5
 
 usage() {
@@ -93,6 +94,13 @@ benchmark() {
     source="$benchmarks/$name.hlo"
     executable="$work/$name"
     printf '%s\n' "$2" > "$work/expected"
+
+    # Exercise the standalone C link as well as the Helio driver's native build.
+    "$compiler" emit-c "$source" > "$work/emitted.c"
+    "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -I"$root/runtime" \
+        "$work/emitted.c" -o "$work/from-c" -lm
+    "$work/from-c" > "$work/stdout"
+    check_output
 
     emit_ms=$(median /dev/null "$compiler" emit-c "$source")
     build_ms=$(median /dev/null "$compiler" build "$source" -o "$executable")

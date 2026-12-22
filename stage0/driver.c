@@ -40,8 +40,8 @@ static HString source_text(const char *path) {
         if (memchr(chunk, 0, count)) {
             char *nul = memchr(chunk, 0, count);
             append(&source, "%.*s", (int)(nul - chunk), chunk);
-            Program p = {.path = path, .source = source.data};
-            Span span = {source.data + source.len, 0, 1, 1};
+            Program p = {.input = {path, h_string(source.data, source.len)}};
+            Span span = {source.data + source.len, 0, 1, 1, &p.input};
             for (const char *ch = source.data; ch < span.data; ch++) {
                 if (*ch == '\n') { span.line++; span.col = 1; }
                 else span.col++;
@@ -58,10 +58,17 @@ HString h_compiler_emit(HString path, bool internal) {
     const char *filename = h_path(path);
     HString source = source_text(filename);
     Program program = {
-        .source = source.data, .source_len = source.len, .path = filename, .internal = internal
+        .input = {filename, source}, .internal = internal
     };
     Buffer output = {0};
-    parse(&program);
+    init_program(&program);
+    parse(&program, &program.input);
+    if (program.math_import.data) {
+        const char *math_path = HELIO_ROOT "/stdlib/math.hlo";
+        program.math = (Source){math_path, source_text(math_path)};
+        install_math_builtins(&program);
+        parse(&program, &program.math);
+    }
     check(&program);
     generate(&program, &output);
     return h_string(output.data, output.len);
@@ -135,6 +142,7 @@ int64_t h_compiler_native(HString source, HString path, HString output, bool run
             for (size_t i = 0; i < sizeof(support_sources) / sizeof(support_sources[0]); i++)
                 command[index++] = support_sources[i];
         }
+        command[index++] = "-lm";
         command[index] = NULL;
         status = run_process(command);
         if (status == 0 && run) {

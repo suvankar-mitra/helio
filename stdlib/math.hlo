@@ -1,0 +1,51 @@
+func abs_int(x: int) -> int {
+    if x < 0 { -x } else { x }
+}
+
+func min_int(a: int, b: int) -> int {
+    if a < b { a } else { b }
+}
+
+func max_int(a: int, b: int) -> int {
+    if a > b { a } else { b }
+}
+
+func clamp_int(x: int, low: int, high: int) -> int {
+    if x < low { low } else if x > high { high } else { x }
+}
+
+func gcd(a: int, b: int) -> int {
+    // The negative range can represent every input magnitude.
+    var x = if a > 0 { -a } else { a };
+    var y = if b > 0 { -b } else { b };
+    for y != 0 {
+        // INT64_MIN % -1 would trap even though the remainder is zero.
+        if y == -1 { return 1; }
+        val remainder = x % y;
+        x = y;
+        y = remainder;
+    }
+    -x
+}
+
+func lcm(a: int, b: int) -> int {
+    if a == 0 || b == 0 { return 0; }
+    abs_int((a / gcd(a, b)) * b)
+}
+
+func isqrt(n: int) -> int {
+    if n < 0 { negative_isqrt(); }
+    if n < 2 { return n; }
+    var low = 1;
+    var high = min_int(n, 3037000499);
+    for low < high {
+        val mid = low + (high - low + 1) / 2;
+        if mid <= n / mid { low = mid; }
+        else { high = mid - 1; }
+    }
+    low
+}
+
+func clamp_float(x: float, low: float, high: float) -> float {
+    if x < low { low } else if x > high { high } else { x }
+}
