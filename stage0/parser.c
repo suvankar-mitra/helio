@@ -2,13 +2,6 @@
 #include "helio.h"
 
 // A bridge for the hosted frontend. The seed grammar is linked only into Stage 0.
-typedef enum { HANDLE_NODE, HANDLE_TYPE, HANDLE_FIELD } HandleKind;
-
-typedef struct {
-    void *record;
-    HandleKind kind;
-} Handle;
-
 typedef struct {
     Program *program;
     HBuffer line_starts, handles;
@@ -38,19 +31,11 @@ static Span compiler_span(int64_t start, int64_t width) {
 }
 
 static int64_t handle(void *record, HandleKind kind) {
-    Handle entry = {record, kind};
-    h_buffer_push(&bridge->handles, &entry, sizeof(entry));
-    return (int64_t)(bridge->handles.len / sizeof(entry));
+    return host_handle(&bridge->handles, record, kind);
 }
 
 static void *record(int64_t id, HandleKind kind) {
-    if (id == 0) return NULL;
-    size_t count = bridge->handles.len / sizeof(Handle);
-    if (id < 0 || (uint64_t)id > count) h_fail("internal error: invalid parser handle");
-    const Handle *entries = (const Handle *)bridge->handles.data;
-    const Handle *entry = &entries[id - 1];
-    if (entry->kind != kind) h_fail("internal error: wrong parser handle type");
-    return entry->record;
+    return host_record(&bridge->handles, id, kind);
 }
 
 void h_compiler_parse_error(int64_t start, int64_t width, HString message) {
@@ -70,19 +55,9 @@ bool h_compiler_valid_float(int64_t start, int64_t width) {
 }
 
 int64_t h_compiler_node(HString tag, int64_t start, int64_t width) {
-    static const char *const tags[] = {
-        [N_BLOCK] = "block", [N_BIND] = "bind", [N_EXPR] = "expr",
-        [N_IF_STMT] = "if_stmt", [N_LOOP] = "loop", [N_RANGE] = "range",
-        [N_BREAK] = "break", [N_CONTINUE] = "continue", [N_RETURN] = "return",
-        [N_INT] = "int", [N_REAL] = "real", [N_STRING] = "string", [N_BOOL] = "bool",
-        [N_NAME] = "name", [N_CALL] = "call", [N_IF_EXPR] = "if_expr",
-        [N_UNARY] = "unary", [N_BINARY] = "binary", [N_ASSIGN] = "assign",
-        [N_INDEX] = "index", [N_FIELD] = "field", [N_ARRAY] = "array",
-        [N_STRUCT] = "struct", [N_INIT] = "init"
-    };
     Span name = {tag.data, tag.len, 0, 0};
-    for (size_t i = 0; i < sizeof(tags) / sizeof(tags[0]); i++) {
-        if (tags[i] && is(name, tags[i])) {
+    for (int i = N_BLOCK; i <= N_INIT; i++) {
+        if (is(name, node_kind_name((NodeKind)i))) {
             Node *node = allocate(sizeof(*node));
             *node = (Node){.kind = (NodeKind)i, .span = compiler_span(start, width)};
             return handle(node, HANDLE_NODE);
@@ -161,7 +136,7 @@ bool h_compiler_has_field(int64_t first, int64_t start, int64_t width) {
 
 int64_t h_compiler_field(int64_t start, int64_t width, int64_t type) {
     Field *field = allocate(sizeof(*field));
-    *field = (Field){compiler_span(start, width), record(type, HANDLE_TYPE), NULL};
+    *field = (Field){.name = compiler_span(start, width), .type = record(type, HANDLE_TYPE)};
     return handle(field, HANDLE_FIELD);
 }
 

@@ -9,6 +9,44 @@ void *allocate(size_t len) {
     return memset(h_allocate(len), 0, len);
 }
 
+#ifdef HELIO_HOSTED
+typedef struct {
+    void *record;
+    HandleKind kind;
+} Handle;
+
+int64_t host_handle(HBuffer *handles, void *record, HandleKind kind) {
+    if (!record) return 0;
+    Handle entry = {record, kind};
+    h_buffer_push(handles, &entry, sizeof(entry));
+    return (int64_t)(handles->len / sizeof(entry));
+}
+
+void *host_record(const HBuffer *handles, int64_t id, HandleKind kind) {
+    if (id == 0) return NULL;
+    size_t count = handles->len / sizeof(Handle);
+    if (id < 0 || (uint64_t)id > count) h_fail("internal error: invalid compiler handle");
+    const Handle *entries = (const Handle *)handles->data;
+    const Handle *entry = &entries[id - 1];
+    if (entry->kind != kind) h_fail("internal error: wrong compiler handle type");
+    return entry->record;
+}
+
+const char *node_kind_name(NodeKind kind) {
+    static const char *const names[] = {
+        [N_BLOCK] = "block", [N_BIND] = "bind", [N_EXPR] = "expr",
+        [N_IF_STMT] = "if_stmt", [N_LOOP] = "loop", [N_RANGE] = "range",
+        [N_BREAK] = "break", [N_CONTINUE] = "continue", [N_RETURN] = "return",
+        [N_INT] = "int", [N_REAL] = "real", [N_STRING] = "string", [N_BOOL] = "bool",
+        [N_NAME] = "name", [N_CALL] = "call", [N_IF_EXPR] = "if_expr",
+        [N_UNARY] = "unary", [N_BINARY] = "binary", [N_ASSIGN] = "assign",
+        [N_INDEX] = "index", [N_FIELD] = "field", [N_ARRAY] = "array",
+        [N_STRUCT] = "struct", [N_INIT] = "init"
+    };
+    return names[kind];
+}
+#endif
+
 static char *vformat(const char *pattern, va_list args) {
     va_list copy;
     va_copy(copy, args);

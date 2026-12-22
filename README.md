@@ -181,16 +181,23 @@ temporary directory.
 | Lexer | Tokenization and lexical diagnostics in `compiler/lexer.hlo` | Source file loading and NUL-byte validation |
 | Parser | Declarations, types, statements, and precedence-based expressions in `compiler/parser.hlo` | AST storage and construction helpers, span lookup, and floating-point literal validation |
 | Diagnostics | Message, caret and source-line rendering | Span tracking and source-line extraction |
-| Checker | Lexical name resolution and rules for types, operators, arity, and mutability | Typed AST traversal, symbol storage, type layout, and return-flow analysis |
+| Checker | Expression, statement and block traversal, lexical scoping, bindings and mutability, call and operator checks, and function return paths in `compiler/checker.hlo` | Typed AST and symbol storage, entry lookup, type interning, declaration validation, and aggregate layout |
 | C99 emission | Type spelling, binary expressions, and translation-unit assembly | Ordered AST lowering, including control flow, temporaries, and aggregate layout |
 | Driver | Command parsing and dispatch | Source and file I/O, native compiler and process invocation, and temporary-file management |
 
 The seed's C lexer and parser live in `stage0/seed_parser.c`. Stages 1 and 2
 use the Helio frontend and link the C AST bridge in `stage0/parser.c`. The
 bootstrap frontend uses byte-length inspection and borrowed slices from
-`runtime/helio_rt.h`. The C bridge uses the runtime's growable buffer for
-line offsets and AST handles. These are compiler internals. Normal generated
+`runtime/helio_rt.h`. The parser and checker use typed handles to access C
+records. These are compiler internals. Normal generated
 executables depend on the C99 runtime header alone.
 
 GitHub Actions runs `make test`, `make bootstrap-check`, and
 `sh benchmarks/run.sh` on macOS with Clang and on Ubuntu with GCC.
+
+## Authorship & AI Collaboration
+
+Helio was built primarily by AI coding agents (including Codex for autonomous implementation, test authoring, and bootstrap verification, alongside Gemini for architecture and spec iterations) with a human collaborator steering the direction.
+
+- **Human role:** Defined the language vision, constraints (no GC, C99 transpilation, Kotlin-style `val`/`var` ergonomics, self-hosting goals), acceptance bar, release milestones, and final sign-off.
+- **AI role:** Drafted and refactored the Stage 0 seed, self-hosted `.hlo` passes, runtime helpers, test suites, benchmarks, and CI workflows.

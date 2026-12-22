@@ -30,8 +30,18 @@ struct Type {
     Type *next;
     int order;
     bool declared;
+#ifdef HELIO_HOSTED
+    int64_t check_handle;
+#endif
 };
-struct Field { Span name; Type *type; Field *next; };
+struct Field {
+    Span name;
+    Type *type;
+    Field *next;
+#ifdef HELIO_HOSTED
+    int64_t check_handle;
+#endif
+};
 
 typedef enum {
     N_BLOCK, N_BIND, N_EXPR, N_IF_STMT, N_LOOP, N_RANGE, N_BREAK, N_CONTINUE, N_RETURN,
@@ -51,6 +61,9 @@ struct Node {
     Span name;
     int op;
     bool mutable, stops;
+#ifdef HELIO_HOSTED
+    int64_t check_handle;
+#endif
 };
 struct Symbol {
     Span name;
@@ -58,6 +71,9 @@ struct Symbol {
     bool mutable;
     unsigned id;
     Symbol *next;
+#ifdef HELIO_HOSTED
+    int64_t check_handle;
+#endif
 };
 struct Function {
     Span name;
@@ -71,6 +87,13 @@ struct Function {
 
 typedef HBuffer Buffer;
 
+#ifdef HELIO_HOSTED
+typedef enum { HANDLE_NODE, HANDLE_TYPE, HANDLE_FIELD, HANDLE_FUNCTION, HANDLE_SYMBOL, HANDLE_SPAN } HandleKind;
+int64_t host_handle(HBuffer *handles, void *record, HandleKind kind);
+void *host_record(const HBuffer *handles, int64_t id, HandleKind kind);
+const char *node_kind_name(NodeKind kind);
+#endif
+
 typedef struct {
     const char *source, *path, *cursor;
     size_t source_len;
@@ -81,6 +104,9 @@ typedef struct {
     unsigned type_id, symbol_id, temp_id;
     int order, depth;
     bool internal;
+#ifdef HELIO_HOSTED
+    HBuffer check_handles;
+#endif
 } Program;
 
 void *allocate(size_t len);

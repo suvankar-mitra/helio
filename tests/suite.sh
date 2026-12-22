@@ -163,6 +163,55 @@ positive control "$suite/control.hlo" '5
 6
 '
 
+cat > "$suite/return-paths.hlo" <<'PROGRAM'
+func choose(first: bool, second: bool) -> int {
+    if first { { return 1; } } else if second { return 2; } else { return 3; };
+    println(99);
+    "dead tail"
+}
+func discard(flag: bool) {
+    if flag { println(4); 9 } else { println(5); false }
+}
+func main() {
+    println(choose(true, false));
+    println(choose(false, true));
+    println(choose(false, false));
+    discard(true);
+    discard(false);
+}
+PROGRAM
+positive return-paths "$suite/return-paths.hlo" '1
+2
+3
+4
+5
+'
+
+cat > "$suite/block-scopes.hlo" <<'PROGRAM'
+func shadow(x: int) {
+    { var x = x + 1; x += 1; println(x); }
+    { val x = x + 3; println(x); }
+    println(x);
+}
+func main() {
+    shadow(4);
+    var i = 2;
+    for i in i..3 {
+        { var i = i; i += 8; println(i); }
+        println(i);
+    }
+    i += 3;
+    println(i);
+}
+PROGRAM
+positive block-scopes "$suite/block-scopes.hlo" '6
+7
+4
+10
+2
+5
+'
+
 cat > "$suite/nested.hlo" <<'PROGRAM'
 func pack(left: int, right: int) -> int { left * 10 + right }
 func main() {
@@ -232,6 +281,22 @@ negative undefined 'func main() { println(missing); }' 1:23 \
     "undefined binding 'missing'" 'func main() { println(missing); }' '                      ^^^^^^^'
 negative arity 'func main() { println(); }' 1:15 \
     'wrong argument count' 'func main() { println(); }' '              ^^^^^^^'
+negative undefined-function 'func main() { missing(); }' 1:15 \
+    "undefined function 'missing'" 'func main() { missing(); }' '              ^^^^^^^'
+negative excess-argument 'func main() { arg_count(missing); }' 1:15 \
+    'wrong argument count' 'func main() { arg_count(missing); }' '              ^^^^^^^^^'
+negative wrong-argument-type 'func main() { arg_at(true); }' 1:22 \
+    'type mismatch: expected int, got bool' 'func main() { arg_at(true); }' '                     ^^^^'
+negative aggregate-print 'func main() { println([1]); }' 1:23 \
+    'print expects a primitive value' 'func main() { println([1]); }' '                      ^'
+negative nominal-argument-type 'struct A { x: int }
+struct B { x: int }
+func f(a: A) {}
+func main() { f(B { x: 1 }); }' 4:17 \
+    'type mismatch: expected A, got B' 'func main() { f(B { x: 1 }); }' '                ^'
+negative duplicate-field-initializer 'struct A { x: int }
+func main() { val a = A { x: 1, x: missing }; }' 2:33 \
+    'duplicate field initializer' 'func main() { val a = A { x: 1, x: missing }; }' '                                ^'
 negative duplicate 'func main() { var x = 1; val x = 2; }' 1:30 \
     'duplicate binding' 'func main() { var x = 1; val x = 2; }' '                             ^'
 negative mixed-numeric 'func main() { println(2 + 2.5); }' 1:25 \
@@ -244,6 +309,40 @@ negative bad-condition 'func main() { if 3 { println(1); } }' 1:18 \
     'type mismatch: expected bool, got int' 'func main() { if 3 { println(1); } }' '                 ^'
 negative missing-return 'func main() -> int {}' 1:6 \
     'missing return value' 'func main() -> int {}' '     ^^^^'
+negative partial-return 'func main() -> int { if true { return 1; } }' 1:6 \
+    'missing return value' 'func main() -> int { if true { return 1; } }' '     ^^^^'
+negative loop-only-return 'func main() -> int { for true { return 1; } }' 1:6 \
+    'missing return value' 'func main() -> int { for true { return 1; } }' '     ^^^^'
+negative wrong-return-type 'func main() -> int { return true; }' 1:22 \
+    'type mismatch: expected int, got bool' 'func main() -> int { return true; }' '                     ^^^^^^'
+negative wrong-tail-type 'func main() -> int { true }' 1:22 \
+    'type mismatch: expected int, got bool' 'func main() -> int { true }' '                     ^^^^'
+negative bare-nonvoid-return 'func main() -> int { return; }' 1:22 \
+    'type mismatch: expected int, got void' 'func main() -> int { return; }' '                     ^^^^^^'
+negative unreachable-statement 'func main() { return; println(dead); }' 1:31 \
+    "undefined binding 'dead'" 'func main() { return; println(dead); }' '                              ^^^^'
+negative unreachable-tail 'func main() -> int { return 1; dead }' 1:32 \
+    "undefined binding 'dead'" 'func main() -> int { return 1; dead }' '                               ^^^^'
+negative branch-scope 'func main() { if true { val a = 1; } else { println(a); } }' 1:53 \
+    "undefined binding 'a'" 'func main() { if true { val a = 1; } else { println(a); } }' '                                                    ^'
+negative range-scope 'func main() { for i in 0..1 {} println(i); }' 1:40 \
+    "undefined binding 'i'" 'func main() { for i in 0..1 {} println(i); }' '                                       ^'
+negative parameter-redeclaration 'func f(x: int) { var x = 2; } func main() {}' 1:22 \
+    'duplicate binding' 'func f(x: int) { var x = 2; } func main() {}' '                     ^'
+negative range-redeclaration 'func main() { for i in 0..1 { var i = 2; } }' 1:35 \
+    'duplicate binding' 'func main() { for i in 0..1 { var i = 2; } }' '                                  ^'
+negative parameter-assignment 'func f(x: int) { x = 2; } func main() {}' 1:20 \
+    'cannot assign through a val binding' 'func f(x: int) { x = 2; } func main() {}' '                   ^'
+negative range-assignment 'func main() { for i in 0..1 { i += 1; } }' 1:33 \
+    'cannot assign through a val binding' 'func main() { for i in 0..1 { i += 1; } }' '                                ^^'
+negative void-binding 'func main() { var x = println(1); }' 1:19 \
+    'binding cannot have type void' 'func main() { var x = println(1); }' '                  ^'
+negative continue-outside-loop 'func main() { for false {} continue; }' 1:28 \
+    'continue outside a loop' 'func main() { for false {} continue; }' '                           ^^^^^^^^'
+negative break-in-own-loop-condition 'func main() { for if true { break; } else { false } {} }' 1:29 \
+    'break outside a loop' 'func main() { for if true { break; } else { false } {} }' '                            ^^^^^'
+negative invalid-entry-signature 'func main(x: int) {}' 1:6 \
+    'main must take no parameters and return int or void' 'func main(x: int) {}' '     ^^^^'
 negative recursive-type 'struct A { a: A } func main() {}' 1:8 \
     'recursive value type' 'struct A { a: A } func main() {}' '       ^'
 negative lexer 'func main() { @ }' 1:15 \

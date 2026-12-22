@@ -1,11 +1,15 @@
-#include "helio_rt.h"
+#include "helio_host.h"
 #include "helio.h"
 
 typedef struct {
     Program *program;
+    Symbol *scope;
+#ifndef HELIO_HOSTED
     Function *function;
-    Symbol *scope, *boundary;
-    unsigned loops, expression_depth;
+    Symbol *boundary;
+    unsigned loops;
+#endif
+    unsigned expression_depth;
 } Check;
 
 typedef struct {
@@ -49,6 +53,43 @@ void install_builtins(Program *p) {
         {"compiler_field_link", "h_compiler_field_link", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_has_function", "h_compiler_has_function", T_BOOL, 2, {T_INT, T_INT}, true},
         {"compiler_function", "h_compiler_function", T_VOID, 5, {T_INT, T_INT, T_INT, T_INT, T_INT}, true},
+        {"compiler_check_kind", "h_compiler_check_kind", T_STRING, 1, {T_INT}, true},
+        {"compiler_check_child", "h_compiler_check_child", T_INT, 2, {T_INT, T_INT}, true},
+        {"compiler_check_text", "h_compiler_check_text", T_STRING, 1, {T_INT}, true},
+        {"compiler_check_op", "h_compiler_check_op", T_STRING, 1, {T_INT}, true},
+        {"compiler_check_error", "h_compiler_check_error", T_VOID, 2, {T_INT, T_STRING}, true},
+        {"compiler_check_depth", "h_compiler_check_depth", T_INT, 1, {T_BOOL}, true},
+        {"compiler_check_primitive", "h_compiler_check_primitive", T_INT, 1, {T_INT}, true},
+        {"compiler_check_type", "h_compiler_check_type", T_INT, 2, {T_INT, T_BOOL}, true},
+        {"compiler_check_set_type", "h_compiler_check_set_type", T_VOID, 2, {T_INT, T_INT}, true},
+        {"compiler_check_type_kind", "h_compiler_check_type_kind", T_INT, 1, {T_INT}, true},
+        {"compiler_check_type_name", "h_compiler_check_type_name", T_STRING, 1, {T_INT}, true},
+        {"compiler_check_element", "h_compiler_check_element", T_INT, 1, {T_INT}, true},
+        {"compiler_check_array", "h_compiler_check_array", T_INT, 3, {T_INT, T_INT, T_INT}, true},
+        {"compiler_check_binding", "h_compiler_check_binding", T_INT, 1, {T_INT}, true},
+        {"compiler_check_mutable", "h_compiler_check_mutable", T_BOOL, 1, {T_INT}, true},
+        {"compiler_check_target", "h_compiler_check_target", T_INT, 1, {T_INT}, true},
+        {"compiler_check_params", "h_compiler_check_params", T_INT, 1, {T_INT}, true},
+        {"compiler_check_result", "h_compiler_check_result", T_INT, 1, {T_INT}, true},
+        {"compiler_check_native", "h_compiler_check_native", T_BOOL, 1, {T_INT}, true},
+        {"compiler_check_fields", "h_compiler_check_fields", T_INT, 1, {T_INT}, true},
+        {"compiler_check_field_next", "h_compiler_check_field_next", T_INT, 1, {T_INT}, true},
+        {"compiler_check_field_type", "h_compiler_check_field_type", T_INT, 1, {T_INT}, true},
+        {"compiler_check_field_name", "h_compiler_check_field_name", T_STRING, 1, {T_INT}, true},
+        {"compiler_check_scope", "h_compiler_check_scope", T_INT, 0, {0}, true},
+        {"compiler_check_restore_scope", "h_compiler_check_restore_scope", T_VOID, 1, {T_INT}, true},
+        {"compiler_check_bind_span", "h_compiler_check_bind_span", T_INT, 1, {T_INT}, true},
+        {"compiler_check_param_span", "h_compiler_check_param_span", T_INT, 1, {T_INT}, true},
+        {"compiler_check_function_span", "h_compiler_check_function_span", T_INT, 1, {T_INT}, true},
+        {"compiler_check_span_error", "h_compiler_check_span_error", T_VOID, 2, {T_INT, T_STRING}, true},
+        {"compiler_check_duplicate", "h_compiler_check_duplicate", T_BOOL, 2, {T_INT, T_INT}, true},
+        {"compiler_check_declare", "h_compiler_check_declare", T_VOID, 4, {T_INT, T_INT, T_BOOL, T_INT}, true},
+        {"compiler_check_is_var", "h_compiler_check_is_var", T_BOOL, 1, {T_INT}, true},
+        {"compiler_check_discard_if", "h_compiler_check_discard_if", T_VOID, 1, {T_INT}, true},
+        {"compiler_check_body", "h_compiler_check_body", T_INT, 1, {T_INT}, true},
+        {"compiler_check_save_params", "h_compiler_check_save_params", T_VOID, 1, {T_INT}, true},
+        {"compiler_check_stops", "h_compiler_check_stops", T_BOOL, 1, {T_INT}, true},
+        {"compiler_check_set_stops", "h_compiler_check_set_stops", T_VOID, 2, {T_INT, T_BOOL}, true},
         {"compiler_int_text", "h_compiler_int_text", T_STRING, 1, {T_INT}, true},
         {"compiler_emit", "h_compiler_emit", T_STRING, 2, {T_STRING, T_BOOL}, true},
         {"compiler_native", "h_compiler_native", T_INT, 5,
@@ -106,19 +147,11 @@ static const char *seed_rule(const char *operation, int lhs, int rhs, bool flag)
         return rhs == T_INT ? "" : "remainder requires int operands";
     return numeric ? "" : "arithmetic requires numeric operands";
 }
-#else
-HString h_f_check_rule(HString operation, int64_t lhs, int64_t rhs, bool flag);
-int64_t h_f_scope_index(HString names, HString wanted);
-#endif
 
 static const char *rule(const char *operation, Type *lhs, Type *rhs, bool flag) {
     int left = lhs ? lhs->kind : T_VOID;
     int right = rhs ? rhs->kind : T_VOID;
-#ifdef HELIO_HOSTED
-    return h_f_check_rule(h_string(operation, strlen(operation)), left, right, flag).data;
-#else
     return seed_rule(operation, left, right, flag);
-#endif
 }
 
 static void require_type(Check *ctx, Span span, Type *actual, Type *expected) {
@@ -128,20 +161,8 @@ static void require_type(Check *ctx, Span span, Type *actual, Type *expected) {
 }
 
 static Symbol *lookup(Symbol *first, Symbol *end, Span name) {
-#ifdef HELIO_HOSTED
-    if (first == end) return NULL;
-    Buffer snapshot = {0};
-    for (Symbol *symbol = first; symbol != end; symbol = symbol->next)
-        append(&snapshot, "%.*s\n", (int)symbol->name.len, symbol->name.data);
-    int64_t index = h_f_scope_index(h_string(snapshot.data, snapshot.len), h_string(name.data, name.len));
-    if (index < 0) return NULL;
-    for (Symbol *symbol = first; symbol != end; symbol = symbol->next)
-        if (index-- == 0) return symbol;
-    h_fail("internal error: invalid scope index");
-#else
     for (Symbol *symbol = first; symbol != end; symbol = symbol->next)
         if (same(symbol->name, name)) return symbol;
-#endif
     return NULL;
 }
 
@@ -179,6 +200,266 @@ static Type *block_type(Check *ctx, Node *block, bool function_body, bool wants_
     return block->type = type;
 }
 
+#else
+// The hosted checker accesses C records through typed handles.
+static Check *active_check;
+
+void h_f_check_function(int64_t function);
+void h_f_check_entry(int64_t function);
+int64_t h_f_scope_index(HString names, HString wanted);
+
+static Symbol *lookup(Symbol *first, Symbol *end, Span name) {
+    if (first == end) return NULL;
+    Buffer snapshot = {0};
+    for (Symbol *symbol = first; symbol != end; symbol = symbol->next)
+        append(&snapshot, "%.*s\n", (int)symbol->name.len, symbol->name.data);
+    int64_t index = h_f_scope_index(h_string(snapshot.data, snapshot.len), h_string(name.data, name.len));
+    if (index < 0) return NULL;
+    for (Symbol *symbol = first; symbol != end; symbol = symbol->next)
+        if (index-- == 0) return symbol;
+    h_fail("internal error: invalid scope index");
+    return NULL;
+}
+
+static Check *current_check(void) {
+    if (!active_check) h_fail("internal error: no active checker scope");
+    return active_check;
+}
+
+static HBuffer *check_handles(void) { return &current_check()->program->check_handles; }
+
+static int64_t node_id(Node *node) {
+    if (!node) return 0;
+    if (!node->check_handle) node->check_handle = host_handle(check_handles(), node, HANDLE_NODE);
+    return node->check_handle;
+}
+
+static int64_t type_id(Type *type) {
+    if (!type) return 0;
+    if (!type->check_handle) type->check_handle = host_handle(check_handles(), type, HANDLE_TYPE);
+    return type->check_handle;
+}
+
+static int64_t field_id(Field *field) {
+    if (!field) return 0;
+    if (!field->check_handle) field->check_handle = host_handle(check_handles(), field, HANDLE_FIELD);
+    return field->check_handle;
+}
+
+static void *check_record(int64_t handle, HandleKind kind) {
+    if (!handle) h_fail("internal error: missing checker record");
+    return host_record(check_handles(), handle, kind);
+}
+
+HString h_compiler_check_kind(int64_t handle) {
+    Node *node = check_record(handle, HANDLE_NODE);
+    const char *name = node_kind_name(node->kind);
+    return h_string(name, strlen(name));
+}
+
+int64_t h_compiler_check_child(int64_t handle, int64_t index) {
+    Node *node = check_record(handle, HANDLE_NODE);
+    Node *children[] = {node->a, node->b, node->c, node->next};
+    return node_id(children[h_index(index, 4, "internal error: invalid checker child index")]);
+}
+
+HString h_compiler_check_text(int64_t handle) {
+    Node *node = check_record(handle, HANDLE_NODE);
+    return h_string(node->span.data, node->span.len);
+}
+
+HString h_compiler_check_op(int64_t handle) {
+    Node *node = check_record(handle, HANDLE_NODE);
+    const char *op = spelling(node->op);
+    return h_string(op, strlen(op));
+}
+
+void h_compiler_check_error(int64_t handle, HString message) {
+    Node *node = check_record(handle, HANDLE_NODE);
+    error(current_check()->program, node->span, "%.*s", (int)message.len, message.data);
+}
+
+int64_t h_compiler_check_depth(bool enter) {
+    Check *ctx = current_check();
+    return enter ? ++ctx->expression_depth : --ctx->expression_depth;
+}
+
+int64_t h_compiler_check_primitive(int64_t kind) {
+    Program *p = current_check()->program;
+    return type_id(primitive(p, (TypeKind)h_index(kind, 5, "internal error: invalid primitive kind")));
+}
+
+int64_t h_compiler_check_type(int64_t handle, bool annotation) {
+    Node *node = check_record(handle, HANDLE_NODE);
+    return type_id(annotation ? node->annotation : node->type);
+}
+
+void h_compiler_check_set_type(int64_t handle, int64_t type) {
+    Node *node = check_record(handle, HANDLE_NODE);
+    node->type = check_record(type, HANDLE_TYPE);
+}
+
+int64_t h_compiler_check_type_kind(int64_t handle) {
+    Type *type = check_record(handle, HANDLE_TYPE);
+    return type->kind;
+}
+
+HString h_compiler_check_type_name(int64_t handle) {
+    const char *name = type_name(check_record(handle, HANDLE_TYPE));
+    return h_string(name, strlen(name));
+}
+
+int64_t h_compiler_check_element(int64_t handle) {
+    Type *type = check_record(handle, HANDLE_TYPE);
+    return type_id(type->element);
+}
+
+int64_t h_compiler_check_array(int64_t handle, int64_t element, int64_t length) {
+    Node *node = check_record(handle, HANDLE_NODE);
+    Type *type = array_type(current_check()->program, check_record(element, HANDLE_TYPE), length);
+    if (!type->name.data) type->name = node->span;
+    return type_id(type);
+}
+
+int64_t h_compiler_check_binding(int64_t handle) {
+    Node *node = check_record(handle, HANDLE_NODE);
+    node->symbol = lookup(current_check()->scope, NULL, node->span);
+    return node->symbol ? type_id(node->symbol->type) : 0;
+}
+
+bool h_compiler_check_mutable(int64_t handle) {
+    Node *node = check_record(handle, HANDLE_NODE);
+    return node->symbol && node->symbol->mutable;
+}
+
+int64_t h_compiler_check_target(int64_t handle) {
+    Node *node = check_record(handle, HANDLE_NODE);
+    node->function = find_function(current_check()->program, node->span);
+    return host_handle(check_handles(), node->function, HANDLE_FUNCTION);
+}
+
+int64_t h_compiler_check_params(int64_t handle) {
+    Function *function = check_record(handle, HANDLE_FUNCTION);
+    return field_id(function->params);
+}
+
+int64_t h_compiler_check_result(int64_t handle) {
+    Function *function = check_record(handle, HANDLE_FUNCTION);
+    return type_id(function->result);
+}
+
+bool h_compiler_check_native(int64_t handle) {
+    Function *function = check_record(handle, HANDLE_FUNCTION);
+    return function->native != NULL;
+}
+
+int64_t h_compiler_check_fields(int64_t handle) {
+    Type *type = check_record(handle, HANDLE_TYPE);
+    return field_id(type->fields);
+}
+
+int64_t h_compiler_check_field_next(int64_t handle) {
+    Field *field = check_record(handle, HANDLE_FIELD);
+    return field_id(field->next);
+}
+
+int64_t h_compiler_check_field_type(int64_t handle) {
+    Field *field = check_record(handle, HANDLE_FIELD);
+    return type_id(field->type);
+}
+
+HString h_compiler_check_field_name(int64_t handle) {
+    Field *field = check_record(handle, HANDLE_FIELD);
+    return h_string(field->name.data, field->name.len);
+}
+
+int64_t h_compiler_check_scope(void) {
+    Symbol *scope = current_check()->scope;
+    if (!scope) return 0;
+    if (!scope->check_handle)
+        scope->check_handle = host_handle(check_handles(), scope, HANDLE_SYMBOL);
+    return scope->check_handle;
+}
+
+void h_compiler_check_restore_scope(int64_t scope) {
+    current_check()->scope = host_record(check_handles(), scope, HANDLE_SYMBOL);
+}
+
+int64_t h_compiler_check_bind_span(int64_t handle) {
+    Node *node = check_record(handle, HANDLE_NODE);
+    return host_handle(check_handles(), node->kind == N_RANGE ? &node->name : &node->span, HANDLE_SPAN);
+}
+
+int64_t h_compiler_check_param_span(int64_t handle) {
+    Field *parameter = check_record(handle, HANDLE_FIELD);
+    return host_handle(check_handles(), &parameter->name, HANDLE_SPAN);
+}
+
+int64_t h_compiler_check_function_span(int64_t handle) {
+    Function *function = check_record(handle, HANDLE_FUNCTION);
+    return host_handle(check_handles(), &function->name, HANDLE_SPAN);
+}
+
+void h_compiler_check_span_error(int64_t handle, HString message) {
+    Span *span = check_record(handle, HANDLE_SPAN);
+    error(current_check()->program, *span, "%.*s", (int)message.len, message.data);
+}
+
+bool h_compiler_check_duplicate(int64_t handle, int64_t boundary) {
+    Span *span = check_record(handle, HANDLE_SPAN);
+    Symbol *end = host_record(check_handles(), boundary, HANDLE_SYMBOL);
+    return lookup(current_check()->scope, end, *span) != NULL;
+}
+
+void h_compiler_check_declare(int64_t handle, int64_t type, bool mutable, int64_t owner) {
+    Check *ctx = current_check();
+    Span *name = check_record(handle, HANDLE_SPAN);
+    Type *binding_type = check_record(type, HANDLE_TYPE);
+    Symbol *symbol = allocate(sizeof(*symbol));
+    *symbol = (Symbol){
+        .name = *name, .type = binding_type, .mutable = mutable,
+        .id = ++ctx->program->symbol_id, .next = ctx->scope
+    };
+    ctx->scope = symbol;
+    if (owner) {
+        Node *node = check_record(owner, HANDLE_NODE);
+        node->symbol = symbol;
+    }
+}
+
+bool h_compiler_check_is_var(int64_t handle) {
+    Node *node = check_record(handle, HANDLE_NODE);
+    return node->mutable;
+}
+
+void h_compiler_check_discard_if(int64_t handle) {
+    Node *node = check_record(handle, HANDLE_NODE);
+    node->kind = N_IF_STMT;
+}
+
+int64_t h_compiler_check_body(int64_t handle) {
+    Function *function = check_record(handle, HANDLE_FUNCTION);
+    return node_id(function->body);
+}
+
+void h_compiler_check_save_params(int64_t handle) {
+    Function *function = check_record(handle, HANDLE_FUNCTION);
+    function->symbols = current_check()->scope;
+}
+
+bool h_compiler_check_stops(int64_t handle) {
+    Node *node = check_record(handle, HANDLE_NODE);
+    return node->stops;
+}
+
+void h_compiler_check_set_stops(int64_t handle, bool stops) {
+    Node *node = check_record(handle, HANDLE_NODE);
+    node->stops = stops;
+}
+
+#endif
+
+#ifndef HELIO_HOSTED
 static Type *conditional_type(Check *ctx, Node *node, bool wants_value) {
     Program *p = ctx->program;
     require_type(ctx, node->a->span, value(ctx, node->a), primitive(p, T_BOOL));
@@ -394,6 +675,8 @@ static void statement(Check *ctx, Node *node) {
     }
 }
 
+#endif
+
 static void order_type(Program *p, Type *type, unsigned depth) {
     if (type->kind < T_ARRAY || type->order > 0) return;
     if (type->order < 0) error(p, type->name, "recursive value type");
@@ -407,13 +690,23 @@ static void order_type(Program *p, Type *type, unsigned depth) {
 void check(Program *p) {
     p->entry = find_function(p, (Span){"main", 4, 0, 0});
     if (!p->entry) error(p, whole(p), "missing main function");
+#ifdef HELIO_HOSTED
+    Check ctx = {.program = p};
+    Check *outer = active_check;
+    active_check = &ctx;
+    h_f_check_entry(host_handle(check_handles(), p->entry, HANDLE_FUNCTION));
+#else
     if (p->entry->params || (p->entry->result->kind != T_INT && p->entry->result->kind != T_VOID))
         error(p, p->entry->name, "main must take no parameters and return int or void");
+#endif
 
     for (Type *type = p->types; type; type = type->next)
         if (!type->declared) error(p, type->name, "undefined type '%.*s'", (int)type->name.len, type->name.data);
     for (Function *function = p->functions; function; function = function->next) {
         if (!function->body) continue;
+#ifdef HELIO_HOSTED
+        h_f_check_function(host_handle(check_handles(), function, HANDLE_FUNCTION));
+#else
         Check ctx = {.program = p, .function = function};
         for (Field *field = function->params; field; field = field->next)
             bind(&ctx, field->name, field->type, false);
@@ -423,6 +716,10 @@ void check(Program *p) {
             if (!function->body->b) error(p, function->name, "missing return value");
             require_type(&ctx, function->body->b->span, result, function->result);
         }
+#endif
     }
     for (Type *type = p->types; type; type = type->next) order_type(p, type, 0);
+#ifdef HELIO_HOSTED
+    active_check = outer;
+#endif
 }
