@@ -1,0 +1,28 @@
+{
+  "name": "helio",
+  "displayName": "Helio",
+  "description": "Syntax highlighting for the Helio programming language.",
+  "version": "0.0.1",
+  "publisher": "helio-local",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "helio",
+        "aliases": ["Helio"],
+        "extensions": [".hlo"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "helio",
+        "scopeName": "source.helio",
+        "path": "./syntaxes/helio.tmLanguage.json"
+      }
+    ]
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "name": "Helio",
+  "scopeName": "source.helio",
+  "patterns": [
+    {
+      "name": "comment.line.double-slash.helio",
+      "begin": "//",
+      "end": "$"
+    },
+    {
+      "name": "comment.block.helio",
+      "begin": "/\\*",
+      "end": "\\*/"
+    },
+    {
+      "name": "string.quoted.double.helio",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        {
+          "name": "constant.character.escape.helio",
+          "match": "\\\\[\\\\\"nrt0]"
+        },
+        {
+          "name": "invalid.illegal.escape.helio",
+          "match": "\\\\(?:[^\\r\\n]|$)"
+        }
+      ]
+    },
+    {
+      "match": "\\b(func)[ \\t]+([A-Za-z_][A-Za-z_0-9]*)\\b",
+      "captures": {
+        "1": { "name": "storage.type.function.helio" },
+        "2": { "name": "entity.name.function.helio" }
+      }
+    },
+    {
+      "match": "\\b(struct)[ \\t]+([A-Za-z_][A-Za-z_0-9]*)\\b",
+      "captures": {
+        "1": { "name": "storage.type.struct.helio" },
+        "2": { "name": "entity.name.type.struct.helio" }
+      }
+    },
+    {
+      "name": "storage.type.helio",
+      "match": "\\b(?:val|var|func|struct)\\b"
+    },
+    {
+      "name": "keyword.control.helio",
+      "match": "\\b(?:if|else|for|in|break|continue|return)\\b"
+    },
+    {
+      "name": "support.type.primitive.helio",
+      "match": "\\b(?:int|float|bool|string|void)\\b"
+    },
+    {
+      "name": "constant.language.boolean.helio",
+      "match": "\\b(?:true|false)\\b"
+    },
+    {
+      "name": "constant.numeric.helio",
+      "match": "\\b[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\\b"
+    },
+    {
+      "name": "entity.name.function.call.helio",
+      "match": "\\b[A-Za-z_][A-Za-z_0-9]*\\b(?=[ \\t]*\\()"
+    },
+    {
+      "name": "support.type.struct.helio",
+      "match": "\\b[A-Z][A-Za-z_0-9]*\\b"
+    },
+    {
+      "name": "keyword.operator.helio",
+      "match": "->|\\.\\.|==|!=|<=|>=|&&|\\|\\||\\+=|-=|[+*/%!=<>-]"
+    }
+  ]
+}
