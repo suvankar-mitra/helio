@@ -23,9 +23,9 @@ jobs:
       CC: ${{ matrix.cc }}
     steps:
       - uses: actions/checkout@v4
-      - name: Test the seed compiler
+      - name: Test the default Stage 1 compiler
         run: make test
       - name: Verify bootstrap parity
-        run: sh tests/bootstrap.sh
+        run: make bootstrap-check
       - name: Run benchmarks
         run: sh benchmarks/run.sh

@@ -2,7 +2,9 @@
 
 Helio is a statically typed toy language that compiles through C99 to a native
 executable. The checkout needs a POSIX system, Make, and a C compiler such as
-Clang or GCC. The seed uses C99 and POSIX process and temporary-file APIs.
+Clang or GCC. `make` builds the C seed as `./helio_stage0`, then uses it to
+build the Stage 1 compiler as `./helio`. The seed uses C99 and POSIX process
+and temporary-file APIs.
 
 ```sh
 make
@@ -163,6 +165,9 @@ func main() {
 
 ## Bootstrap
 
+Use `make helio_stage0` to build just the C seed. `make test` and the benchmark
+runner use Stage 1 by default.
+
 `helio bootstrap-check` builds a fresh C seed. It concatenates the six
 `compiler/*.hlo` modules into one compilation unit, builds Stage 1 with Stage
 0, and builds Stage 2 with Stage 1. All stages run the same tests against fixed
@@ -187,5 +192,5 @@ bootstrap frontend uses byte-length inspection and borrowed slices from
 line offsets and AST handles. These are compiler internals. Normal generated
 executables depend on the C99 runtime header alone.
 
-GitHub Actions runs `make test`, `sh tests/bootstrap.sh`, and
+GitHub Actions runs `make test`, `make bootstrap-check`, and
 `sh benchmarks/run.sh` on macOS with Clang and on Ubuntu with GCC.

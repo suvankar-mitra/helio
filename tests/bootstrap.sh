@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+export LC_ALL=C
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/helio-bootstrap.XXXXXX")
@@ -14,8 +15,7 @@ cd "$root"
     -o "$work/helio_stage0"
 
 bundle="$work/compiler.hlo"
-cat compiler/diagnostics.hlo compiler/lexer.hlo compiler/parser.hlo \
-    compiler/checker.hlo compiler/codegen_c.hlo compiler/driver.hlo > "$bundle"
+cat compiler/*.hlo > "$bundle"
 
 "$work/helio_stage0" build "$bundle" -o "$work/helio_stage1" --bootstrap-compiler
 echo 'Built Stage 1 with Stage 0'

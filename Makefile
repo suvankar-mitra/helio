@@ -1,20 +1,33 @@
 CC ?= cc
 CFLAGS ?= -O2
-SEED := stage0/common.c stage0/seed_parser.c stage0/checker.c stage0/codegen.c stage0/driver.c
+SUPPORT := stage0/common.c stage0/checker.c stage0/codegen.c stage0/driver.c
+SEED := $(SUPPORT) stage0/seed_parser.c
+MODULES := $(wildcard compiler/*.hlo)
+BUNDLE := build/compiler.hlo
 HEADERS := stage0/helio.h stage0/helio_host.h stage0/version.h runtime/helio_rt.h
 ROOT_DEFINE = '-DHELIO_ROOT="$(CURDIR)"'
 
 .PHONY: all test bootstrap-check clean
+.DELETE_ON_ERROR:
 all: helio
 
-helio: $(SEED) $(HEADERS)
+helio: helio_stage0 $(BUNDLE) stage0/parser.c
+	CC="$(CC)" ./helio_stage0 build $(BUNDLE) -o $@ --bootstrap-compiler
+
+helio_stage0: $(SEED) $(HEADERS) Makefile
 	$(CC) $(CFLAGS) -std=c99 -Wall -Wextra -Werror -pedantic $(ROOT_DEFINE) -DHELIO_RUNTIME_SHARED -Iruntime $(SEED) -o $@
 
+$(BUNDLE): $(MODULES) compiler Makefile | build
+	cat $(MODULES) > $@
+
+build:
+	mkdir -p $@
+
 test: helio
-	sh tests/suite.sh ./helio
+	CC="$(CC)" sh tests/suite.sh ./helio
 
 bootstrap-check: helio
-	./helio bootstrap-check
+	CC="$(CC)" ./helio bootstrap-check
 
 clean:
-	rm -f helio
+	rm -f helio helio_stage0 $(BUNDLE)
