@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="512"
+   height="512"
+   viewBox="0 0 135.46666 135.46667"
+   version="1.1"
+   id="svg1"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs1" />
+  <g
+     id="layer1">
+    <circle
+       style="fill:#f5a623;fill-opacity:1;stroke-width:1.45849;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4.1"
+       id="path1"
+       cx="67.73333"
+       cy="67.73333"
+       r="66.361847" />
+    <g
+       id="g3"
+       transform="translate(-0.9362935,-5.107816)">
+      <path
+         id="rect1"
+         style="fill:#1a1a1a;stroke-width:1.05833;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4.1"
+         d="M 24.576252,33.829987 H 49.263 V 111.85231 H 24.576252 Z" />
+      <path
+         id="rect2"
+         style="fill:#1a1a1a;stroke-width:1.05833;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4.1"
+         d="M 88.076248,33.829987 H 112.763 V 111.85231 H 88.076248 Z" />
+      <path
+         id="rect3"
+         style="fill:#1a1a1a;stroke-width:1.05833;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4.1"
+         transform="rotate(90)"
+         d="m 60.497772,-107.15163 h 24.686749 v 78.022327 H 60.497772 Z" />
+    </g>
+  </g>
+</svg>

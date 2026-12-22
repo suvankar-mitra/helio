@@ -7,6 +7,7 @@
   "engines": {
     "vscode": "^1.80.0"
   },
+  "icon": "icons/helio-icon.png",
   "categories": ["Programming Languages"],
   "contributes": {
     "languages": [
@@ -22,6 +23,13 @@
         "language": "helio",
         "scopeName": "source.helio",
         "path": "./syntaxes/helio.tmLanguage.json"
+      }
+    ],
+    "iconThemes": [
+      {
+        "id": "helio-icons",
+        "label": "Helio Icons",
+        "path": "./icons/helio-icon-theme.json"
       }
     ]
   }

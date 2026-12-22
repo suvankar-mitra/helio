@@ -1,0 +1,13 @@
+{
+  "iconDefinitions": {
+    "helio-file": {
+      "iconPath": "./helio-icon.svg"
+    }
+  },
+  "fileExtensions": {
+    "hlo": "helio-file"
+  },
+  "languageIds": {
+    "helio": "helio-file"
+  }
+}
