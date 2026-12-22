@@ -17,6 +17,21 @@ static char take(Program *p) {
     return ch;
 }
 
+static void scan_string_part(Program *p, Span opener) {
+    while (*p->cursor != '"') {
+        char ch = *p->cursor;
+        if (!ch || ch == '\n' || ch == '\r') error(p, opener, "unterminated string");
+        if (ch == '$' && (p->cursor[1] == '{' || letter(p->cursor[1]))) return;
+        if (ch == '\\') {
+            Span escape = {p->cursor, 2, p->line, p->col};
+            take(p);
+            if (!*p->cursor || !strchr("\\\"nrt0$", *p->cursor))
+                error(p, escape, "invalid string escape");
+        }
+        take(p);
+    }
+}
+
 static Token lex(Program *p) {
     for (;;) {
         switch (*p->cursor) {
@@ -64,17 +79,9 @@ static Token lex(Program *p) {
             while (digit(*p->cursor)) take(p);
         }
     } else if (ch == '"') {
-        kind = STRING;
-        while (*p->cursor && *p->cursor != '\n' && *p->cursor != '\r' && *p->cursor != '"') {
-            if (take(p) == '\\') {
-                Span escape = {p->cursor - 1, 2, p->line, p->col - 1};
-                if (!*p->cursor || !strchr("\\\"nrt0", *p->cursor))
-                    error(p, escape, "invalid string escape");
-                take(p);
-            }
-        }
-        if (*p->cursor != '"') error(p, span, "unterminated string");
-        take(p);
+        scan_string_part(p, span);
+        kind = *p->cursor == '"' ? STRING : STRING_PART;
+        if (kind == STRING) take(p);
     } else {
         static const struct { char first, second; int kind; } pairs[] = {
             {'-', '>', ARROW}, {'.', '.', RANGE}, {'=', '=', EQ}, {'!', '=', NE},
@@ -169,9 +176,11 @@ static Node *arguments(Program *p, int closing, bool named) {
     Node *first = NULL;
     Node **tail = &first;
     while (!at(p, closing)) {
-        if (named) {
+        Program look = *p;
+        bool named_arg = closing == ')' && at(p, ID) && lex(&look).kind == ':';
+        if (named || named_arg) {
             Span name = expect(p, ID);
-            *tail = node(N_INIT, name);
+            *tail = node(named_arg ? N_NAMED_ARG : N_INIT, name);
             expect(p, ':');
             (*tail)->a = expression(p, 1);
         } else {
@@ -184,6 +193,39 @@ static Node *arguments(Program *p, int closing, bool named) {
     return first;
 }
 
+static Node *interpolation(Program *p) {
+    Span opener = p->current.span;
+    opener.len = 1;
+    Node *result = node(N_INTERPOLATION, opener);
+    Node **tail = &result->a;
+    Span part = {opener.data + 1, 0, opener.line, opener.col + 1};
+    for (;;) {
+        part.len = (size_t)(p->cursor - part.data);
+        if (part.len) {
+            *tail = node(N_TEXT, part);
+            tail = &(*tail)->next;
+        }
+        if (*p->cursor == '"') break;
+        take(p);
+        if (*p->cursor == '{') {
+            take(p);
+            p->current = lex(p);
+            *tail = expression(p, 1);
+            if (!at(p, '}')) error(p, p->current.span, "expected }");
+        } else {
+            Token name = lex(p);
+            if (name.kind != ID) error(p, name.span, "expected identifier");
+            *tail = node(N_NAME, name.span);
+        }
+        tail = &(*tail)->next;
+        part = (Span){p->cursor, 0, p->line, p->col};
+        scan_string_part(p, opener);
+    }
+    take(p);
+    p->current = lex(p);
+    return result;
+}
+
 static bool starts_struct_literal(Program *p) {
     if (!at(p, '{')) return false;
     Program look = *p;
@@ -191,6 +233,8 @@ static bool starts_struct_literal(Program *p) {
 }
 
 static Node *prefix(Program *p) {
+    if (at(p, STRING_PART)) return interpolation(p);
+    if (at(p, '}')) error(p, p->current.span, "expected expression");
     Token token = advance(p);
     Node *result;
     switch (token.kind) {
@@ -385,7 +429,8 @@ static Field *fields(Program *p, int closing, bool structure) {
         Type *type = parse_type(p);
         if (type->kind == T_VOID) error(p, name, "%s cannot be void", structure ? "field" : "parameter");
         Field *field = allocate(sizeof(*field));
-        *field = (Field){name, type, NULL};
+        *field = (Field){.name = name, .type = type};
+        if (!structure && accept(p, '=')) field->default_value = expression(p, 1);
         *tail = field;
         tail = &field->next;
         if (!accept(p, ',') && !(structure && accept(p, ';'))) break;

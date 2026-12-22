@@ -12,7 +12,7 @@ typedef struct {
 enum {
     END = 256, ID, INTEGER, REAL, STRING,
     VAL, VAR, FUNC, STRUCT, IF, ELSE, FOR, IN, BREAK, CONTINUE, RETURN,
-    TRUE, FALSE, ARROW, RANGE, EQ, NE, LE, GE, AND, OR, ADD_EQ, SUB_EQ
+    TRUE, FALSE, ARROW, RANGE, EQ, NE, LE, GE, AND, OR, ADD_EQ, SUB_EQ, STRING_PART
 };
 
 typedef struct { int kind; Span span; } Token;
@@ -20,6 +20,7 @@ typedef struct { int kind; Span span; } Token;
 typedef enum { T_VOID, T_INT, T_FLOAT, T_BOOL, T_STRING, T_ARRAY, T_STRUCT } TypeKind;
 typedef struct Type Type;
 typedef struct Field Field;
+typedef struct Node Node;
 struct Type {
     TypeKind kind;
     unsigned id;
@@ -38,6 +39,8 @@ struct Field {
     Span name;
     Type *type;
     Field *next;
+    Node *default_value;
+    size_t param_index;
 #ifdef HELIO_HOSTED
     int64_t check_handle;
 #endif
@@ -46,9 +49,9 @@ struct Field {
 typedef enum {
     N_BLOCK, N_BIND, N_EXPR, N_IF_STMT, N_LOOP, N_RANGE, N_BREAK, N_CONTINUE, N_RETURN,
     N_INT, N_REAL, N_STRING, N_BOOL, N_NAME, N_CALL, N_IF_EXPR,
-    N_UNARY, N_BINARY, N_ASSIGN, N_INDEX, N_FIELD, N_ARRAY, N_STRUCT, N_INIT
+    N_UNARY, N_BINARY, N_ASSIGN, N_INDEX, N_FIELD, N_ARRAY, N_STRUCT, N_INIT,
+    N_TEXT, N_INTERPOLATION, N_NAMED_ARG
 } NodeKind;
-typedef struct Node Node;
 typedef struct Symbol Symbol;
 typedef struct Function Function;
 struct Node {
@@ -58,6 +61,8 @@ struct Node {
     Type *type, *annotation;
     Symbol *symbol;
     Function *function;
+    Node **arguments;
+    Field *parameter;
     Span name;
     int op;
     bool mutable, stops;
@@ -79,6 +84,7 @@ struct Function {
     Span name;
     Type *result;
     Field *params;
+    size_t param_count;
     Symbol *symbols;
     Node *body;
     const char *native;

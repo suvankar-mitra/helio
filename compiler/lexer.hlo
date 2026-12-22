@@ -6,7 +6,7 @@ func lex_kind(label: string) -> int {
     val labels = ["end of file", "identifier", "integer", "float", "string",
                   "val", "var", "func", "struct", "if", "else", "for", "in",
                   "break", "continue", "return", "true", "false", "->", "..",
-                  "==", "!=", "<=", ">=", "&&", "||", "+=", "-="];
+                  "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "string part"];
     for i in 0..labels.len {
         if label == labels[i] { return 256 + i; }
     }
@@ -24,11 +24,39 @@ func lex_letter(byte: int) -> bool {
     byte >= 97 && byte <= 122 || byte >= 65 && byte <= 90 || byte == 95
 }
 
+func lex_ident_end(source: string, offset: int) -> int {
+    var pos = offset;
+    for lex_letter(lex_byte(source, pos)) || lex_digit(lex_byte(source, pos)) { pos += 1; }
+    pos
+}
+
 func lex_contains(chars: string, byte: int) -> bool {
     for i in 0..compiler_text_size(chars) {
         if compiler_text_byte(chars, i) == byte { return true; }
     }
     false
+}
+
+// Stop at the closing quote or immediately before an unescaped interpolation.
+func lex_string_end(source: string, offset: int, opener: int) -> int {
+    var pos = offset;
+    for true {
+        val byte = lex_byte(source, pos);
+        if byte == 34 { return pos; }
+        if byte == 0 || byte == 10 || byte == 13 {
+            compiler_parse_error(opener, 1, "unterminated string");
+        }
+        val next = lex_byte(source, pos + 1);
+        if byte == 36 && (next == 123 || lex_letter(next)) { return pos; }
+        if byte == 92 {
+            if !lex_contains("\\\"nrt0$", next) {
+                compiler_parse_error(pos, 2, "invalid string escape");
+            }
+            pos += 1;
+        }
+        pos += 1;
+    }
+    pos
 }
 
 func lex_next(source: string, offset: int) -> LexToken {
@@ -51,7 +79,7 @@ func lex_next(source: string, offset: int) -> LexToken {
     pos += 1;
     var kind = byte;
     if lex_letter(byte) {
-        for lex_letter(lex_byte(source, pos)) || lex_digit(lex_byte(source, pos)) { pos += 1; }
+        pos = lex_ident_end(source, pos);
         val keyword = lex_kind(compiler_text_slice(source, start, pos));
         // Among identifiers, only the reserved words have special token kinds.
         kind = if keyword >= 261 && keyword <= 273 { keyword } else { 257 };
@@ -73,17 +101,11 @@ func lex_next(source: string, offset: int) -> LexToken {
             for lex_digit(lex_byte(source, pos)) { pos += 1; }
         }
     } else if byte == 34 {
-        kind = 260;
-        for !lex_contains("\n\r\"", lex_byte(source, pos)) && lex_byte(source, pos) != 0 {
-            if lex_byte(source, pos) == 92 {
-                if !lex_contains("\\\"nrt0", lex_byte(source, pos + 1)) {
-                    compiler_parse_error(pos, 2, "invalid string escape");
-                }
-                pos += 1;
-            }
-            pos += 1;
+        pos = lex_string_end(source, pos, start);
+        if lex_byte(source, pos) == 36 {
+            return LexToken { kind: lex_kind("string part"), start: start, width: pos - start };
         }
-        if lex_byte(source, pos) != 34 { compiler_parse_error(start, 1, "unterminated string"); }
+        kind = 260;
         pos += 1;
     } else {
         if pos < compiler_text_size(source) {

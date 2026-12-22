@@ -56,7 +56,7 @@ bool h_compiler_valid_float(int64_t start, int64_t width) {
 
 int64_t h_compiler_node(HString tag, int64_t start, int64_t width) {
     Span name = {tag.data, tag.len, 0, 0};
-    for (int i = N_BLOCK; i <= N_INIT; i++) {
+    for (int i = N_BLOCK; i <= N_NAMED_ARG; i++) {
         if (is(name, node_kind_name((NodeKind)i))) {
             Node *node = allocate(sizeof(*node));
             *node = (Node){.kind = (NodeKind)i, .span = compiler_span(start, width)};
@@ -143,6 +143,11 @@ int64_t h_compiler_field(int64_t start, int64_t width, int64_t type) {
 void h_compiler_field_link(int64_t id, int64_t next) {
     Field *field = record(id, HANDLE_FIELD);
     field->next = record(next, HANDLE_FIELD);
+}
+
+void h_compiler_field_default(int64_t id, int64_t value) {
+    Field *field = record(id, HANDLE_FIELD);
+    field->default_value = record(value, HANDLE_NODE);
 }
 
 bool h_compiler_has_function(int64_t start, int64_t width) {

@@ -61,6 +61,18 @@ func main() {
   requires an `else` and matching results on the branches that reach the join.
   Range loops use an exclusive end and evaluate both endpoints once. Operands
   and arguments evaluate left to right, and `&&` and `||` short-circuit.
+- In a string literal, `$name` inserts a binding and `${expression}` inserts
+  an expression. Interpolation accepts `int`, `float`, `bool`, and `string`.
+  Format aggregates by projecting fields or by calling a function that returns
+  a string. Use `\$` for a literal dollar and `\\` for a literal backslash.
+- Function calls take positional arguments followed by optional named arguments.
+  Explicit expressions evaluate once in source order. Omitted parameters use
+  their defaults in declaration order after the explicit arguments. Builtins
+  take positional arguments.
+- Defaults are checked at declaration time. They can use primitive and aggregate
+  literals, operators, indexing, field access, interpolation, and conditionals
+  with expression-only branches. Omitted defaults evaluate at the call site,
+  where the usual overflow and bounds checks apply.
 - Arrays are statically sized and bounds-checked. Struct literals use named
   fields and supply each field once. Assignment, arguments, and return values
   copy aggregates. Recursive value types and empty aggregates are unsupported.
@@ -72,6 +84,17 @@ func main() {
 - Programs comprise one source file. Identifiers use ASCII letters, digits, and
   underscores. Source diagnostic columns count bytes. Array sizes and native
   object sizes are also subject to the C toolchain's limits.
+
+```kotlin
+func greet(name: string = "world", count: int = 1) -> string {
+    "Hello, $name (visit ${count})"
+}
+
+func main() {
+    println(greet());
+    println(greet(count: 2, name: "Helio"));
+}
+```
 
 ## Syntax comparison
 
@@ -181,8 +204,8 @@ temporary directory.
 | Lexer | Tokenization and lexical diagnostics in `compiler/lexer.hlo` | Source file loading and NUL-byte validation |
 | Parser | Declarations, types, statements, and precedence-based expressions in `compiler/parser.hlo` | AST storage and construction helpers, span lookup, and floating-point literal validation |
 | Diagnostics | Message, caret and source-line rendering | Span tracking and source-line extraction |
-| Checker | Expression, statement and block traversal, lexical scoping, bindings and mutability, call and operator checks, and function return paths in `compiler/checker.hlo` | Typed AST and symbol storage, entry lookup, type interning, declaration validation, and aggregate layout |
-| C99 emission | Type spelling, binary expressions, and translation-unit assembly | Ordered AST lowering, including control flow, temporaries, and aggregate layout |
+| Checker | Expression, statement and block traversal, lexical scoping, bindings and mutability, interpolation, call argument binding, defaults, operator checks, and function return paths in `compiler/checker.hlo` | Typed AST, call-slot and symbol storage, entry lookup, type interning, declaration validation, and aggregate layout |
+| C99 emission | Type spelling, interpolation formatting and assembly, binary expressions, and translation-unit assembly | Ordered AST lowering, including control flow, temporaries, and aggregate layout |
 | Driver | Command parsing and dispatch | Source and file I/O, native compiler and process invocation, and temporary-file management |
 
 The seed's C lexer and parser live in `stage0/seed_parser.c`. Stages 1 and 2
@@ -191,6 +214,11 @@ bootstrap frontend uses byte-length inspection and borrowed slices from
 `runtime/helio_rt.h`. The parser and checker use typed handles to access C
 records. These are compiler internals. Normal generated
 executables depend on the C99 runtime header alone.
+
+Interpolated results copy bytes into strings owned by the runtime until process
+exit. Numeric formatting uses local C storage that stays within the generated
+expression's scope. Lexical arena syntax, move-only handles, and
+language-visible slices are planned features.
 
 GitHub Actions runs `make test`, `make bootstrap-check`, and
 `sh benchmarks/run.sh` on macOS with Clang and on Ubuntu with GCC.

@@ -37,4 +37,4 @@ cmp "$work/suite.1" "$work/suite.2"
 diff -r "$work/corpus.0" "$work/corpus.1"
 diff -r "$work/corpus.1" "$work/corpus.2"
 echo 'PASS: compiler C, fixture C, diagnostics and native behavior agree across Stages 0–2'
-echo 'Hosted C retained: AST, span and symbol storage, float validation, type layout, C99 lowering, and process/file I/O'
+echo 'Hosted C retained: AST, span, call slot and symbol storage, float validation, type layout, ordered C99 traversal, and process/file I/O'

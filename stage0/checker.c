@@ -51,6 +51,7 @@ void install_builtins(Program *p) {
         {"compiler_has_field", "h_compiler_has_field", T_BOOL, 3, {T_INT, T_INT, T_INT}, true},
         {"compiler_field", "h_compiler_field", T_INT, 3, {T_INT, T_INT, T_INT}, true},
         {"compiler_field_link", "h_compiler_field_link", T_VOID, 2, {T_INT, T_INT}, true},
+        {"compiler_field_default", "h_compiler_field_default", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_has_function", "h_compiler_has_function", T_BOOL, 2, {T_INT, T_INT}, true},
         {"compiler_function", "h_compiler_function", T_VOID, 5, {T_INT, T_INT, T_INT, T_INT, T_INT}, true},
         {"compiler_check_kind", "h_compiler_check_kind", T_STRING, 1, {T_INT}, true},
@@ -76,6 +77,9 @@ void install_builtins(Program *p) {
         {"compiler_check_field_next", "h_compiler_check_field_next", T_INT, 1, {T_INT}, true},
         {"compiler_check_field_type", "h_compiler_check_field_type", T_INT, 1, {T_INT}, true},
         {"compiler_check_field_name", "h_compiler_check_field_name", T_STRING, 1, {T_INT}, true},
+        {"compiler_check_default", "h_compiler_check_default", T_INT, 1, {T_INT}, true},
+        {"compiler_check_argument", "h_compiler_check_argument", T_INT, 2, {T_INT, T_INT}, true},
+        {"compiler_check_bind_argument", "h_compiler_check_bind_argument", T_VOID, 3, {T_INT, T_INT, T_INT}, true},
         {"compiler_check_scope", "h_compiler_check_scope", T_INT, 0, {0}, true},
         {"compiler_check_restore_scope", "h_compiler_check_restore_scope", T_VOID, 1, {T_INT}, true},
         {"compiler_check_bind_span", "h_compiler_check_bind_span", T_INT, 1, {T_INT}, true},
@@ -116,6 +120,23 @@ void install_builtins(Program *p) {
     }
 }
 
+// The source argument list stays intact for evaluation. This table maps
+// signature slots to explicit expressions or already checked defaults.
+static Node *bound_argument(Node *call, Field *parameter) {
+    return call->arguments ? call->arguments[parameter->param_index] : NULL;
+}
+
+static void bind_argument(Node *call, Field *parameter, Node *argument) {
+    if (!call->arguments)
+        call->arguments = allocate(call->function->param_count * sizeof(*call->arguments));
+    if (argument) {
+        argument->parameter = parameter;
+        call->arguments[parameter->param_index] = argument->kind == N_NAMED_ARG ? argument->a : argument;
+    } else {
+        call->arguments[parameter->param_index] = parameter->default_value;
+    }
+}
+
 static const char *type_name(Type *type) {
     if (type->kind == T_ARRAY)
         return format("[%s; %" PRId64 "]", type_name(type->element), type->length);
@@ -127,7 +148,6 @@ static const char *seed_rule(const char *operation, int lhs, int rhs, bool flag)
     if (strcmp(operation, "type") == 0) return flag ? "" : "type mismatch";
     if (strcmp(operation, "assign") == 0) return flag ? "" : "cannot assign through a val binding";
     if (strcmp(operation, "duplicate") == 0) return flag ? "duplicate binding" : "";
-    if (strcmp(operation, "arity") == 0) return flag ? "" : "wrong argument count";
     if (strcmp(operation, "print") == 0)
         return lhs >= T_INT && lhs <= T_STRING ? "" : "print expects a primitive value";
     if (strcmp(operation, "unary !") == 0) return lhs == T_BOOL ? "" : "expected bool operand";
@@ -205,6 +225,7 @@ static Type *block_type(Check *ctx, Node *block, bool function_body, bool wants_
 static Check *active_check;
 
 void h_f_check_function(int64_t function);
+void h_f_check_defaults(int64_t function);
 void h_f_check_entry(int64_t function);
 int64_t h_f_scope_index(HString names, HString wanted);
 
@@ -370,7 +391,21 @@ int64_t h_compiler_check_field_type(int64_t handle) {
 
 HString h_compiler_check_field_name(int64_t handle) {
     Field *field = check_record(handle, HANDLE_FIELD);
-    return h_string(field->name.data, field->name.len);
+    return h_string(field->name.data ? field->name.data : "", field->name.len);
+}
+
+int64_t h_compiler_check_default(int64_t handle) {
+    Field *field = check_record(handle, HANDLE_FIELD);
+    return node_id(field->default_value);
+}
+
+int64_t h_compiler_check_argument(int64_t call, int64_t parameter) {
+    return node_id(bound_argument(check_record(call, HANDLE_NODE), check_record(parameter, HANDLE_FIELD)));
+}
+
+void h_compiler_check_bind_argument(int64_t call, int64_t parameter, int64_t argument) {
+    bind_argument(check_record(call, HANDLE_NODE), check_record(parameter, HANDLE_FIELD),
+                  host_record(check_handles(), argument, HANDLE_NODE));
 }
 
 int64_t h_compiler_check_scope(void) {
@@ -495,19 +530,43 @@ static Type *call(Check *ctx, Node *node) {
     Function *target = find_function(p, node->span);
     if (!target) error(p, node->span, "undefined function '%.*s'", (int)node->span.len, node->span.data);
     node->function = target;
-    Field *parameter = target->params;
-    Node *arg = node->a;
-    for (; arg && parameter; arg = arg->next, parameter = parameter->next) {
-        Type *actual = value(ctx, arg);
+    Field *positional = target->params;
+    bool named = false;
+    for (Node *arg = node->a; arg; arg = arg->next) {
+        Field *parameter = positional;
+        Node *expression = arg;
+        if (arg->kind == N_NAMED_ARG) {
+            named = true;
+            Span name = arg->span;
+            for (parameter = target->params; parameter && !same(parameter->name, name); parameter = parameter->next) {}
+            if (!parameter)
+                error(p, name, "unknown parameter '%.*s'", (int)name.len, name.data);
+            if (bound_argument(node, parameter))
+                error(p, name, "duplicate argument for parameter '%.*s'", (int)name.len, name.data);
+            expression = arg->a;
+        } else {
+            if (named) error(p, arg->span, "positional argument after named argument");
+            if (!parameter) error(p, node->span, "wrong argument count");
+            positional = parameter->next;
+        }
+        Type *actual = value(ctx, expression);
         if (target->native && parameter->type->kind == T_VOID) {
             const char *reason = rule("print", actual, NULL, false);
-            if (*reason) error(p, arg->span, "%s", reason);
+            if (*reason) error(p, expression->span, "%s", reason);
         } else {
-            require_type(ctx, arg->span, actual, parameter->type);
+            require_type(ctx, expression->span, actual, parameter->type);
         }
+        bind_argument(node, parameter, arg);
     }
-    const char *reason = rule("arity", NULL, NULL, !arg && !parameter);
-    if (*reason) error(p, node->span, "%s", reason);
+    for (Field *parameter = named ? target->params : positional; parameter; parameter = parameter->next) {
+        if (bound_argument(node, parameter)) continue;
+        if (!parameter->default_value) {
+            Span name = parameter->name;
+            if (!name.data) error(p, node->span, "wrong argument count");
+            error(p, node->span, "missing required argument '%.*s'", (int)name.len, name.data);
+        }
+        bind_argument(node, parameter, NULL);
+    }
     return target->result;
 }
 
@@ -558,7 +617,15 @@ static Type *value(Check *ctx, Node *node) {
     case N_INT: type = primitive(p, T_INT); break;
     case N_REAL: type = primitive(p, T_FLOAT); break;
     case N_BOOL: type = primitive(p, T_BOOL); break;
-    case N_STRING: type = primitive(p, T_STRING); break;
+    case N_STRING: case N_TEXT: type = primitive(p, T_STRING); break;
+    case N_INTERPOLATION:
+        for (Node *part = node->a; part; part = part->next) {
+            TypeKind kind = value(ctx, part)->kind;
+            if (kind < T_INT || kind > T_STRING)
+                error(p, part->span, "interpolation requires int, float, bool, or string");
+        }
+        type = primitive(p, T_STRING);
+        break;
     case N_NAME:
         node->symbol = lookup(ctx->scope, NULL, node->span);
         if (!node->symbol)
@@ -687,6 +754,41 @@ static void order_type(Program *p, Type *type, unsigned depth) {
     type->order = ++p->order;
 }
 
+#ifndef HELIO_HOSTED
+static void check_constant(Check *ctx, Node *node) {
+    Program *p = ctx->program;
+    if (++ctx->expression_depth > 1024) error(p, node->span, "expression nesting exceeds 1024 nodes");
+    switch (node->kind) {
+    case N_INT: case N_REAL: case N_BOOL: case N_STRING: case N_TEXT:
+        break;
+    case N_UNARY: case N_FIELD:
+        check_constant(ctx, node->a);
+        break;
+    case N_BINARY: case N_INDEX:
+        check_constant(ctx, node->a);
+        check_constant(ctx, node->b);
+        break;
+    case N_IF_EXPR:
+        check_constant(ctx, node->a);
+        check_constant(ctx, node->b);
+        if (node->c) check_constant(ctx, node->c);
+        break;
+    case N_BLOCK:
+        if (node->a) error(p, node->a->span, "default value must be a constant expression");
+        if (!node->b) error(p, node->span, "default branch must produce a constant value");
+        check_constant(ctx, node->b);
+        break;
+    case N_ARRAY: case N_STRUCT: case N_INTERPOLATION:
+        for (Node *item = node->a; item; item = item->next)
+            check_constant(ctx, node->kind == N_STRUCT ? item->a : item);
+        break;
+    default:
+        error(p, node->span, "default value must be a constant expression");
+    }
+    ctx->expression_depth--;
+}
+#endif
+
 void check(Program *p) {
     p->entry = find_function(p, (Span){"main", 4, 0, 0});
     if (!p->entry) error(p, whole(p), "missing main function");
@@ -702,6 +804,24 @@ void check(Program *p) {
 
     for (Type *type = p->types; type; type = type->next)
         if (!type->declared) error(p, type->name, "undefined type '%.*s'", (int)type->name.len, type->name.data);
+
+    // Validate defaults once in an empty scope before any body can use them.
+    for (Function *function = p->functions; function; function = function->next) {
+        for (Field *field = function->params; field; field = field->next)
+            field->param_index = function->param_count++;
+        if (!function->body) continue;
+#ifdef HELIO_HOSTED
+        h_f_check_defaults(host_handle(check_handles(), function, HANDLE_FUNCTION));
+#else
+        Check defaults = {.program = p, .function = function};
+        for (Field *field = function->params; field; field = field->next) {
+            Node *initial = field->default_value;
+            if (!initial) continue;
+            check_constant(&defaults, initial);
+            require_type(&defaults, initial->span, value(&defaults, initial), field->type);
+        }
+#endif
+    }
     for (Function *function = p->functions; function; function = function->next) {
         if (!function->body) continue;
 #ifdef HELIO_HOSTED

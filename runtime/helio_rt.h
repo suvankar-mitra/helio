@@ -114,6 +114,37 @@ static inline void h_buffer_push(HBuffer *buffer, const void *data, size_t len) 
     buffer->len += len;
 }
 
+enum { H_FORMAT_SIZE = 64 };
+
+static inline HString h_format_int(char *storage, int64_t value) {
+    int length = snprintf(storage, H_FORMAT_SIZE, "%" PRId64, value);
+    if (length < 0 || length >= H_FORMAT_SIZE) h_fail("cannot format int");
+    return h_string(storage, (size_t)length);
+}
+
+static inline HString h_format_float(char *storage, double value) {
+    int length = snprintf(storage, H_FORMAT_SIZE, "%.17g", value);
+    if (length < 0 || length >= H_FORMAT_SIZE) h_fail("cannot format float");
+    return h_string(storage, (size_t)length);
+}
+
+static inline HString h_format_bool(bool value) {
+    return value ? h_string("true", 4) : h_string("false", 5);
+}
+
+// Parts can borrow literals, local formatting storage, or existing strings.
+// Only the owned copy may leave the generated expression.
+static inline HString h_interpolate(const HString *parts, size_t count) {
+    size_t length = 0;
+    for (size_t i = 0; i < count; i++) {
+        if (parts[i].len > SIZE_MAX - length) h_fail("string too large");
+        length += parts[i].len;
+    }
+    HBuffer result = {.data = h_allocate(length), .capacity = length};
+    for (size_t i = 0; i < count; i++) h_buffer_push(&result, parts[i].data, parts[i].len);
+    return h_string(result.data, result.len);
+}
+
 static inline HString h_concat(HString lhs, HString rhs) {
     if (lhs.len > SIZE_MAX - rhs.len) h_fail("string too large");
     size_t len = lhs.len + rhs.len;

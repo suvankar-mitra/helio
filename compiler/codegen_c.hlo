@@ -35,3 +35,14 @@ func emit_type(kind: int, name: string, id: int) -> string {
     if kind == 5 { return "h_array_" + compiler_int_text(id); }
     "h_t_" + name + "_" + compiler_int_text(id)
 }
+
+func emit_interpolation_part(kind: int, value: string, storage: string) -> string {
+    if kind == 1 { return "h_format_int(" + storage + ", " + value + ")"; }
+    if kind == 2 { return "h_format_float(" + storage + ", " + value + ")"; }
+    if kind == 3 { return "h_format_bool(" + value + ")"; }
+    value
+}
+
+func emit_interpolation(parts: string, count: int) -> string {
+    "h_interpolate((HString[]){$parts}, $count)"
+}

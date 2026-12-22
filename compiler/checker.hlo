@@ -82,23 +82,68 @@ func check_call(node: int, context: CheckContext) -> int {
     if target == 0 {
         compiler_check_error(node, "undefined function '" + compiler_check_text(node) + "'");
     }
-    var parameter = compiler_check_params(target);
+    val first = compiler_check_params(target);
+    var positional = first;
+    var named = false;
     var argument = compiler_check_child(node, 0);
-    for argument != 0 && parameter != 0 {
-        val actual = check_value(argument, context);
+    for argument != 0 {
+        var parameter = positional;
+        var expression = argument;
+        if compiler_check_kind(argument) == "named_arg" {
+            named = true;
+            val name = compiler_check_text(argument);
+            parameter = first;
+            for parameter != 0 && compiler_check_field_name(parameter) != name {
+                parameter = compiler_check_field_next(parameter);
+            }
+            if parameter == 0 { compiler_check_error(argument, "unknown parameter '" + name + "'"); }
+            if compiler_check_argument(node, parameter) != 0 {
+                compiler_check_error(argument, "duplicate argument for parameter '" + name + "'");
+            }
+            expression = compiler_check_child(argument, 0);
+        } else {
+            if named { compiler_check_error(argument, "positional argument after named argument"); }
+            if parameter == 0 { compiler_check_error(node, "wrong argument count"); }
+            positional = compiler_check_field_next(parameter);
+        }
+        val actual = check_value(expression, context);
         val expected = compiler_check_field_type(parameter);
         if compiler_check_native(target) && compiler_check_type_kind(expected) == 0 {
             if !printable_type(compiler_check_type_kind(actual)) {
-                compiler_check_error(argument, "print expects a primitive value");
+                compiler_check_error(expression, "print expects a primitive value");
             }
         } else {
-            check_require_type(argument, actual, expected);
+            check_require_type(expression, actual, expected);
         }
+        compiler_check_bind_argument(node, parameter, argument);
         argument = compiler_check_child(argument, 3);
+    }
+    var parameter = if named { first } else { positional };
+    for parameter != 0 {
+        if compiler_check_argument(node, parameter) == 0 {
+            if compiler_check_default(parameter) == 0 {
+                val name = compiler_check_field_name(parameter);
+                val message = if name == "" { "wrong argument count" }
+                    else { "missing required argument '" + name + "'" };
+                compiler_check_error(node, message);
+            }
+            compiler_check_bind_argument(node, parameter, 0);
+        }
         parameter = compiler_check_field_next(parameter);
     }
-    if argument != 0 || parameter != 0 { compiler_check_error(node, "wrong argument count"); }
     compiler_check_result(target)
+}
+
+func check_interpolation(node: int, context: CheckContext) -> int {
+    var part = compiler_check_child(node, 0);
+    for part != 0 {
+        val kind = compiler_check_type_kind(check_value(part, context));
+        if !printable_type(kind) {
+            compiler_check_error(part, "interpolation requires int, float, bool, or string");
+        }
+        part = compiler_check_child(part, 3);
+    }
+    compiler_check_primitive(4)
 }
 
 func check_array_literal(node: int, context: CheckContext) -> int {
@@ -211,7 +256,8 @@ func check_value_type(node: int, context: CheckContext) -> int {
     if kind == "int" { return compiler_check_primitive(1); }
     if kind == "real" { return compiler_check_primitive(2); }
     if kind == "bool" { return compiler_check_primitive(3); }
-    if kind == "string" { return compiler_check_primitive(4); }
+    if kind == "string" || kind == "text" { return compiler_check_primitive(4); }
+    if kind == "interpolation" { return check_interpolation(node, context); }
     if kind == "name" {
         val type = compiler_check_binding(node);
         if type == 0 { compiler_check_error(node, "undefined binding '" + compiler_check_text(node) + "'"); }
@@ -354,6 +400,48 @@ func check_entry(function: int) {
     if compiler_check_params(function) != 0 || (result != 0 && result != 1) {
         compiler_check_span_error(compiler_check_function_span(function),
             "main must take no parameters and return int or void");
+    }
+}
+
+func check_constant(node: int) {
+    if compiler_check_depth(true) > 1024 { compiler_check_error(node, "expression nesting exceeds 1024 nodes"); }
+    val kind = compiler_check_kind(node);
+    if kind == "unary" || kind == "binary" || kind == "index" || kind == "field" {
+        check_constant(compiler_check_child(node, 0));
+        if kind == "binary" || kind == "index" { check_constant(compiler_check_child(node, 1)); }
+    } else if kind == "if_expr" {
+        check_constant(compiler_check_child(node, 0));
+        check_constant(compiler_check_child(node, 1));
+        val otherwise = compiler_check_child(node, 2);
+        if otherwise != 0 { check_constant(otherwise); }
+    } else if kind == "block" {
+        val statement = compiler_check_child(node, 0);
+        if statement != 0 { compiler_check_error(statement, "default value must be a constant expression"); }
+        val expression = compiler_check_child(node, 1);
+        if expression == 0 { compiler_check_error(node, "default branch must produce a constant value"); }
+        check_constant(expression);
+    } else if kind == "array" || kind == "struct" || kind == "interpolation" {
+        var item = compiler_check_child(node, 0);
+        for item != 0 {
+            check_constant(if kind == "struct" { compiler_check_child(item, 0) } else { item });
+            item = compiler_check_child(item, 3);
+        }
+    } else if kind != "int" && kind != "real" && kind != "bool" && kind != "string" && kind != "text" {
+        compiler_check_error(node, "default value must be a constant expression");
+    }
+    compiler_check_depth(false);
+}
+
+func check_defaults(function: int) {
+    val context = CheckContext { result: compiler_check_result(function), in_loop: false };
+    var parameter = compiler_check_params(function);
+    for parameter != 0 {
+        val expression = compiler_check_default(parameter);
+        if expression != 0 {
+            check_constant(expression);
+            check_require_type(expression, check_value(expression, context), compiler_check_field_type(parameter));
+        }
+        parameter = compiler_check_field_next(parameter);
     }
 }
 

@@ -87,10 +87,14 @@ static const char *trap(Code *code, Span span, const char *message) {
     return quoted(rendered, strlen(rendered));
 }
 
-static const char *string_literal(Span span) {
+static const char *string_literal(Span span, bool delimited) {
+    if (delimited) {
+        span.data++;
+        span.len -= 2;
+    }
     char *data = h_allocate(span.len);
     size_t len = 0;
-    for (size_t i = 1; i + 1 < span.len; i++) {
+    for (size_t i = 0; i < span.len; i++) {
         char ch = span.data[i];
         if (ch == '\\') {
             ch = span.data[++i];
@@ -154,6 +158,8 @@ static void conditional(Code *code, Node *node, const char *result) {
 HString h_f_emit_binary(HString op, int64_t type, HString left, HString right, HString message);
 HString h_f_emit_unit(HString types, HString declarations, HString functions, bool entry_int,
                       bool internal);
+HString h_f_emit_interpolation_part(int64_t kind, HString value, HString storage);
+HString h_f_emit_interpolation(HString parts, int64_t count);
 #endif
 
 static const char *binary(Code *code, Span span, int op, Type *type,
@@ -202,19 +208,55 @@ static const char *call(Code *code, Node *node) {
     const char *name = function_name(node->function);
     if (node->function->native && (strcmp(name, "print") == 0 || strcmp(name, "println") == 0)) {
         static const char *suffixes[] = {"", "int", "float", "bool", "string"};
-        const char *arg = expression(code, node->a);
-        line(code, "h_print_%s(%s);", suffixes[node->a->type->kind], arg);
+        Node *value = node->arguments[0];
+        const char *arg = expression(code, value);
+        line(code, "h_print_%s(%s);", suffixes[value->type->kind], arg);
         if (strcmp(name, "println") == 0) line(code, "h_newline();");
         return NULL;
     }
+    size_t count = node->function->param_count;
+    const char **values = count ? allocate(count * sizeof(*values)) : NULL;
     for (Node *arg = node->a; arg; arg = arg->next) {
-        const char *value = freeze(code, arg);
+        size_t index = arg->parameter->param_index;
+        values[index] = freeze(code, node->arguments[index]);
+    }
+    for (size_t i = 0; i < count; i++) {
+        const char *value = values[i] ? values[i] : freeze(code, node->arguments[i]);
         append(&args, "%s%s", args.len ? ", " : "", value);
     }
     const char *invocation = format("%s(%s)", name, args.data ? args.data : "");
     if (node->type->kind != T_VOID) return save(code, node->type, invocation);
     line(code, "%s;", invocation);
     return NULL;
+}
+
+static const char *interpolation(Code *code, Node *node) {
+    Buffer parts = {0};
+    int64_t count = 0;
+    for (Node *part = node->a; part; part = part->next) {
+        const char *value = expression(code, part);
+        const char *storage = "";
+        TypeKind kind = part->type->kind;
+        if (kind == T_INT || kind == T_FLOAT) {
+            storage = temp(code);
+            line(code, "char %s[H_FORMAT_SIZE];", storage);
+        }
+#ifdef HELIO_HOSTED
+        value = h_f_emit_interpolation_part(kind, h_string(value, strlen(value)),
+                                           h_string(storage, strlen(storage))).data;
+#else
+        if (kind == T_INT || kind == T_FLOAT)
+            value = format("h_format_%s(%s, %s)", kind == T_INT ? "int" : "float", storage, value);
+        else if (kind == T_BOOL)
+            value = format("h_format_bool(%s)", value);
+#endif
+        append(&parts, "%s%s", count++ ? ", " : "", save(code, node->type, value));
+    }
+#ifdef HELIO_HOSTED
+    return h_f_emit_interpolation(h_string(parts.data, parts.len), count).data;
+#else
+    return format("h_interpolate((HString[]){%s}, %" PRId64 ")", parts.data, count);
+#endif
 }
 
 static const char *expression(Code *code, Node *node) {
@@ -228,14 +270,15 @@ static const char *expression(Code *code, Node *node) {
     }
     case N_REAL: return format("%a", strtod(node->span.data, NULL));
     case N_BOOL: return node->op == TRUE ? "true" : "false";
-    case N_STRING: return string_literal(node->span);
+    case N_STRING: case N_TEXT: return string_literal(node->span, node->kind == N_STRING);
+    case N_INTERPOLATION: return interpolation(code, node);
     case N_NAME: return symbol_name(node->symbol);
     case N_CALL: return call(code, node);
     case N_UNARY: {
         const char *value = expression(code, node->a);
         if (node->op == '-' && node->type->kind == T_INT)
             return binary(code, node->span, '-', node->type, "INT64_C(0)", value);
-        return format("(%s%s)", spelling(node->op), value);
+        return format("(%s(%s))", spelling(node->op), value);
     }
     case N_BINARY: {
         const char *left = freeze(code, node->a);

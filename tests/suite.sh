@@ -135,6 +135,108 @@ true
 3
 ' 37
 
+cat > "$suite/interpolation.hlo" <<'PROGRAM'
+struct Point { x: int }
+func format_point(p: Point) -> string { "Point(${p.x})" }
+func main() {
+    val name = "Helio";
+    val count = -9223372036854775808;
+    println("hi $name: $count, ${1.25}, ${!false}");
+    println("\$name \${1} $5 \\$name");
+    println("héllo ${"inner ${"}"}"} ${""}end");
+    println("a${"\0"}b" == "a\0b");
+    println("${if true { // brace in comment: }
+        format_point(Point { x: 7 })
+    } else { "" }}");
+    var x = 0;
+    println("$x${x += 1}${x += 1}$x");
+}
+PROGRAM
+positive interpolation "$suite/interpolation.hlo" 'hi Helio: -9223372036854775808, 1.25, true
+$name ${1} $5 \Helio
+héllo inner } end
+true
+Point(7)
+0122
+'
+
+cat > "$suite/interpolation-lifetime.hlo" <<'PROGRAM'
+struct Message { text: string }
+func build_message(use_early: bool) -> Message {
+    val local = "value";
+    Message { text: "$local=${if use_early { return Message { text: "early" }; } else { 42 }}" }
+}
+func main() {
+    var outside = "";
+    {
+        val inside = build_message(false);
+        outside = "(${inside.text})";
+    }
+    println(outside);
+    println(build_message(true).text);
+    for i in 0..4 {
+        println("$i:${if i < 2 { continue; } else if i == 3 { break; } else { i }}");
+    }
+}
+PROGRAM
+positive interpolation-lifetime "$suite/interpolation-lifetime.hlo" '(value=42)
+early
+2:2
+'
+
+cat > "$suite/named-defaults.hlo" <<'PROGRAM'
+func greet(name: string = "world", count: int = (2 + 1) * 3) -> string { "$name:$count" }
+func number(a: int, b: int = 2, c: int) -> int { a * 100 + b * 10 + c }
+func countdown(n: int, step: int = 1) -> int {
+    if n <= 0 { 0 } else { 1 + countdown(n: n - step) }
+}
+func main() {
+    println(greet());
+    println(greet(count: 1));
+    println(greet("hello", count: 2));
+    println(number(c: 3, a: 1));
+    println(number(5, 6, c: 7,));
+    var x = 0;
+    println(number(c: x += 1, a: x += 1, b: x += 1));
+    println(number(c: number(a: 0, c: 1), a: 2));
+    println(countdown(step: 2, n: 4));
+    println(later(suffix: "!"));
+    println(later());
+}
+func later(prefix: string = "n=${2 * 3}", suffix: string = "?") -> string { "$prefix$suffix" }
+PROGRAM
+positive named-defaults "$suite/named-defaults.hlo" 'world:9
+world:1
+hello:2
+123
+567
+231
+241
+3
+n=6!
+n=6?
+'
+
+cat > "$suite/default-constants.hlo" <<'PROGRAM'
+struct Pair { numbers: [int; 2], label: string }
+func with_pair(p: Pair = Pair { numbers: [4, 7], label: "x" }, f: float = - -1.25) -> string {
+    "${p.label}:${p.numbers[1]}:$f"
+}
+func with_index(n: int = [3, 8][1], flag: bool = if 2 > 1 { !false && true } else { [false][2] }) -> string {
+    "$n/$flag"
+}
+func lazy(n: int = 1 / 0) -> int { n }
+func main() {
+    println(with_pair());
+    println(with_index());
+    println(lazy(5));
+}
+PROGRAM
+positive default-constants "$suite/default-constants.hlo" 'x:7:1.25
+8/true
+5
+'
+
 cat > "$suite/control.hlo" <<'PROGRAM'
 func choose(x: bool) -> int {
     if x { return 9; } else { 6 }
@@ -365,6 +467,49 @@ negative lazy-lexing 'func main() { val 3 = 0; @ }' 1:19 \
 negative crlf-span "$(printf '// comment\r\nfunc main() {\r\n\t@\r\n}')" 3:2 \
     'unexpected character' "$(printf '\t@')" "$(printf '\t^')"
 
+negative interpolation-unknown 'func main() { println("hello $missing"); }' 1:31 \
+    "undefined binding 'missing'" 'func main() { println("hello $missing"); }' '                              ^^^^^^^'
+negative interpolation-scope 'func main() { { val local = 1; } println("$local"); }' 1:44 \
+    "undefined binding 'local'" 'func main() { { val local = 1; } println("$local"); }' '                                           ^^^^^'
+negative interpolation-array 'func main() { println("${[1, 2]}"); }' 1:26 \
+    'interpolation requires int, float, bool, or string' 'func main() { println("${[1, 2]}"); }' '                         ^'
+negative interpolation-struct 'struct S { x: int } func main() { val s = S { x: 1 }; println("$s"); }' 1:65 \
+    'interpolation requires int, float, bool, or string' 'struct S { x: int } func main() { val s = S { x: 1 }; println("$s"); }' '                                                                ^'
+negative interpolation-void 'func main() { println("${println(1)}"); }' 1:26 \
+    'interpolation requires int, float, bool, or string' 'func main() { println("${println(1)}"); }' '                         ^^^^^^^'
+negative interpolation-empty 'func main() { println("${}"); }' 1:26 \
+    'expected expression' 'func main() { println("${}"); }' '                         ^'
+negative interpolation-missing-close 'func main() { println("${1); }' 1:27 \
+    'expected }' 'func main() { println("${1); }' '                          ^'
+negative interpolation-invalid-escape 'func main() { println("${1}\q"); }' 1:28 \
+    'invalid string escape' 'func main() { println("${1}\q"); }' '                           ^^'
+negative unknown-named-argument 'func f(x: int) {} func main() { f(y: 1); }' 1:35 \
+    "unknown parameter 'y'" 'func f(x: int) {} func main() { f(y: 1); }' '                                  ^'
+negative duplicate-named-argument 'func f(x: int) {} func main() { f(x: 1, x: 2); }' 1:41 \
+    "duplicate argument for parameter 'x'" 'func f(x: int) {} func main() { f(x: 1, x: 2); }' '                                        ^'
+negative duplicate-positional-and-named 'func f(x: int) {} func main() { f(1, x: 2); }' 1:38 \
+    "duplicate argument for parameter 'x'" 'func f(x: int) {} func main() { f(1, x: 2); }' '                                     ^'
+negative positional-after-named 'func f(x: int, y: int) {} func main() { f(y: 1, 2); }' 1:49 \
+    'positional argument after named argument' 'func f(x: int, y: int) {} func main() { f(y: 1, 2); }' '                                                ^'
+negative missing-required-argument 'func f(x: int, y: int = 1) {} func main() { f(y: 2); }' 1:45 \
+    "missing required argument 'x'" 'func f(x: int, y: int = 1) {} func main() { f(y: 2); }' '                                            ^'
+negative missing-required-after-default 'func f(x: int = 1, y: int) {} func main() { f(); }' 1:45 \
+    "missing required argument 'y'" 'func f(x: int = 1, y: int) {} func main() { f(); }' '                                            ^'
+negative wrong-named-argument-type 'func f(x: int) {} func main() { f(x: true); }' 1:38 \
+    'type mismatch: expected int, got bool' 'func f(x: int) {} func main() { f(x: true); }' '                                     ^^^^'
+negative wrong-unused-default-type 'func f(x: int = true) {} func main() {}' 1:17 \
+    'type mismatch: expected int, got bool' 'func f(x: int = true) {} func main() {}' '                ^^^^'
+negative default-call 'func f(x: int = arg_count()) {} func main() { f(1); }' 1:17 \
+    'default value must be a constant expression' 'func f(x: int = arg_count()) {} func main() { f(1); }' '                ^^^^^^^^^'
+negative default-parameter-capture 'func f(x: int, y: int = x) {} func main() { f(2, 3); }' 1:25 \
+    'default value must be a constant expression' 'func f(x: int, y: int = x) {} func main() { f(2, 3); }' '                        ^'
+negative default-interpolation-capture 'func f(s: string = "$local") {} func main() { val local = "x"; f(); }' 1:22 \
+    'default value must be a constant expression' 'func f(s: string = "$local") {} func main() { val local = "x"; f(); }' '                     ^^^^^'
+negative default-branch-statement 'func f(x: int = if true { 1 } else { return 2; }) {} func main() {}' 1:38 \
+    'default value must be a constant expression' 'func f(x: int = if true { 1 } else { return 2; }) {} func main() {}' '                                     ^^^^^^'
+negative default-assignment 'func f(x: int = (0 = 1)) {} func main() {}' 1:20 \
+    'default value must be a constant expression' 'func f(x: int = (0 = 1)) {} func main() {}' '                   ^'
+
 runtime_failure() {
     label=$1
     source=$2
@@ -393,6 +538,8 @@ runtime_failure divide-zero 'func main() { println(1 / 0); }' 1:25 \
 
 runtime_failure nested-bound 'func mark() -> int { println(99); 0 } func main() { var a = [[1]]; a[1][mark()] = 3; }' 1:69 \
     'array index out of bounds' '                                                                    ^'
+runtime_failure omitted-default-trap 'func f(x: int = 1 / 0) -> int { x } func main() { println(f()); }' 1:19 \
+    'integer division by zero or overflow' '                  ^'
 
 status_is 0 "$compiler" build "$root/examples/hello.hlo" -o "$suite/run-output"
 status_is 1 env CC="$suite/missing-cc" "$compiler" build "$root/examples/hello.hlo" -o "$suite/run-output"

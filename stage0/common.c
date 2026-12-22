@@ -39,6 +39,7 @@ const char *node_kind_name(NodeKind kind) {
         [N_BREAK] = "break", [N_CONTINUE] = "continue", [N_RETURN] = "return",
         [N_INT] = "int", [N_REAL] = "real", [N_STRING] = "string", [N_BOOL] = "bool",
         [N_NAME] = "name", [N_CALL] = "call", [N_IF_EXPR] = "if_expr",
+        [N_TEXT] = "text", [N_INTERPOLATION] = "interpolation", [N_NAMED_ARG] = "named_arg",
         [N_UNARY] = "unary", [N_BINARY] = "binary", [N_ASSIGN] = "assign",
         [N_INDEX] = "index", [N_FIELD] = "field", [N_ARRAY] = "array",
         [N_STRUCT] = "struct", [N_INIT] = "init"
