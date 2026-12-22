@@ -1,0 +1,19 @@
+func lookup(days: [string; 3], index: int) -> option[string] {
+    if index < 0 || index >= days.len {
+        return tag option[string].none();
+    }
+    tag option[string].some(days[index]);
+}
+
+func show(day: option[string]) {
+    match day {
+        some(name) { println(name); }
+        none { println("no day at that index"); }
+    }
+}
+
+func main() {
+    val days = ["Monday", "Tuesday", "Wednesday"];
+    show(lookup(days, 1));
+    show(lookup(days, 3));
+}

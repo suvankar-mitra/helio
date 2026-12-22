@@ -1,16 +1,16 @@
 func half_even(value: int) -> result[int, string] {
     if value % 2 == 0 {
-        tag result[int, string].ok(value / 2)
+        tag result[int, string].ok(value / 2);
     } else {
-        tag result[int, string].err("expected an even integer")
-    }
+        tag result[int, string].err("expected an even integer");
+    };
 }
 
 func describe(result_value: result[int, string]) -> string {
     match result_value {
-        ok(half) { "half: $half" }
-        err(message) { "error: $message" }
-    }
+        ok(half) { "half: $half"; }
+        err(message) { "error: $message"; }
+    };
 }
 
 func main() {

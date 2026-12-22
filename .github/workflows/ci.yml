@@ -31,9 +31,9 @@ jobs:
         run: |
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
-          ./helio emit-c examples/math_demo.hlo > "$work/math_demo.c"
+          ./helio emit-c doc/examples/math/named_arguments_in_math.hlo > "$work/math_example.c"
           "$CC" -std=c99 -Wall -Wextra -Werror -pedantic -I runtime \
-            "$work/math_demo.c" -o "$work/math_demo" -lm
-          "$work/math_demo"
+            "$work/math_example.c" -o "$work/math_example" -lm
+          "$work/math_example"
       - name: Run benchmarks
         run: sh benchmarks/run.sh

@@ -10,5 +10,5 @@ func render_diagnostic(path: string, line: int, column: int, message: string,
         if remaining > 0 { chunk += chunk; }
     }
     path + ":" + compiler_int_text(line) + ":" + compiler_int_text(column) +
-        ": error: " + message + "\n" + source + "\n" + padding + carets
+        ": error: " + message + "\n" + source + "\n" + padding + carets;
 }

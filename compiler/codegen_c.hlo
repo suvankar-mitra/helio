@@ -2,29 +2,29 @@
 func emit_binary(operation: string, kind: int, left: string, right: string,
                  diagnostic: string) -> string {
     if kind == 1 && diagnostic != "" {
-        val helper = if operation == "+" { "add" }
-            else if operation == "-" { "sub" }
-            else if operation == "*" { "mul" }
-            else if operation == "/" { "div" }
-            else { "mod" };
+        val helper = if operation == "+" { "add"; }
+            else if operation == "-" { "sub"; }
+            else if operation == "*" { "mul"; }
+            else if operation == "/" { "div"; }
+            else { "mod"; };
         return "h_" + helper + "(" + left + ", " + right + ", " + diagnostic + ")";
     }
     if kind == 4 {
         if operation == "+" { return "h_concat(" + left + ", " + right + ")"; }
         return "(h_compare(" + left + ", " + right + ") " + operation + " 0)";
     }
-    "(" + left + " " + operation + " " + right + ")"
+    "(" + left + " " + operation + " " + right + ")";
 }
 
 func emit_unit(types: string, declarations: string, functions: string, entry_int: bool,
                internal: bool, math: bool) -> string {
-    val includes = if internal { "#include \"helio_host.h\"\n" } else { "" };
-    val math_include = if math { "#include \"helio_math.h\"\n" } else { "" };
-    val entry_call = if entry_int { "    return h_status(h_f_main());\n" }
-                     else { "    h_f_main();\n    return 0;\n" };
+    val includes = if internal { "#include \"helio_host.h\"\n"; } else { ""; };
+    val math_include = if math { "#include \"helio_math.h\"\n"; } else { ""; };
+    val entry_call = if entry_int { "    return h_status(h_f_main());\n"; }
+                     else { "    h_f_main();\n    return 0;\n"; };
     "#include \"helio_rt.h\"\n" + includes + math_include + "\n" + types + declarations + "\n" +
         functions + "int main(int argc, char **argv) {\n    h_start(argc, argv);\n" +
-        entry_call + "}\n"
+        entry_call + "}\n";
 }
 
 func emit_type(kind: int, name: string, id: int) -> string {
@@ -37,18 +37,18 @@ func emit_type(kind: int, name: string, id: int) -> string {
     if kind == 7 { return "HArena *"; }
     if kind == 8 || kind == 9 { return "HView"; }
     if kind == 10 || kind == 11 { return "h_tagged_" + compiler_int_text(id); }
-    "h_t_" + name + "_" + compiler_int_text(id)
+    "h_t_" + name + "_" + compiler_int_text(id);
 }
 
 func emit_interpolation_part(kind: int, value: string, storage: string) -> string {
     if kind == 1 { return "h_format_int(" + storage + ", " + value + ")"; }
     if kind == 2 { return "h_format_float(" + storage + ", " + value + ")"; }
     if kind == 3 { return "h_format_bool(" + value + ")"; }
-    value
+    value;
 }
 
 func emit_interpolation(parts: string, count: int) -> string {
-    "h_interpolate((HString[]){$parts}, $count)"
+    "h_interpolate((HString[]){$parts}, $count)";
 }
 
 func emit_memory_call(name: string, first: string, second: string, third: string,
@@ -56,5 +56,5 @@ func emit_memory_call(name: string, first: string, second: string, third: string
     if element != "" {
         return "$name($first, $second, &$third, sizeof($element), $message)";
     }
-    "$name($first, $second, $third, $message)"
+    "$name($first, $second, $third, $message)";
 }

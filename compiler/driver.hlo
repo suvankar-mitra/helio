@@ -26,5 +26,5 @@ func main() -> int {
         val path = arg_at(1);
         return compiler_native(compiler_emit(path, false), path, "", true, false);
     }
-    compiler_usage()
+    compiler_usage();
 }

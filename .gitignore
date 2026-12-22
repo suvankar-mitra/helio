@@ -21,7 +21,7 @@
 emit_*.c
 
 # Exclude generated C in examples/tests, but keep runtime C headers
-examples/*.c
+/doc/examples/**/*.c
 tests/**/*.c
 !runtime/*.h
 !runtime/*.c

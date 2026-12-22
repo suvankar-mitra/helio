@@ -1,0 +1,31 @@
+func show(reading: result[option[int], string]) {
+    match reading {
+        ok(optional) {
+            val text = match optional {
+                some(value) { "reading: $value"; }
+                none { "no reading"; }
+            };
+            println(text);
+        }
+        err(message) { println(message); }
+    }
+}
+
+func consume(optional: option[owned[int]]) -> int {
+    match optional {
+        some(buffer) { buffer[0]; }
+        none { 0; }
+    };
+}
+
+func main() {
+    show(tag result[option[int], string].ok(tag option[int].some(7)));
+    show(tag result[option[int], string].ok(tag option[int].none()));
+    show(tag result[option[int], string].err("sensor unavailable"));
+
+    arena scratch {
+        val buffer = alloc(scratch, 1, 42);
+        val wrapped = tag option[owned[int]].some(buffer);
+        println(consume(wrapped));
+    }
+}

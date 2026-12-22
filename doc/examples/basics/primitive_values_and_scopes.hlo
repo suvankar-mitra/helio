@@ -1,0 +1,18 @@
+func show_ready(ready: bool) -> void {
+    println(ready);
+}
+
+func main() {
+    val count: int = 3;
+    var rate: float = 1.25e1;
+    val label = "items";
+    rate = rate - 0.5;
+
+    {
+        val count = 1;
+        println("inner count: $count");
+    }
+    println("$count $label at rate $rate");
+    show_ready(true);
+    show_ready(false);
+}

@@ -9,11 +9,11 @@ handle to write elements. `slice(buffer, start, end)` creates a read-only
 
 ```helio
 func read_first(items: view[int]) -> int {
-    items[0]
+    items[0];
 }
 
 func consume(items: owned[int]) -> int {
-    items[1]
+    items[1];
 }
 
 func main() {
@@ -47,7 +47,7 @@ endpoints.
 
 ```helio
 func take(items: owned[int]) -> int {
-    items[0]
+    items[0];
 }
 
 func main() {
@@ -85,5 +85,7 @@ the value. An arena name is only valid as the first argument to `alloc`.
 The allocation and bounds checks lower to [the C99 runtime](../../runtime/helio_rt.h).
 Generated C destroys the arenas that a scope exit leaves, including when
 `return`, `break`, or `continue` crosses an arena boundary.
-[sieve.hlo](../../examples/sieve.hlo) uses one arena for a mutable marking
-buffer and passes a read-only view to the reporting function.
+The [arena scope exits example](../examples/memory/arena_lifetimes_and_scope_exits.hlo)
+exercises each exit path. The [sieve](../examples/algorithms/sieve_of_eratosthenes.hlo)
+uses one arena for the mutable marking buffer and passes a read-only view
+to the reporting function.

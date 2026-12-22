@@ -64,5 +64,6 @@ in suggested implementation order.
   range and rounding behavior, plus bitwise operations and shifts on integers.
 
 See the [keyword reference](keywords-reference.md),
-[builtin reference](builtins-reference.md), and [cookbook](cookbook/README.md)
+[builtin reference](builtins-reference.md), [cookbook](cookbook/README.md),
+and [example index](examples/README.md)
 for current syntax, behavior, and runnable examples.

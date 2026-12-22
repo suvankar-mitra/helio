@@ -1,0 +1,10 @@
+func main() {
+    if arg_count() != 2 {
+        println("Usage: copy-whole-file INPUT OUTPUT");
+        return;
+    }
+
+    val contents = read_file(arg_at(0));
+    write_file(arg_at(1), contents);
+    println("File copied.");
+}

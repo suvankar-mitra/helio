@@ -1,0 +1,22 @@
+func initial_value() -> int {
+    println("initializer evaluated");
+    7;
+}
+
+func take(buffer: owned[int]) -> int {
+    buffer[0];
+}
+
+func main() {
+    val count = 3;
+    arena scratch {
+        val original = alloc(scratch, count, initial_value());
+        var buffer = original;
+        println("length: ${buffer.len}, last: ${buffer[count - 1]}");
+        buffer[0] = 9;
+        var destination = alloc(scratch, 1, 0);
+        println("previous: ${destination[0]}");
+        destination = buffer;
+        println(take(destination));
+    }
+}

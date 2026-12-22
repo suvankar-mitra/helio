@@ -9,22 +9,23 @@ as `./helio`. Both report the version in [stage0/version.h](../../stage0/version
 ```sh
 make
 ./helio --version
-./helio run examples/hello.hlo
+./helio run doc/examples/basics/hello_world.hlo
 ```
 
 ## Program entry point
 
 Every Helio program starts in `main`, which takes no parameters.
-[hello.hlo](../../examples/hello.hlo) declares `func main()`. This is
+[hello_world.hlo](../examples/basics/hello_world.hlo) declares `func main()`. This is
 equivalent to `func main() -> void` and gives exit status 0 on normal
 completion. Use `func main() -> int` to return a process status. The
 returned integer is reduced modulo 256. Read arguments with `arg_count()`
-and `arg_at(i)` from inside the program.
+and `arg_at(i)` from inside the program. The [process examples](../examples/README.md#input-output-and-process-status)
+show how to pass arguments and inspect the resulting exit status.
 
 ## Build a standalone executable
 
-The [recursion example](../../examples/fib.hlo) and
-[arrays and structs example](../../examples/arrays_and_structs.hlo) are also
+The [recursion example](../examples/functions/recursive_fibonacci.hlo) and
+[arrays and structs example](../examples/aggregates/array_of_structs.hlo) are also
 runnable with `./helio run`. Use `build` when you want to keep the executable.
 
 ```sh
@@ -32,7 +33,7 @@ runnable with `./helio run`. Use `build` when you want to keep the executable.
     set -eu
     work=$(mktemp -d)
     trap 'rm -rf -- "$work"' EXIT
-    ./helio build examples/fib.hlo -o "$work/fib"
+    ./helio build doc/examples/functions/recursive_fibonacci.hlo -o "$work/fib"
     "$work/fib"
 )
 ```

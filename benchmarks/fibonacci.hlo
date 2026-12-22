@@ -1,6 +1,6 @@
 // Recursive calls and checked integer addition.
 func fib(n: int) -> int {
-    if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
+    if n < 2 { n; } else { fib(n - 1) + fib(n - 2); };
 }
 
 func main() {

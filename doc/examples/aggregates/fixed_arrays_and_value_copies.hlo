@@ -1,0 +1,15 @@
+func change_first(values: [int; 3]) -> [int; 3] {
+    var copy = values;
+    copy[0] = 9;
+    copy;
+}
+
+func main() {
+    val scores: [int; 3] = [4, 5, 6];
+    val revised = change_first(scores);
+    println("before: ${scores[0]}, after: ${revised[0]}, length: ${scores.len}");
+
+    var grid = [[1, 2], [3, 4]];
+    grid[1][0] += 7;
+    println(grid[1][0]);
+}

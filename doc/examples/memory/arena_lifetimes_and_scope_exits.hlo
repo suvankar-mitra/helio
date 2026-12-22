@@ -1,0 +1,21 @@
+func first_sample() -> int {
+    arena scratch {
+        val samples = alloc(scratch, 1, 7);
+        // Copy the element before return leaves the arena.
+        return samples[0];
+    }
+}
+
+func main() {
+    println(first_sample());
+    var total = 0;
+    for i in 0..4 {
+        arena iteration {
+            val sample = alloc(iteration, 1, i);
+            if i == 1 { continue; }
+            if i == 3 { break; }
+            total += sample[0];
+        }
+    }
+    println(total);
+}

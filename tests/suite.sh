@@ -2,6 +2,7 @@
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+examples="$root/doc/examples"
 compiler=${1:?path to compiler is required}
 artifacts=${2:-}
 suite=$(mktemp -d "${TMPDIR:-/tmp}/helio-suite.XXXXXX")
@@ -90,11 +91,133 @@ exit 90
 PROGRAM
 chmod +x "$suite/forbidden-cc"
 
-positive hello "$root/examples/hello.hlo" 'Hello, Helio!
+positive hello "$examples/basics/hello_world.hlo" 'Hello, Helio!
 '
-positive fib "$root/examples/fib.hlo" '55
+positive fib "$examples/functions/recursive_fibonacci.hlo" '55
 '
-positive aggregates "$root/examples/arrays_and_structs.hlo" '15
+positive aggregates "$examples/aggregates/array_of_structs.hlo" '15
+'
+positive primitive-values-and-scopes "$examples/basics/primitive_values_and_scopes.hlo" 'inner count: 1
+3 items at rate 12
+true
+false
+'
+positive operators-and-short-circuiting "$examples/basics/operators_and_short_circuiting.hlo" 'total: 17, quotient: 3, remainder: 2
+float arithmetic: -0.5
+comparisons: true, true, true, true
+equality: true, true, true
+false
+true
+right operand evaluated
+true
+'
+positive line-and-block-comments "$examples/basics/line_and_block_comments.hlo" '4
+// and /* */ are ordinary text inside a string
+'
+positive string-operations-and-interpolation "$examples/basics/string_operations_and_interpolation.hlo" 'Order: notebook
+3 copies of "notebook" at $2.5 each. In stock: true
+$item is literal here; \ is one backslash.
+byte order: true, equal: true
+embedded NUL is part of the string: true
+'"$(printf 'one\ttwo\nthree\r')
+"
+positive if-statements-and-expressions "$examples/control-flow/if_statements_and_expressions.hlo" 'cool
+bring a jacket
+nonzero reading
+'
+positive condition-loops-and-loop-control "$examples/control-flow/condition_loops_and_loop_control.hlo" '1
+3
+5
+stopped at 7
+'
+positive half-open-range-loops "$examples/control-flow/half_open_range_loops.hlo" '2
+3
+4
+done
+'
+positive explicit-and-final-expression-returns "$examples/functions/explicit_and_final_expression_returns.hlo" '6
+'
+positive named-and-default-arguments "$examples/functions/named_and_default_arguments.hlo" 'world (3)
+Helio (2)
+recipe (5)
+evaluated tea
+evaluated cake
+cake and tea
+2
+'
+positive fixed-arrays-and-value-copies "$examples/aggregates/fixed_arrays_and_value_copies.hlo" 'before: 4, after: 9, length: 3
+10
+'
+positive struct-fields-and-value-copies "$examples/aggregates/struct_fields_and_value_copies.hlo" 'before: (1, 2)
+after: (6, 2)
+'
+positive arena-allocation-and-owned-moves "$examples/memory/arena_allocation_and_owned_moves.hlo" 'initializer evaluated
+length: 3, last: 7
+previous: 0
+9
+'
+positive read-only-views-and-subslices "$examples/memory/read_only_views_and_subslices.hlo" 'middle length: 2
+last value: 8
+empty length: 0
+moved length: 4, view still reads: 8
+'
+positive arena-lifetimes-and-scope-exits "$examples/memory/arena_lifetimes_and_scope_exits.hlo" '7
+2
+'
+positive option-value-or-absence "$examples/recoverable-errors/option_value_or_absence.hlo" 'Tuesday
+no day at that index
+'
+positive nested-tags-and-scoped-payloads "$examples/recoverable-errors/nested_tags_and_scoped_payloads.hlo" 'reading: 7
+no reading
+sensor unavailable
+42
+'
+positive printing-to-stdout "$examples/io/printing_to_stdout.hlo" 'Answer: 42
+2.5
+true
+
+'
+positive command-line-arguments "$examples/io/command_line_arguments.hlo" 'arguments: 0
+'
+printf 'arguments: 2\n0: [Helio world]\n1: []\n' > "$suite/expected"
+for executable in "$suite/native output" "$suite/from-c"; do
+    status_is 0 "$executable" "Helio world" ""
+    cmp -s "$suite/expected" "$suite/stdout" && [ ! -s "$suite/stderr" ] ||
+        fail "command-line arguments example with explicit arguments"
+done
+pass command-line-arguments-with-values
+
+positive copy-whole-file "$examples/io/copy_whole_file.hlo" 'Usage: copy-whole-file INPUT OUTPUT
+'
+printf 'hello\000Helio\n' > "$suite/example-input"
+printf 'File copied.\n' > "$suite/expected"
+for executable in "$suite/native output" "$suite/from-c"; do
+    printf 'previous contents that must be truncated\n' > "$suite/example-output"
+    status_is 0 "$executable" "$suite/example-input" "$suite/example-output"
+    cmp -s "$suite/expected" "$suite/stdout" && [ ! -s "$suite/stderr" ] &&
+        cmp -s "$suite/example-input" "$suite/example-output" || fail "whole-file copy example"
+done
+pass copy-whole-file-with-paths
+
+positive process-exit-status "$examples/io/process_exit_status.hlo" 'Returning status 3 from main.
+' 3
+for executable in "$suite/native output" "$suite/from-c"; do
+    status_is 2 "$executable" immediate
+    [ ! -s "$suite/stdout" ] && [ ! -s "$suite/stderr" ] || fail "immediate exit example"
+done
+pass process-exit-status-immediate
+
+positive integer-math-helpers "$examples/math/integer_math_helpers.hlo" 'abs: 7
+min: -4, max: 7
+clamp: 20
+gcd: 6, lcm: 126
+integer square root: 7
+'
+positive float-math-and-constants "$examples/math/float_math_and_constants.hlo" 'abs: 2.5, clamp: 1
+floor: -3, ceiling: -2, round: -3
+square root: 9, power: 256
+sin(0): 0, cos(PI): -1
+E is between 2 and 3: true
 '
 cat > "$suite/block-comments.hlo" <<'PROGRAM'
 /* Block comments end at the first */ import/* module */math;
@@ -110,7 +233,7 @@ positive block-comments "$suite/block-comments.hlo" '4
 /* literal */
 5
 '
-positive is-prime-example "$root/examples/is_prime.hlo" '-7: false
+positive is-prime-example "$examples/algorithms/primality_by_trial_division.hlo" '-7: false
 0: false
 1: false
 2: true
@@ -122,10 +245,10 @@ positive is-prime-example "$root/examples/is_prime.hlo" '-7: false
 97: true
 221: false
 '
-positive sieve-example "$root/examples/sieve.hlo" '2 3 5 7 11 13 17 19 23 29
+positive sieve-example "$examples/algorithms/sieve_of_eratosthenes.hlo" '2 3 5 7 11 13 17 19 23 29
 10 primes up to 30
 '
-positive math-demo-example "$root/examples/math_demo.hlo" 'gcd(42, 18) = 6
+positive math-demo-example "$examples/math/named_arguments_in_math.hlo" 'gcd(42, 18) = 6
 lcm(42, 18) = 126
 clamp_int = 20
 clamp_float = 1
@@ -136,7 +259,7 @@ pow(2, 8) = 256
 angle is PI: true
 '
 
-positive recoverable-errors-example "$root/examples/recoverable_errors.hlo" 'half: 21
+positive recoverable-errors-example "$examples/recoverable-errors/result_success_and_error.hlo" 'half: 21
 error: expected an even integer
 '
 
@@ -145,14 +268,14 @@ struct Reading { value: option[int] }
 
 func sample(found: bool) -> option[int] {
     println("sample");
-    if found { tag option[int].some(42) } else { tag option[int].none() }
+    if found { tag option[int].some(42); } else { tag option[int].none(); };
 }
 
 func render(reading: Reading = Reading { value: tag option[int].none() }) -> int {
     match reading.value {
         none { return -1; }
-        some(value) { value }
-    }
+        some(value) { value; }
+    };
 }
 
 func main() {
@@ -179,8 +302,8 @@ sample
 cat > "$suite/tagged-memory.hlo" <<'PROGRAM'
 func read_twice(wrapped: result[view[int], int]) -> int {
     val first = match wrapped {
-        ok(part) { part[0] }
-        err(code) { code }
+        ok(part) { part[0]; }
+        err(code) { code; }
     };
     match wrapped {
         ok(part) { return first + part[0]; }
@@ -190,9 +313,9 @@ func read_twice(wrapped: result[view[int], int]) -> int {
 
 func unwrap(wrapped: option[owned[int]], absent: int) -> int {
     match wrapped {
-        some(handle) { handle[0] }
-        none { absent }
-    }
+        some(handle) { handle[0]; }
+        none { absent; }
+    };
 }
 
 func main() {
@@ -201,8 +324,8 @@ func main() {
         val original_view = slice(handle, 0, 2);
         val wrapped = tag option[owned[int]].some(handle);
         val owned_again = match wrapped {
-            some(payload) { payload }
-            none { alloc(storage, 1, 0) }
+            some(payload) { payload; }
+            none { alloc(storage, 1, 0); }
         };
         println(unwrap(tag option[owned[int]].some(owned_again), -1));
         println(unwrap(tag option[owned[int]].none(), -1));
@@ -351,8 +474,8 @@ true
 '
 
 cat > "$suite/no-math-import.hlo" <<'PROGRAM'
-func sqrt(x: int) -> int { x }
-func isqrt() -> int { 6 }
+func sqrt(x: int) -> int { x; }
+func isqrt() -> int { 6; }
 func main() { val PI = 3; println(sqrt(PI) + isqrt()); }
 PROGRAM
 positive math-names-opt-in "$suite/no-math-import.hlo" '9
@@ -411,7 +534,7 @@ negative owned-val-write 'func main() { arena a { val x = alloc(a, 1, 0); x[0] =
     'cannot assign through a val binding' 'func main() { arena a { val x = alloc(a, 1, 0); x[0] = 1; } }' '                                                     ^'
 
 cat > "$suite/expression.hlo" <<'PROGRAM'
-func twice(x: int) -> int { x * 2 }
+func twice(x: int) -> int { x * 2; }
 func main() -> int {
     // Comments, leading zeroes, scientific notation and operator precedence.
     println(twice(002 + 3 * 4) % 9);
@@ -427,9 +550,9 @@ func main() -> int {
     println(false && (x = 20) == 20);
     println(true || (x = 30) == 30);
     println(x);
-    { val x = if false { 6 } else if true { 7 } else { 8 }; println(x); }
+    { val x = if false { 6; } else if true { 7; } else { 8; }; println(x); }
     println(x);
-    37
+    37;
 }
 PROGRAM
 positive expressions "$suite/expression.hlo" '1
@@ -450,7 +573,7 @@ true
 
 cat > "$suite/interpolation.hlo" <<'PROGRAM'
 struct Point { x: int }
-func format_point(p: Point) -> string { "Point(${p.x})" }
+func format_point(p: Point) -> string { "Point(${p.x})"; }
 func main() {
     val name = "Helio";
     val count = -9223372036854775808;
@@ -459,8 +582,8 @@ func main() {
     println("héllo ${"inner ${"}"}"} ${""}end");
     println("a${"\0"}b" == "a\0b");
     println("${if true { // brace in comment: }
-        format_point(Point { x: 7 })
-    } else { "" }}");
+        format_point(Point { x: 7 });
+    } else { ""; }}");
     var x = 0;
     println("$x${x += 1}${x += 1}$x");
 }
@@ -477,7 +600,7 @@ cat > "$suite/interpolation-lifetime.hlo" <<'PROGRAM'
 struct Message { text: string }
 func build_message(use_early: bool) -> Message {
     val local = "value";
-    Message { text: "$local=${if use_early { return Message { text: "early" }; } else { 42 }}" }
+    Message { text: "$local=${if use_early { return Message { text: "early" }; } else { 42; }}" };
 }
 func main() {
     var outside = "";
@@ -488,7 +611,7 @@ func main() {
     println(outside);
     println(build_message(true).text);
     for i in 0..4 {
-        println("$i:${if i < 2 { continue; } else if i == 3 { break; } else { i }}");
+        println("$i:${if i < 2 { continue; } else if i == 3 { break; } else { i; }}");
     }
 }
 PROGRAM
@@ -498,10 +621,10 @@ early
 '
 
 cat > "$suite/named-defaults.hlo" <<'PROGRAM'
-func greet(name: string = "world", count: int = (2 + 1) * 3) -> string { "$name:$count" }
-func number(a: int, b: int = 2, c: int) -> int { a * 100 + b * 10 + c }
+func greet(name: string = "world", count: int = (2 + 1) * 3) -> string { "$name:$count"; }
+func number(a: int, b: int = 2, c: int) -> int { a * 100 + b * 10 + c; }
 func countdown(n: int, step: int = 1) -> int {
-    if n <= 0 { 0 } else { 1 + countdown(n: n - step) }
+    if n <= 0 { 0; } else { 1 + countdown(n: n - step); };
 }
 func main() {
     println(greet());
@@ -516,7 +639,7 @@ func main() {
     println(later(suffix: "!"));
     println(later());
 }
-func later(prefix: string = "n=${2 * 3}", suffix: string = "?") -> string { "$prefix$suffix" }
+func later(prefix: string = "n=${2 * 3}", suffix: string = "?") -> string { "$prefix$suffix"; }
 PROGRAM
 positive named-defaults "$suite/named-defaults.hlo" 'world:9
 world:1
@@ -533,12 +656,12 @@ n=6?
 cat > "$suite/default-constants.hlo" <<'PROGRAM'
 struct Pair { numbers: [int; 2], label: string }
 func with_pair(p: Pair = Pair { numbers: [4, 7], label: "x" }, f: float = - -1.25) -> string {
-    "${p.label}:${p.numbers[1]}:$f"
+    "${p.label}:${p.numbers[1]}:$f";
 }
-func with_index(n: int = [3, 8][1], flag: bool = if 2 > 1 { !false && true } else { [false][2] }) -> string {
-    "$n/$flag"
+func with_index(n: int = [3, 8][1], flag: bool = if 2 > 1 { !false && true; } else { [false][2]; }) -> string {
+    "$n/$flag";
 }
-func lazy(n: int = 1 / 0) -> int { n }
+func lazy(n: int = 1 / 0) -> int { n; }
 func main() {
     println(with_pair());
     println(with_index());
@@ -552,10 +675,10 @@ positive default-constants "$suite/default-constants.hlo" 'x:7:1.25
 
 cat > "$suite/control.hlo" <<'PROGRAM'
 func choose(x: bool) -> int {
-    if x { return 9; } else { 6 }
+    if x { return 9; } else { 6; };
 }
 func early(x: bool) -> int {
-    if x { return 4; } else { return 5; }
+    if x { return 4; } else { return 5; };
 }
 func main() {
     var count = 0;
@@ -582,10 +705,10 @@ cat > "$suite/return-paths.hlo" <<'PROGRAM'
 func choose(first: bool, second: bool) -> int {
     if first { { return 1; } } else if second { return 2; } else { return 3; };
     println(99);
-    "dead tail"
+    "dead tail";
 }
 func discard(flag: bool) {
-    if flag { println(4); 9 } else { println(5); false }
+    if flag { println(4); 9; } else { println(5); false; };
 }
 func main() {
     println(choose(true, false));
@@ -628,13 +751,13 @@ positive block-scopes "$suite/block-scopes.hlo" '6
 '
 
 cat > "$suite/nested.hlo" <<'PROGRAM'
-func pack(left: int, right: int) -> int { left * 10 + right }
+func pack(left: int, right: int) -> int { left * 10 + right; }
 func main() {
     var x = 2;
     println(pack(x, x = 5));
     var hits = 0;
     for i in 0..4 {
-        for if i < 2 { continue; } else { false } {}
+        for if i < 2 { continue; } else { false; } {}
         hits += 1;
     }
     println(hits);
@@ -647,7 +770,7 @@ positive evaluation-order "$suite/nested.hlo" '25
 cat > "$suite/values.hlo" <<'PROGRAM'
 struct Bucket { points: [Point; 2]; }
 struct Point { x: int; }
-func copy(input: Bucket) -> Bucket { input }
+func copy(input: Bucket) -> Bucket { input; }
 func main() {
     var bucket = Bucket { points: [Point { x: 1 }, Point { x: 2 }] };
     val saved = copy(bucket);
@@ -658,7 +781,7 @@ func main() {
     var grid = [[2, 3], [4, 5]];
     grid[1][0] -= 3;
     println(grid[1][0]);
-    println([if true { 9 } else { 4 }][0]);
+    println([if true { 9; } else { 4; }][0]);
 }
 PROGRAM
 positive value-semantics "$suite/values.hlo" '1
@@ -730,14 +853,28 @@ negative loop-only-return 'func main() -> int { for true { return 1; } }' 1:6 \
     'missing return value' 'func main() -> int { for true { return 1; } }' '     ^^^^'
 negative wrong-return-type 'func main() -> int { return true; }' 1:22 \
     'type mismatch: expected int, got bool' 'func main() -> int { return true; }' '                     ^^^^^^'
-negative wrong-tail-type 'func main() -> int { true }' 1:22 \
-    'type mismatch: expected int, got bool' 'func main() -> int { true }' '                     ^^^^'
+negative wrong-tail-type 'func main() -> int { true; }' 1:22 \
+    'type mismatch: expected int, got bool' 'func main() -> int { true; }' '                     ^^^^'
+negative missing-final-expression-semicolon 'func main() -> int { 0 }' 1:24 \
+    'expected ;' 'func main() -> int { 0 }' '                       ^'
+negative missing-value-return-semicolon 'func main() -> int { return 0 }' 1:31 \
+    'expected ;' 'func main() -> int { return 0 }' '                              ^'
+negative missing-void-return-semicolon 'func main() { return }' 1:22 \
+    'expected ;' 'func main() { return }' '                     ^'
+negative missing-final-call-semicolon 'func main() { println(0) }' 1:26 \
+    'expected ;' 'func main() { println(0) }' '                         ^'
+negative missing-if-branch-semicolon 'func main() { val n = if true { 1 } else { 0; }; }' 1:35 \
+    'expected ;' 'func main() { val n = if true { 1 } else { 0; }; }' '                                  ^'
+negative missing-match-arm-semicolon 'func main() { val n = match (tag option[int].none()) { none { 0 } some(x) { x; } }; }' 1:65 \
+    'expected ;' 'func main() { val n = match (tag option[int].none()) { none { 0 } some(x) { x; } }; }' '                                                                ^'
+negative standalone-if-missing-return 'func main() -> int { if true { 1; } else { 0; } }' 1:6 \
+    'missing return value' 'func main() -> int { if true { 1; } else { 0; } }' '     ^^^^'
 negative bare-nonvoid-return 'func main() -> int { return; }' 1:22 \
     'type mismatch: expected int, got void' 'func main() -> int { return; }' '                     ^^^^^^'
 negative unreachable-statement 'func main() { return; println(dead); }' 1:31 \
     "undefined binding 'dead'" 'func main() { return; println(dead); }' '                              ^^^^'
-negative unreachable-tail 'func main() -> int { return 1; dead }' 1:32 \
-    "undefined binding 'dead'" 'func main() -> int { return 1; dead }' '                               ^^^^'
+negative unreachable-tail 'func main() -> int { return 1; dead; }' 1:32 \
+    "undefined binding 'dead'" 'func main() -> int { return 1; dead; }' '                               ^^^^'
 negative branch-scope 'func main() { if true { val a = 1; } else { println(a); } }' 1:53 \
     "undefined binding 'a'" 'func main() { if true { val a = 1; } else { println(a); } }' '                                                    ^'
 negative range-scope 'func main() { for i in 0..1 {} println(i); }' 1:40 \
@@ -754,8 +891,8 @@ negative void-binding 'func main() { var x = println(1); }' 1:19 \
     'binding cannot have type void' 'func main() { var x = println(1); }' '                  ^'
 negative continue-outside-loop 'func main() { for false {} continue; }' 1:28 \
     'continue outside a loop' 'func main() { for false {} continue; }' '                           ^^^^^^^^'
-negative break-in-own-loop-condition 'func main() { for if true { break; } else { false } {} }' 1:29 \
-    'break outside a loop' 'func main() { for if true { break; } else { false } {} }' '                            ^^^^^'
+negative break-in-own-loop-condition 'func main() { for if true { break; } else { false; } {} }' 1:29 \
+    'break outside a loop' 'func main() { for if true { break; } else { false; } {} }' '                            ^^^^^'
 negative invalid-entry-signature 'func main(x: int) {}' 1:6 \
     'main must take no parameters and return int or void' 'func main(x: int) {}' '     ^^^^'
 negative recursive-type 'struct A { a: A } func main() {}' 1:8 \
@@ -826,8 +963,8 @@ negative default-parameter-capture 'func f(x: int, y: int = x) {} func main() { 
     'default value must be a constant expression' 'func f(x: int, y: int = x) {} func main() { f(2, 3); }' '                        ^'
 negative default-interpolation-capture 'func f(s: string = "$local") {} func main() { val local = "x"; f(); }' 1:22 \
     'default value must be a constant expression' 'func f(s: string = "$local") {} func main() { val local = "x"; f(); }' '                     ^^^^^'
-negative default-branch-statement 'func f(x: int = if true { 1 } else { return 2; }) {} func main() {}' 1:38 \
-    'default value must be a constant expression' 'func f(x: int = if true { 1 } else { return 2; }) {} func main() {}' '                                     ^^^^^^'
+negative default-branch-statement 'func f(x: int = if true { 1; } else { return 2; }) {} func main() {}' 1:39 \
+    'default value must be a constant expression' 'func f(x: int = if true { 1; } else { return 2; }) {} func main() {}' '                                      ^^^^^^'
 negative default-assignment 'func f(x: int = (0 = 1)) {} func main() {}' 1:20 \
     'default value must be a constant expression' 'func f(x: int = (0 = 1)) {} func main() {}' '                   ^'
 
@@ -835,12 +972,12 @@ negative arena-view-escape 'func main() { arena a { var out = slice(alloc(a, 1, 
     'scoped value would escape its arena' 'func main() { arena a { var out = slice(alloc(a, 1, 0), 0, 1); arena b { out = slice(alloc(b, 1, 1), 0, 1); } } }' '                                                                               ^^^^^'
 negative arena-owned-escape 'func main() { arena a { var out = alloc(a, 1, 0); arena b { out = alloc(b, 1, 1); } } }' 1:67 \
     'scoped value would escape its arena' 'func main() { arena a { var out = alloc(a, 1, 0); arena b { out = alloc(b, 1, 1); } } }' '                                                                  ^^^^^'
-negative arena-branch-escape 'func main() { arena a { var out = slice(alloc(a, 1, 0), 0, 1); arena b { out = if true { out } else { slice(alloc(b, 1, 1), 0, 1) }; } } }' 1:80 \
-    'scoped value would escape its arena' 'func main() { arena a { var out = slice(alloc(a, 1, 0), 0, 1); arena b { out = if true { out } else { slice(alloc(b, 1, 1), 0, 1) }; } } }' '                                                                               ^^'
+negative arena-branch-escape 'func main() { arena a { var out = slice(alloc(a, 1, 0), 0, 1); arena b { out = if true { out; } else { slice(alloc(b, 1, 1), 0, 1); }; } } }' 1:80 \
+    'scoped value would escape its arena' 'func main() { arena a { var out = slice(alloc(a, 1, 0), 0, 1); arena b { out = if true { out; } else { slice(alloc(b, 1, 1), 0, 1); }; } } }' '                                                                               ^^'
 negative arena-return-expression 'func f() -> int { arena a { return alloc(a, 1, 0); } } func main() {}' 1:36 \
     'scoped value would escape its arena' 'func f() -> int { arena a { return alloc(a, 1, 0); } } func main() {}' '                                   ^^^^^'
-negative arena-return-signature 'func leak(items: view[int]) -> view[int] { items } func main() {}' 1:6 \
-    'cannot return a scoped value' 'func leak(items: view[int]) -> view[int] { items } func main() {}' '     ^^^^'
+negative arena-return-signature 'func leak(items: view[int]) -> view[int] { items; } func main() {}' 1:6 \
+    'cannot return a scoped value' 'func leak(items: view[int]) -> view[int] { items; } func main() {}' '     ^^^^'
 negative arena-capability 'func main() { arena a { val copy = a; } }' 1:36 \
     'arena name can only be used by alloc' 'func main() { arena a { val copy = a; } }' '                                   ^'
 negative view-field 'struct S { items: view[int] } func main() {}' 1:12 \
@@ -855,18 +992,18 @@ negative moved-assignment 'func main() { arena a { val data = alloc(a, 1, 0); va
     'use of moved owned handle '"'"'data'"'"'' 'func main() { arena a { val data = alloc(a, 1, 0); var other = alloc(a, 1, 1); other = data; println(data[0]); } }' '                                                                                                     ^^^^'
 negative moved-named 'func take(x: owned[int], y: owned[int]) {} func main() { arena a { val data = alloc(a, 1, 0); take(y: data, x: data); } }' 1:112 \
     'use of moved owned handle '"'"'data'"'"'' 'func take(x: owned[int], y: owned[int]) {} func main() { arena a { val data = alloc(a, 1, 0); take(y: data, x: data); } }' '                                                                                                               ^^^^'
-negative moved-interpolation 'func take(x: owned[int]) -> int { x[0] } func main() { arena a { val data = alloc(a, 1, 0); println("${take(data)} ${data.len}"); } }' 1:118 \
-    'use of moved owned handle '"'"'data'"'"'' 'func take(x: owned[int]) -> int { x[0] } func main() { arena a { val data = alloc(a, 1, 0); println("${take(data)} ${data.len}"); } }' '                                                                                                                     ^^^^'
+negative moved-interpolation 'func take(x: owned[int]) -> int { x[0]; } func main() { arena a { val data = alloc(a, 1, 0); println("${take(data)} ${data.len}"); } }' 1:119 \
+    'use of moved owned handle '"'"'data'"'"'' 'func take(x: owned[int]) -> int { x[0]; } func main() { arena a { val data = alloc(a, 1, 0); println("${take(data)} ${data.len}"); } }' '                                                                                                                      ^^^^'
 negative view-interpolation 'func main() { arena a { val v = slice(alloc(a, 1, 0), 0, 1); println("$v"); } }' 1:72 \
     'interpolation requires int, float, bool, or string' 'func main() { arena a { val v = slice(alloc(a, 1, 0), 0, 1); println("$v"); } }' '                                                                       ^'
 negative moved-branch 'func take(x: owned[int]) {} func main() { arena a { val data = alloc(a, 1, 0); if arg_count() == 0 { take(data); } println(data.len); } }' 1:124 \
     'use of moved owned handle '"'"'data'"'"'' 'func take(x: owned[int]) {} func main() { arena a { val data = alloc(a, 1, 0); if arg_count() == 0 { take(data); } println(data.len); } }' '                                                                                                                           ^^^^'
-negative moved-short-circuit 'func take(x: owned[int]) -> bool { true } func main() { arena a { val data = alloc(a, 1, 0); val b = arg_count() == 0 && take(data); println(data.len); } }' 1:142 \
-    'use of moved owned handle '"'"'data'"'"'' 'func take(x: owned[int]) -> bool { true } func main() { arena a { val data = alloc(a, 1, 0); val b = arg_count() == 0 && take(data); println(data.len); } }' '                                                                                                                                             ^^^^'
+negative moved-short-circuit 'func take(x: owned[int]) -> bool { true; } func main() { arena a { val data = alloc(a, 1, 0); val b = arg_count() == 0 && take(data); println(data.len); } }' 1:143 \
+    'use of moved owned handle '"'"'data'"'"'' 'func take(x: owned[int]) -> bool { true; } func main() { arena a { val data = alloc(a, 1, 0); val b = arg_count() == 0 && take(data); println(data.len); } }' '                                                                                                                                              ^^^^'
 negative moved-loop 'func take(x: owned[int]) {} func main() { arena a { val data = alloc(a, 1, 0); for i in 0..2 { take(data); } } }' 1:101 \
     'cannot move an outer owned handle in a repeating loop' 'func take(x: owned[int]) {} func main() { arena a { val data = alloc(a, 1, 0); for i in 0..2 { take(data); } } }' '                                                                                                    ^^^^'
-negative moved-loop-condition 'func take(x: owned[int]) -> bool { false } func main() { arena a { val data = alloc(a, 1, 0); for take(data) {} } }' 1:104 \
-    'cannot move an outer owned handle in a repeating loop' 'func take(x: owned[int]) -> bool { false } func main() { arena a { val data = alloc(a, 1, 0); for take(data) {} } }' '                                                                                                       ^^^^'
+negative moved-loop-condition 'func take(x: owned[int]) -> bool { false; } func main() { arena a { val data = alloc(a, 1, 0); for take(data) {} } }' 1:105 \
+    'cannot move an outer owned handle in a repeating loop' 'func take(x: owned[int]) -> bool { false; } func main() { arena a { val data = alloc(a, 1, 0); for take(data) {} } }' '                                                                                                        ^^^^'
 negative owned-default 'func f(x: owned[int] = alloc(a, 1, 0)) {} func main() {}' 1:24 \
     'default value must be a constant expression' 'func f(x: owned[int] = alloc(a, 1, 0)) {} func main() {}' '                       ^^^^^'
 
@@ -874,7 +1011,7 @@ cat > "$suite/arena-views.hlo" <<'PROGRAM'
 struct Cell { values: [int; 2], weight: float, label: string }
 func read(cells: view[Cell]) -> string {
     val cell = cells[0];
-    "${cell.values[1]}:${cell.weight}:${cell.label}"
+    "${cell.values[1]}:${cell.weight}:${cell.label}";
 }
 func main() {
     arena memory {
@@ -927,8 +1064,8 @@ positive arena-teardown "$suite/arena-teardown.hlo" '6
 '
 
 cat > "$suite/owned-order.hlo" <<'PROGRAM'
-func mark(value: int) -> int { println(value); value }
-func consume(first: owned[int], last: int, offset: int = 4) -> int { first[0] + last + offset }
+func mark(value: int) -> int { println(value); value; }
+func consume(first: owned[int], last: int, offset: int = 4) -> int { first[0] + last + offset; }
 func main() {
     arena memory {
         val data = alloc(memory, 1, 7);
@@ -962,9 +1099,9 @@ negative match-unexpected-binding 'func main() { match (tag option[int].none()) 
 negative match-wrong-type 'func main() { match 2 { none {} some(n) {} } }' 1:21 \
     'match requires an option or result' \
     'func main() { match 2 { none {} some(n) {} } }' '                    ^'
-negative match-branch-type 'func main() { val value = match (tag result[int, string].ok(1)) { ok(n) { n } err(e) { e } }; }' 1:86 \
+negative match-branch-type 'func main() { val value = match (tag result[int, string].ok(1)) { ok(n) { n; } err(e) { e; } }; }' 1:87 \
     'type mismatch: expected int, got string' \
-    'func main() { val value = match (tag result[int, string].ok(1)) { ok(n) { n } err(e) { e } }; }' '                                                                                     ^'
+    'func main() { val value = match (tag result[int, string].ok(1)) { ok(n) { n; } err(e) { e; } }; }' '                                                                                      ^'
 negative tag-payload-type 'func main() { val value = tag result[int, bool].ok("wrong"); }' 1:52 \
     'type mismatch: expected int, got string' \
     'func main() { val value = tag result[int, bool].ok("wrong"); }' '                                                   ^^^^^^^'
@@ -992,12 +1129,12 @@ negative tag-nested-moved 'func main() { arena a { val inside = tag option[owned
 negative tag-view-escape 'func main() { var out = tag option[view[int]].none(); arena a { out = tag option[view[int]].some(slice(alloc(a, 1, 9), 0, 1)); } }' 1:93 \
     'scoped value would escape its arena' \
     'func main() { var out = tag option[view[int]].none(); arena a { out = tag option[view[int]].some(slice(alloc(a, 1, 9), 0, 1)); } }' '                                                                                            ^^^^'
-negative tag-view-unwrapped-escape 'func main() { arena a { var out = slice(alloc(a, 1, 0), 0, 1); arena b { val v = tag option[view[int]].some(slice(alloc(b, 1, 9), 0, 1)); out = match v { some(part) { part } none { out } }; } } }' 1:145 \
+negative tag-view-unwrapped-escape 'func main() { arena a { var out = slice(alloc(a, 1, 0), 0, 1); arena b { val v = tag option[view[int]].some(slice(alloc(b, 1, 9), 0, 1)); out = match v { some(part) { part; } none { out; } }; } } }' 1:145 \
     'scoped value would escape its arena' \
-    'func main() { arena a { var out = slice(alloc(a, 1, 0), 0, 1); arena b { val v = tag option[view[int]].some(slice(alloc(b, 1, 9), 0, 1)); out = match v { some(part) { part } none { out } }; } } }' '                                                                                                                                                ^^^^^'
-negative tag-view-return 'func leak(v: view[int]) -> result[int, option[view[int]]] { tag result[int, option[view[int]]].err(tag option[view[int]].some(v)) } func main() {}' 1:6 \
+    'func main() { arena a { var out = slice(alloc(a, 1, 0), 0, 1); arena b { val v = tag option[view[int]].some(slice(alloc(b, 1, 9), 0, 1)); out = match v { some(part) { part; } none { out; } }; } } }' '                                                                                                                                                ^^^^^'
+negative tag-view-return 'func leak(v: view[int]) -> result[int, option[view[int]]] { tag result[int, option[view[int]]].err(tag option[view[int]].some(v)); } func main() {}' 1:6 \
     'cannot return a scoped value' \
-    'func leak(v: view[int]) -> result[int, option[view[int]]] { tag result[int, option[view[int]]].err(tag option[view[int]].some(v)) } func main() {}' '     ^^^^'
+    'func leak(v: view[int]) -> result[int, option[view[int]]] { tag result[int, option[view[int]]].err(tag option[view[int]].some(v)); } func main() {}' '     ^^^^'
 negative tag-owned-field 'struct Box { items: option[owned[int]] } func main() {}' 1:14 \
     'field cannot be a scoped value' \
     'struct Box { items: option[owned[int]] } func main() {}' '             ^^^^^'
@@ -1006,11 +1143,11 @@ negative tag-recursive-value 'struct Chain { next: option[Chain] } func main() {
     'struct Chain { next: option[Chain] } func main() {}' '                     ^^^^^^'
 
 cat > "$suite/owned-branches.hlo" <<'PROGRAM'
-func consume(data: owned[int]) -> int { data[0] }
+func consume(data: owned[int]) -> int { data[0]; }
 func branch(flag: bool) -> int {
     arena memory {
         val data = alloc(memory, 1, 9);
-        val joined = if flag { data } else { data };
+        val joined = if flag { data; } else { data; };
         if flag { return consume(joined); }
         return joined[0] + 1;
     }
@@ -1095,12 +1232,12 @@ runtime_failure overflow 'func main() { println(9223372036854775807 + 1); }' 1:4
 runtime_failure divide-zero 'func main() { println(1 / 0); }' 1:25 \
     'integer division by zero or overflow' '                        ^'
 
-runtime_failure nested-bound 'func mark() -> int { println(99); 0 } func main() { var a = [[1]]; a[1][mark()] = 3; }' 1:69 \
-    'array index out of bounds' '                                                                    ^'
-runtime_failure omitted-default-trap 'func f(x: int = 1 / 0) -> int { x } func main() { println(f()); }' 1:19 \
+runtime_failure nested-bound 'func mark() -> int { println(99); 0; } func main() { var a = [[1]]; a[1][mark()] = 3; }' 1:70 \
+    'array index out of bounds' '                                                                     ^'
+runtime_failure omitted-default-trap 'func f(x: int = 1 / 0) -> int { x; } func main() { println(f()); }' 1:19 \
     'integer division by zero or overflow' '                  ^'
 
-runtime_failure owned-write-upper-bound 'func main() { arena a { var x = alloc(a, 1, 0); x[1] = if true { println(99); 1 } else { 0 }; } }' 1:50 \
+runtime_failure owned-write-upper-bound 'func main() { arena a { var x = alloc(a, 1, 0); x[1] = if true { println(99); 1; } else { 0; }; } }' 1:50 \
     'owned index out of bounds' '                                                 ^'
 runtime_failure view-upper-bound 'func main() { arena a { val v = slice(alloc(a, 2, 0), 0, 1); println(v[1]); } }' 1:71 \
     'view index out of bounds' '                                                                      ^'
@@ -1117,8 +1254,8 @@ runtime_failure arena-negative-size 'func main() { arena a { alloc(a, -1, 0); } 
 runtime_failure arena-size-overflow 'func main() { arena a { alloc(a, 9223372036854775807, 0); } }' 1:25 \
     'invalid arena allocation count' '                        ^^^^^'
 
-status_is 0 "$compiler" build "$root/examples/hello.hlo" -o "$suite/run-output"
-status_is 1 env CC="$suite/missing-cc" "$compiler" build "$root/examples/hello.hlo" -o "$suite/run-output"
+status_is 0 "$compiler" build "$examples/basics/hello_world.hlo" -o "$suite/run-output"
+status_is 1 env CC="$suite/missing-cc" "$compiler" build "$examples/basics/hello_world.hlo" -o "$suite/run-output"
 case $(cat "$suite/stderr") in
     *'error: C compiler failed (exit 127)'*) ;;
     *) fail "missing native compiler diagnostic" ;;
@@ -1130,17 +1267,17 @@ printf 'broken native output\n' > "$2"
 exit 4
 PROGRAM
 chmod +x "$suite/partial-cc"
-status_is 1 env CC="$suite/partial-cc" "$compiler" build "$root/examples/hello.hlo" -o "$suite/run-output"
+status_is 1 env CC="$suite/partial-cc" "$compiler" build "$examples/basics/hello_world.hlo" -o "$suite/run-output"
 [ -z "$(find "$suite" -name 'helio.*' -print)" ] || fail "failed build leaked generated files"
 status_is 0 "$suite/run-output"
 [ "$(cat "$suite/stdout")" = 'Hello, Helio!' ] || fail "failed build replaced an existing output"
 pass native-compiler-failure
 
 mkdir "$suite/private-tmp"
-status_is 0 env TMPDIR="$suite/private-tmp" "$compiler" run "$root/examples/hello.hlo"
+status_is 0 env TMPDIR="$suite/private-tmp" "$compiler" run "$examples/basics/hello_world.hlo"
 [ -z "$(find "$suite/private-tmp" -name "helio.*" -print)" ] || fail "temporary directory leaked after run"
 status_is 1 env TMPDIR="$suite/private-tmp" CC="$suite/missing-cc" \
-    "$compiler" run "$root/examples/hello.hlo"
+    "$compiler" run "$examples/basics/hello_world.hlo"
 [ -z "$(find "$suite/private-tmp" -name "helio.*" -print)" ] || fail "temporary directory leaked after cc failure"
 pass temp-cleanup
 

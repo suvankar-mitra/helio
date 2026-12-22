@@ -453,7 +453,6 @@ static Node *statement(Program *p) {
         advance(p);
         result = node(N_RETURN, start.span);
         if (!at(p, ';') && !at(p, '}')) result->a = expression(p, 1);
-        if (at(p, '}')) return result;
         break;
     default:
         return NULL;
@@ -471,16 +470,16 @@ static Node *block(Program *p) {
         Node *item = statement(p);
         if (!item) {
             Node *value = expression(p, 1);
-            bool if_statement = value->kind == N_IF_EXPR && (!at(p, '}') || !value->c);
-            bool match_statement = value->kind == N_MATCH_EXPR && !at(p, '}');
-            if ((if_statement || match_statement) && !at(p, ';')) {
-                value->kind = match_statement ? N_MATCH_STMT : N_IF_STMT;
+            bool branch = value->kind == N_IF_EXPR || value->kind == N_MATCH_EXPR;
+            if (branch && !at(p, ';')) {
+                value->kind = value->kind == N_MATCH_EXPR ? N_MATCH_STMT : N_IF_STMT;
                 item = value;
-            } else if (at(p, '}')) {
-                result->b = value;
-                break;
             } else {
                 expect(p, ';');
+                if (at(p, '}') && !(value->kind == N_IF_EXPR && !value->c)) {
+                    result->b = value;
+                    break;
+                }
                 item = node(N_EXPR, value->span);
                 item->a = value;
             }

@@ -1,0 +1,7 @@
+func main() -> int {
+    if arg_count() > 0 {
+        exit_code(258); // Exit immediately with status 2.
+    }
+    println("Returning status 3 from main.");
+    return 3;
+}

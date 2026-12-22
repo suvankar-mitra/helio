@@ -31,7 +31,7 @@ Expected repository layout:
 - `stage0/` — Seed compiler (only what's needed to bootstrap).
 - `compiler/` — Self-hosted Helio compiler source (`.hlo`).
 - `runtime/helio_rt.h` — Tiny C99 runtime helpers (strings, bounds-checked arrays, file/arg I/O).
-- `examples/` — `hello.hlo`, `fib.hlo`, `arrays_and_structs.hlo`.
+- `doc/examples/` — Runnable programs grouped by language concept.
 - `tests/` — Autonomous test suite (unit, E2E execution, negative compile-error tests, bootstrap parity).
 
 ## CLI Contract
@@ -46,6 +46,7 @@ Expected repository layout:
 - **Bindings:** Lexical scoping; `val x = 10;` (immutable) and `var y: int = 0;` (mutable).
 - **Operators:** `+`, `-`, `*`, `/`, `%`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, `=`, `+=`, `-=`.
 - **Control flow:** `if`/`else if`/`else` (statement or expression), `for cond { ... }`, `for i in 0..10 { ... }`, `break`, `continue`.
+- **Statement terminators:** Bindings, expression statements, final expressions, and `return`, `break`, and `continue` require `;`. Standalone control-flow blocks end at their closing brace. A final expression supplies a value when its block is used as a value.
 - **Functions:** `func name(a: int, b: int) -> int { ... }`, recursion, implicit final-expression returns; entry `func main() -> int` or `func main()`.
 - **Aggregates:** Fixed-size typed arrays (`[T; N]` with bounds checks and `.len`) and minimal value structs (`struct Point { ... }`).
 - **Self-hosting I/O builtins (in `helio_rt.h`):** `print`, `println`, `read_file`, `write_file`, `arg_count`, `arg_at`, `exit_code`.

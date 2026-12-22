@@ -13,7 +13,8 @@ first `*/`. An unterminated block comment is diagnosed at its opening
 The syntax boxes use `name` for an identifier, `Expr` for an expression,
 `Type` for a type, and `Block` for a brace-delimited block. Quoted punctuation
 is literal, brackets mark optional syntax, and braces mark repetition. Each
-Helio example is a complete program. See the
+Helio example is a complete program. The [example index](examples/README.md)
+links to runnable source files grouped by concept. See the
 [builtin reference](builtins-reference.md) for callable names.
 
 ## Reserved words
@@ -89,14 +90,15 @@ Param = name ":" Type ["=" Expr]
 
 **Rules and constraints.** Parameter names are unique and immutable. Parameters cannot
 have type `void`. The default result is `void`. A non-void function must explicitly
-return or supply a correctly typed final expression on each path that reaches the end.
+return or supply a correctly typed final expression ending in `;` on each path
+that reaches the end.
 Scoped types are allowed as parameters but cannot be result types.
 
 **Minimal example**
 
 ```helio
 func add(a: int, b: int = 1) -> int {
-    a + b
+    a + b;
 }
 
 func main() {
@@ -168,14 +170,16 @@ branch block has its own lexical scope.
 func main() {
     val n = 3;
     if n > 0 { println("positive"); }
-    val result = if n == 3 { 1 } else { 0 };
+    val result = if n == 3 { 1; } else { 0; };
     println(result);
 }
 ```
 
-**Edge cases and notes.** An `if` used for effects may omit `else`. A final `if` with
-`else` may supply the enclosing block's value. A semicolon after an expression discards
-its result. A branch that transfers control does not need to produce the join value.
+**Edge cases and notes.** A standalone `if` statement ends at its closing brace
+and may omit `else`. To supply the enclosing block's value with a final `if`
+expression, end that expression with `;` after its closing brace. The final
+expression inside each value-producing branch also ends with `;`. A branch
+that transfers control does not need to produce the join value.
 
 ### `else`
 
@@ -198,7 +202,7 @@ alternative for all conditions being false.
 ```helio
 func main() {
     val n = 0;
-    println(if n > 0 { "positive" } else if n < 0 { "negative" } else { "zero" });
+    println(if n > 0 { "positive"; } else if n < 0 { "negative"; } else { "zero"; });
 }
 ```
 
@@ -321,21 +325,21 @@ down.
 
 ```text
 return [Expr] ";"
-return [Expr]    (only immediately before "}")
 ```
 
 **Summary.** Leaves the current function with an optional result.
 
-**Rules and constraints.** A bare return has type `void`. An expression after `return`
-must match the function result type. Arena-backed handles and views cannot escape
-through a return.
+**Rules and constraints.** Both `return;` and `return Expr;` require a
+semicolon, including immediately before `}`. An expression after `return`
+must match the function result type. Bare `return;` is valid in void functions.
+Arena-backed handles and views cannot escape through a return.
 
 **Minimal example**
 
 ```helio
 func pick(flag: bool) -> int {
     if flag { return 1; }
-    return 2
+    return 2;
 }
 
 func main() {
@@ -343,9 +347,9 @@ func main() {
 }
 ```
 
-**Edge cases and notes.** A final expression without a semicolon can return implicitly
-from a non-void function. A `return` can appear inside nested blocks. Its value is
-evaluated before arenas are torn down.
+**Edge cases and notes.** A non-void function can return a final expression
+implicitly, as in `func two() -> int { 2; }`. A `return` can appear inside
+nested blocks. Its value is evaluated before arenas are torn down.
 
 ### `true`
 
@@ -441,7 +445,10 @@ arm's payload binding is immutable and local to that arm.
 **Rules and constraints.** An option requires one `some` and one `none` arm. A
 result requires one `ok` and one `err` arm. The arms may appear in either order.
 When `match` produces a value, arms that reach the join must produce the same
-type. Arms can use the same control transfers as other blocks.
+type. End each arm's final expression with `;`. A final `match` expression
+that supplies the enclosing block's value also ends with `;` after its
+closing brace. A standalone `match` statement ends at its closing brace.
+Arms can use the same control transfers as other blocks.
 
 **Minimal example**
 
@@ -449,8 +456,8 @@ type. Arms can use the same control transfers as other blocks.
 func main() {
     val reading = tag option[int].some(42);
     val text = match reading {
-        some(value) { "reading: $value" }
-        none { "no reading" }
+        some(value) { "reading: $value"; }
+        none { "no reading"; }
     };
     println(text);
 }
@@ -459,8 +466,9 @@ func main() {
 **Edge cases and notes.** Matching a value whose type can contain an owned
 handle consumes it before either arm executes, even if the active case has no
 owned payload. A match binding inherits the backing arena's lifetime when its
-payload is scoped. See [the recoverable errors example](../examples/recoverable_errors.hlo)
-for a result returned from a function.
+payload is scoped. The [recoverable error examples](examples/README.md#recoverable-errors)
+show an optional lookup, a result returned from a function, and nested tags
+with a scoped payload.
 
 ## Contextual forms
 

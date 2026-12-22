@@ -11,7 +11,7 @@ func is_prime(n: int) -> bool {
         if n % divisor == 0 { return false; }
         divisor += 2;
     }
-    true
+    true;
 }
 
 func main() {

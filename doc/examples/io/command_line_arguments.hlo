@@ -1,0 +1,7 @@
+func main() {
+    val count = arg_count();
+    println("arguments: $count");
+    for i in 0..count {
+        println("$i: [${arg_at(i)}]");
+    }
+}

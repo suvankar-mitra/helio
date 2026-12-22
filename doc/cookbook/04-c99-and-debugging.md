@@ -11,16 +11,16 @@ the native compiler.
     set -eu
     work=$(mktemp -d)
     trap 'rm -rf -- "$work"' EXIT
-    ./helio emit-c examples/math_demo.hlo > "$work/math_demo.c"
-    sed -n '1,50p' "$work/math_demo.c"
+    ./helio emit-c doc/examples/math/named_arguments_in_math.hlo > "$work/math_example.c"
+    sed -n '1,50p' "$work/math_example.c"
     "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -I runtime \
-        "$work/math_demo.c" -o "$work/math_demo" -lm
-    "$work/math_demo"
+        "$work/math_example.c" -o "$work/math_example" -lm
+    "$work/math_example"
 )
 ```
 
 Normal emitted programs use [helio_rt.h](../../runtime/helio_rt.h). The
-[math demo](../../examples/math_demo.hlo) also includes
+[math demo](../examples/math/named_arguments_in_math.hlo) also includes
 [helio_math.h](../../runtime/helio_math.h) and calls libm. The hosted compiler
 bundle needs the additional C bridge sources and flags supplied by the
 internal bootstrap build. Use `tests/bootstrap.sh` to build that bundle.

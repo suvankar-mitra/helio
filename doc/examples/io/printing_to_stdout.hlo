@@ -1,0 +1,7 @@
+func main() {
+    print("Answer: ");
+    println(42);
+    println(2.5);
+    println(true);
+    println("");
+}

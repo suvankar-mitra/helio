@@ -1,0 +1,17 @@
+struct Point {
+    x: int,
+    y: int,
+}
+
+func shifted(point: Point) -> Point {
+    var copy = point;
+    copy.x += 5;
+    copy;
+}
+
+func main() {
+    val anchor = Point { y: 2, x: 1 };
+    val moved = shifted(anchor);
+    println("before: (${anchor.x}, ${anchor.y})");
+    println("after: (${moved.x}, ${moved.y})");
+}

@@ -1,0 +1,12 @@
+func main() {
+    var limit = 5;
+    for i in 2..limit {
+        println(i);
+        // The original limit stays in use for this loop.
+        limit = 0;
+    }
+    for i in 3..3 {
+        println(i);
+    }
+    println("done");
+}

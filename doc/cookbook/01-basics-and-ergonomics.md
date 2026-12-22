@@ -31,12 +31,14 @@ struct, interpolate individual fields or call a formatter that returns a
 string. Use `\$` for a literal dollar and `\\` for a literal backslash.
 The emitted C uses runtime string helpers. Interpolated strings can be
 returned from a function and remain valid until process exit.
+The [string operations example](../examples/basics/string_operations_and_interpolation.hlo)
+also shows byte comparisons and escape sequences.
 
 ## Name arguments and provide defaults
 
 ```helio
 func label(name: string = "world", count: int = 2 + 1) -> string {
-    "$name (${count})"
+    "$name (${count})";
 }
 
 func main() {
@@ -65,4 +67,14 @@ site because C99 has no default parameters. An evaluated default can still
 trap, for example on integer division by zero.
 
 For named and default arguments with the math module, run
-[math_demo.hlo](../../examples/math_demo.hlo).
+[named_arguments_in_math.hlo](../examples/math/named_arguments_in_math.hlo).
+The [named and default arguments example](../examples/functions/named_and_default_arguments.hlo)
+shows the evaluation order when named arguments appear out of declaration order.
+
+## Handle absent values and errors
+
+An [optional lookup](../examples/recoverable-errors/option_value_or_absence.hlo)
+checks the index before reading the array and returns `none` for an absent
+element. Use a [result](../examples/recoverable-errors/result_success_and_error.hlo)
+when the caller needs a reason for failure. Each `match` handles both variants,
+and an arm with a payload gets a local binding for that payload.

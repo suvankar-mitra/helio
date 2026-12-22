@@ -1,0 +1,24 @@
+func label(name: string = "world", count: int = 2 + 1) -> string {
+    "$name (${count})";
+}
+
+func announced(name: string) -> string {
+    println("evaluated $name");
+    name;
+}
+
+func pairing(first: string, second: string) -> string {
+    "$first and $second";
+}
+
+func default_servings(servings: int = if true { [2, 4][0]; } else { 1; }) -> int {
+    servings;
+}
+
+func main() {
+    println(label());
+    println(label("Helio", count: 2));
+    println(label(count: 5, name: "recipe"));
+    println(pairing(second: announced("tea"), first: announced("cake")));
+    println(default_servings());
+}

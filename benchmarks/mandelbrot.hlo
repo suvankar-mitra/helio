@@ -9,7 +9,7 @@ func escape_iterations(real: float, imag: float) -> int {
         x = next_x;
         steps += 1;
     }
-    steps
+    steps;
 }
 
 func main() {

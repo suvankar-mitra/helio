@@ -1,0 +1,113 @@
+# Helio examples
+
+Run these standalone programs from the repository root after building Helio.
+
+```sh
+make
+./helio run doc/examples/basics/hello_world.hlo
+```
+
+`make test` checks each program's output and exit status with `build`, `run`,
+and strict standalone C99 compilation of its `emit-c` output. The bootstrap
+check runs the same examples with all three compiler stages. For the language
+rules and guided recipes, see the [keyword reference](../keywords-reference.md),
+[builtin reference](../builtins-reference.md), and [cookbook](../cookbook/README.md).
+
+## Basics
+
+| Program | Demonstrates |
+| --- | --- |
+| [hello_world.hlo](basics/hello_world.hlo) | The parameterless `main` entry point and `println`. |
+| [primitive_values_and_scopes.hlo](basics/primitive_values_and_scopes.hlo) | `int`, `float`, `bool`, `string`, and `void`, explicit types and inference, `val`, `var`, assignment, boolean literals, and block shadowing. |
+| [operators_and_short_circuiting.hlo](basics/operators_and_short_circuiting.hlo) | Arithmetic, precedence, parentheses, unary negation, remainder, comparisons, compound assignment, and short-circuit logic. |
+| [line_and_block_comments.hlo](basics/line_and_block_comments.hlo) | Line comments, multi-line block comments, inline block comments, and comment delimiters inside strings. |
+| [string_operations_and_interpolation.hlo](basics/string_operations_and_interpolation.hlo) | Concatenation, byte comparison, embedded NUL, escapes, and interpolation of all four primitive value types. |
+
+## Control flow
+
+| Program | Demonstrates |
+| --- | --- |
+| [if_statements_and_expressions.hlo](control-flow/if_statements_and_expressions.hlo) | `if`, `else if`, and `else` statements, plus using an `if` result as a value. |
+| [condition_loops_and_loop_control.hlo](control-flow/condition_loops_and_loop_control.hlo) | Condition-based `for`, `break`, and `continue`. |
+| [half_open_range_loops.hlo](control-flow/half_open_range_loops.hlo) | `for … in`, exclusive upper bounds, empty ranges, and capturing the bound once. |
+
+## Functions
+
+| Program | Demonstrates |
+| --- | --- |
+| [explicit_and_final_expression_returns.hlo](functions/explicit_and_final_expression_returns.hlo) | Typed parameters, explicit and final-expression returns, and early void return. |
+| [named_and_default_arguments.hlo](functions/named_and_default_arguments.hlo) | Positional and named calls, constant defaults, and source-order evaluation of named arguments. |
+| [recursive_fibonacci.hlo](functions/recursive_fibonacci.hlo) | Recursion and an `if` expression as the return value. |
+
+## Arrays and structs
+
+| Program | Demonstrates |
+| --- | --- |
+| [fixed_arrays_and_value_copies.hlo](aggregates/fixed_arrays_and_value_copies.hlo) | Fixed and nested arrays, checked indexing, `.len`, element updates, and copying arrays across a call. |
+| [struct_fields_and_value_copies.hlo](aggregates/struct_fields_and_value_copies.hlo) | Struct declarations, named field initialization, projection, mutation, and value copies. |
+| [array_of_structs.hlo](aggregates/array_of_structs.hlo) | Combining arrays and structs, updating a nested field, and iterating over the array. |
+
+## Arenas, ownership, and views
+
+| Program | Demonstrates |
+| --- | --- |
+| [arena_allocation_and_owned_moves.hlo](memory/arena_allocation_and_owned_moves.hlo) | Runtime-sized `alloc`, single evaluation of the initializer, checked reads and writes, and moves through bindings, assignment, and calls. |
+| [read_only_views_and_subslices.hlo](memory/read_only_views_and_subslices.hlo) | `slice` on buffers and views, empty views, checked indexing, and aliasing across a write or move. |
+| [arena_lifetimes_and_scope_exits.hlo](memory/arena_lifetimes_and_scope_exits.hlo) | Arena teardown on fallthrough, `return`, `break`, and `continue`, and returning a copied element. |
+
+## Recoverable errors
+
+| Program | Demonstrates |
+| --- | --- |
+| [option_value_or_absence.hlo](recoverable-errors/option_value_or_absence.hlo) | Safe lookup with `option[T]`, `some`, `none`, and a `match` statement. |
+| [result_success_and_error.hlo](recoverable-errors/result_success_and_error.hlo) | Returning `result[T, E]`, constructing `ok` and `err` with `tag`, and using `match` as an expression. |
+| [nested_tags_and_scoped_payloads.hlo](recoverable-errors/nested_tags_and_scoped_payloads.hlo) | Nested tags and matching an option that owns an arena-backed buffer. |
+
+## Input, output, and process status
+
+| Program | Demonstrates |
+| --- | --- |
+| [printing_to_stdout.hlo](io/printing_to_stdout.hlo) | `print` and `println` for primitive values, including a blank line. |
+| [command_line_arguments.hlo](io/command_line_arguments.hlo) | `arg_count` and `arg_at`, including an explicitly empty argument. |
+| [copy_whole_file.hlo](io/copy_whole_file.hlo) | `read_file` and `write_file` with command-line paths and binary data. |
+| [process_exit_status.hlo](io/process_exit_status.hlo) | Integer return from `main`, immediate exit with `exit_code`, and status reduction modulo 256. |
+
+`helio run` invokes the program without arguments. Build an executable to pass
+arguments. This session uses a temporary directory because the copy program
+creates or truncates the output path. The last two commands print statuses
+`3` and `2`.
+
+```sh
+(
+    set -eu
+    work=$(mktemp -d)
+    trap 'rm -rf -- "$work"' EXIT
+
+    ./helio build doc/examples/io/command_line_arguments.hlo -o "$work/arguments"
+    "$work/arguments" "Helio world" ""
+
+    ./helio build doc/examples/io/copy_whole_file.hlo -o "$work/copy-whole-file"
+    printf 'hello\000Helio\n' > "$work/input"
+    "$work/copy-whole-file" "$work/input" "$work/output"
+    cmp "$work/input" "$work/output"
+
+    ./helio build doc/examples/io/process_exit_status.hlo -o "$work/status"
+    "$work/status" || printf '%s\n' "$?"
+    "$work/status" immediate || printf '%s\n' "$?"
+)
+```
+
+## Math
+
+| Program | Demonstrates |
+| --- | --- |
+| [integer_math_helpers.hlo](math/integer_math_helpers.hlo) | `import math;` and every integer helper, including `isqrt`, `gcd`, and `lcm`. |
+| [float_math_and_constants.hlo](math/float_math_and_constants.hlo) | Every floating-point math function, including `clamp_float`, and the `PI` and `E` constants. |
+| [named_arguments_in_math.hlo](math/named_arguments_in_math.hlo) | Named arguments to math helpers, math constants as defaults, and formatted results. |
+
+## Algorithms
+
+| Program | Demonstrates |
+| --- | --- |
+| [primality_by_trial_division.hlo](algorithms/primality_by_trial_division.hlo) | Primality testing with a trial divisor bounded by `isqrt`. |
+| [sieve_of_eratosthenes.hlo](algorithms/sieve_of_eratosthenes.hlo) | Listing primes with a mutable arena buffer and a read-only view. |

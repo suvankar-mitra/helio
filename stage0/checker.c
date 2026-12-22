@@ -296,18 +296,18 @@ static Type *block_type(Check *ctx, Node *block, bool function_body, bool wants_
     }
     Type *type = primitive(ctx->program, T_VOID);
     if (block->b) {
-        if (!wants_value && (block->b->kind == N_IF_EXPR || block->b->kind == N_MATCH_EXPR)) {
+        if (wants_value) {
+            type = value(&inner, block->b);
+            if (type->kind == T_ARENA)
+                error(ctx->program, block->b->span, "arena name can only be used by alloc");
+            check_escape(&inner, block->b, inner.scope_depth - 1);
+            move_value(&inner, block->b, type);
+            block->origin_depth = block->b->origin_depth;
+        } else if (block->b->kind == N_IF_EXPR || block->b->kind == N_MATCH_EXPR) {
             block->b->kind = block->b->kind == N_MATCH_EXPR ? N_MATCH_STMT : N_IF_STMT;
             statement(&inner, block->b);
         } else {
-            type = value(&inner, block->b);
-            if (wants_value) {
-                if (type->kind == T_ARENA)
-                    error(ctx->program, block->b->span, "arena name can only be used by alloc");
-                check_escape(&inner, block->b, inner.scope_depth - 1);
-                move_value(&inner, block->b, type);
-                block->origin_depth = block->b->origin_depth;
-            }
+            value(&inner, block->b);
         }
         if (block->b->stops) block->stops = true;
     }

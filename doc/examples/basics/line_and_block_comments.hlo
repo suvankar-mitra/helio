@@ -1,0 +1,8 @@
+/* Block comments can span multiple lines.
+   The first closing delimiter ends the comment. */
+func main() {
+    // A line comment ends at the newline.
+    val portions = 8 /* split evenly */ / 2;
+    println(portions);
+    println("// and /* */ are ordinary text inside a string");
+}

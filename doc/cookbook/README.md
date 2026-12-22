@@ -6,7 +6,7 @@ tooling in this checkout.
 | Chapter | Recipes and reference |
 | --- | --- |
 | [00 · Getting started](00-getting-started.md) | Build Helio, run a program, verify the bootstrap, and check CI. |
-| [01 · Basics and ergonomics](01-basics-and-ergonomics.md) | Bind values, format strings, and use named arguments and defaults. |
+| [01 · Basics and ergonomics](01-basics-and-ergonomics.md) | Bind values, format strings, use named arguments and defaults, and handle recoverable errors. |
 | [02 · Arenas and ownership](02-arenas-and-ownership.md) | Allocate scratch buffers, move handles, and read through views. |
 | [03 · Math and algorithms](03-math-and-algorithms.md) | Use integer and floating-point helpers, test primality, and sieve primes. |
 | [04 · C99 and debugging](04-c99-and-debugging.md) | Inspect emitted C, run sanitizers, and isolate parity mismatches. |
@@ -23,6 +23,6 @@ their order in that chapter.
 examples. It verifies `build`, `run`, and standalone compilation of `emit-c`
 output with strict C99 flags. Each path must exit successfully, match stdout,
 and leave stderr empty. `sh tests/bootstrap.sh` runs those checks with all
-three stages and compares their generated C. Linked programs under
-[examples/](../../examples/) have their own assertions in
+three stages and compares their generated C. The
+[standalone examples](../examples/README.md) have their own assertions in
 [tests/suite.sh](../../tests/suite.sh).

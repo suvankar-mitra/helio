@@ -1,0 +1,18 @@
+func report() -> bool {
+    println("right operand evaluated");
+    true;
+}
+
+func main() {
+    var total = 2 + 3 * 4;
+    total += 5;
+    total -= 2;
+    println("total: $total, quotient: ${total / 5}, remainder: ${total % 5}");
+    println("float arithmetic: ${-(1.5 + 0.5) / 4.0}");
+    println("comparisons: ${3 < 4}, ${4 <= 4}, ${5 > 4}, ${5 >= 5}");
+    println("equality: ${3 == 3}, ${3 != 4}, ${true == !false}");
+
+    println(false && report());
+    println(true || report());
+    println(true && report());
+}

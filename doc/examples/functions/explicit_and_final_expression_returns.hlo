@@ -1,0 +1,14 @@
+func double_positive(value: int) -> int {
+    if value <= 0 { return 0; }
+    value * 2;
+}
+
+func show(value: int) {
+    if value == 0 { return; }
+    println(value);
+}
+
+func main() {
+    show(double_positive(-2));
+    show(double_positive(3));
+}

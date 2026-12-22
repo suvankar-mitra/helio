@@ -6,17 +6,18 @@ Clang or GCC. `make` builds the C seed as `./helio_stage0`, then uses it to
 build the Stage 1 compiler as `./helio`. The seed uses C99 and POSIX process
 and temporary-file APIs.
 
+Browse the [runnable examples](doc/examples/README.md) by language concept.
 The [Helio Cookbook](doc/cookbook/README.md) covers setup, language recipes,
-arenas, math, and C99 debugging with runnable programs checked by the suite.
+arenas, math, and C99 debugging.
 The [feature checklist](doc/features.md) tracks what Helio supports and what
 remains for a small, general-purpose language.
 
 ```sh
 make
 ./helio --version
-./helio run examples/hello.hlo
-./helio build examples/fib.hlo -o /tmp/helio-fib
-./helio emit-c examples/arrays_and_structs.hlo
+./helio run doc/examples/basics/hello_world.hlo
+./helio build doc/examples/functions/recursive_fibonacci.hlo -o /tmp/helio-fib
+./helio emit-c doc/examples/aggregates/array_of_structs.hlo
 make test
 ./helio bootstrap-check
 make clean
@@ -28,7 +29,7 @@ checkout path captured at build time. To compile emitted C independently, put
 `-lm` after the source or object files when the program calls C math functions.
 
 ```sh
-./helio emit-c examples/math_demo.hlo > /tmp/helio-math.c
+./helio emit-c doc/examples/math/named_arguments_in_math.hlo > /tmp/helio-math.c
 cc -std=c99 -I runtime /tmp/helio-math.c -o /tmp/helio-math -lm
 ```
 
@@ -57,7 +58,7 @@ func sum(points: [Point; 2]) -> int {
     for i in 0..points.len {
         total += points[i].x + points[i].y;
     }
-    total
+    total;
 }
 
 func main() {
@@ -75,8 +76,12 @@ func main() {
   matching types. Integers trap on overflow and division by zero. String
   concatenation uses `+` and comparisons use byte order. Primitive equality
   includes strings. Arrays and structs do not have equality operators.
-- Functions may use `return` or a final expression. An `if` used as a value
-  requires an `else` and matching results on the branches that reach the join.
+- Terminate bindings, expression statements, and `return`, `break`, and
+  `continue` with `;`. The final expression of a value-producing block also
+  ends with `;` and supplies the block's value. A non-void function can return
+  that value implicitly. Standalone control-flow blocks end at their closing
+  brace. An `if` used as a value requires an `else` and matching results on
+  the branches that reach the join.
   Range loops use an exclusive end and evaluate both endpoints once. Operands
   and arguments evaluate left to right, and `&&` and `||` short-circuit.
 - In a string literal, `$name` inserts a binding and `${expression}` inserts
@@ -105,7 +110,7 @@ func main() {
 
 ```kotlin
 func greet(name: string = "world", count: int = 1) -> string {
-    "Hello, $name (visit ${count})"
+    "Hello, $name (visit ${count})";
 }
 
 func main() {
@@ -114,15 +119,31 @@ func main() {
 }
 ```
 
+The [basics](doc/examples/README.md#basics),
+[control flow](doc/examples/README.md#control-flow),
+[functions](doc/examples/README.md#functions), and
+[arrays and structs](doc/examples/README.md#arrays-and-structs) examples
+cover the syntax above. See the [I/O examples](doc/examples/README.md#input-output-and-process-status)
+for printing, command-line arguments, file copying, and exit status.
+
+## Recoverable errors
+
+Use `option[T]` for a value that can be absent and `result[T, E]` for success
+or failure with a reason. Construct variants with `tag` and handle both cases
+with `match`. A `match` can run statements or produce a value. See the
+[optional lookup](doc/examples/recoverable-errors/option_value_or_absence.hlo)
+and [success and error](doc/examples/recoverable-errors/result_success_and_error.hlo)
+examples.
+
 ## Arenas and views
 
 ```kotlin
 func first(items: view[int]) -> int {
-    items[0]
+    items[0];
 }
 
 func consume(items: owned[int], offset: int = 0) -> int {
-    items[0] + offset
+    items[0] + offset;
 }
 
 func main() {
@@ -158,6 +179,9 @@ func main() {
   For a mutable owned handle or view binding, lifetime checks use the
   binding's declaration depth.
 
+The [arena examples](doc/examples/README.md#arenas-ownership-and-views)
+show allocation, handle moves, re-slicing, and scope exits.
+
 ## Math
 
 Add `import math;` before the first declaration to bring the math functions
@@ -179,9 +203,13 @@ infinity, and signed zero.
 
 | Run | Example |
 | --- | --- |
-| `./helio run examples/is_prime.hlo` | Tests negative numbers, zero, one, primes, and composites using trial division up to `isqrt(n)`. |
-| `./helio run examples/sieve.hlo` | Lists and counts the ten primes through 30 using an arena-owned buffer and a read-only view. |
-| `./helio run examples/math_demo.hlo` | Combines integer and float math with interpolation, named arguments, and defaults. |
+| `./helio run doc/examples/algorithms/primality_by_trial_division.hlo` | Tests negative numbers, zero, one, primes, and composites using trial division up to `isqrt(n)`. |
+| `./helio run doc/examples/algorithms/sieve_of_eratosthenes.hlo` | Lists and counts the ten primes through 30 using an arena-owned buffer and a read-only view. |
+| `./helio run doc/examples/math/named_arguments_in_math.hlo` | Combines integer and float math with interpolation, named arguments, and defaults. |
+
+The [integer helpers](doc/examples/math/integer_math_helpers.hlo) and
+[floating-point math](doc/examples/math/float_math_and_constants.hlo)
+programs exercise the full math API.
 
 ## Syntax comparison
 
@@ -265,7 +293,7 @@ func sum(limit: int) -> int {
     for i in 1..limit {
         total += i;
     }
-    total
+    total;
 }
 func main() {
     val limit = 5;

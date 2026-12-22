@@ -22,6 +22,10 @@ syntax. A runtime trap prints an error to stderr and exits with status 1.
 
 Each example is a standalone source file. Run the file I/O examples in a
 temporary working directory because they create or replace the named files.
+The [I/O examples](examples/README.md#input-output-and-process-status) include
+commands for inspecting arguments, copying a binary file, and checking exit
+statuses. See [arenas, ownership, and views](examples/README.md#arenas-ownership-and-views)
+for complete programs using `alloc` and `slice`.
 
 ### `print`
 
@@ -224,6 +228,8 @@ on platforms that link it separately.
 
 The import also exposes `PI` and `E` as float constants. They are
 unqualified values and may be shadowed by local bindings.
+The [floating-point math example](examples/math/float_math_and_constants.hlo)
+uses all eight C math builtins, both constants, and `clamp_float`.
 
 ### `sqrt`
 
@@ -385,9 +391,10 @@ func main() {
 ## Helio math functions
 
 These functions are supplied by [stdlib/math.hlo](../stdlib/math.hlo).
-Their declared parameter names can be used at call sites. The [math
-demo](../examples/math_demo.hlo), [trial division](../examples/is_prime.hlo),
-and [sieve](../examples/sieve.hlo) use this module.
+Their declared parameter names can be used at call sites. See the
+[integer helpers](examples/math/integer_math_helpers.hlo) for all seven
+integer functions and [named arguments in math](examples/math/named_arguments_in_math.hlo)
+for a mix of integer and floating-point calls.
 
 ### `abs_int`
 

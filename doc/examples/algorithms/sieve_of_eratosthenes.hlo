@@ -4,12 +4,12 @@ func list_primes(composite: view[bool]) -> int {
     var count = 0;
     for n in 2..composite.len {
         if !composite[n] {
-            print(if count == 0 { "$n" } else { " $n" });
+            print(if count == 0 { "$n"; } else { " $n"; });
             count += 1;
         }
     }
     println("");
-    count
+    count;
 }
 
 func sieve(limit: int) {

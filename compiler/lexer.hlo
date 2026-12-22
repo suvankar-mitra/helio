@@ -10,31 +10,31 @@ func lex_kind(label: string) -> int {
     for i in 0..labels.len {
         if label == labels[i] { return 256 + i; }
     }
-    257
+    257;
 }
 
 func lex_byte(source: string, offset: int) -> int {
     if offset >= compiler_text_size(source) { return 0; }
-    compiler_text_byte(source, offset)
+    compiler_text_byte(source, offset);
 }
 
-func lex_digit(byte: int) -> bool { byte >= 48 && byte <= 57 }
+func lex_digit(byte: int) -> bool { byte >= 48 && byte <= 57; }
 
 func lex_letter(byte: int) -> bool {
-    byte >= 97 && byte <= 122 || byte >= 65 && byte <= 90 || byte == 95
+    byte >= 97 && byte <= 122 || byte >= 65 && byte <= 90 || byte == 95;
 }
 
 func lex_ident_end(source: string, offset: int) -> int {
     var pos = offset;
     for lex_letter(lex_byte(source, pos)) || lex_digit(lex_byte(source, pos)) { pos += 1; }
-    pos
+    pos;
 }
 
 func lex_contains(chars: string, byte: int) -> bool {
     for i in 0..compiler_text_size(chars) {
         if compiler_text_byte(chars, i) == byte { return true; }
     }
-    false
+    false;
 }
 
 // Stop at the closing quote or immediately before an unescaped interpolation.
@@ -56,7 +56,7 @@ func lex_string_end(source: string, offset: int, opener: int) -> int {
         }
         pos += 1;
     }
-    pos
+    pos;
 }
 
 func lex_next(source: string, offset: int) -> LexToken {
@@ -92,7 +92,7 @@ func lex_next(source: string, offset: int) -> LexToken {
         pos = lex_ident_end(source, pos);
         val keyword = lex_kind(compiler_text_slice(source, start, pos));
         // Among identifiers, only the reserved words have special token kinds.
-        kind = if (keyword >= 261 && keyword <= 273) || keyword == lex_kind("arena") || keyword == lex_kind("match") { keyword } else { 257 };
+        kind = if (keyword >= 261 && keyword <= 273) || keyword == lex_kind("arena") || keyword == lex_kind("match") { keyword; } else { 257; };
     } else if lex_digit(byte) {
         kind = 258;
         for lex_digit(lex_byte(source, pos)) { pos += 1; }
@@ -128,5 +128,5 @@ func lex_next(source: string, offset: int) -> LexToken {
             compiler_parse_error(start, 1, "unexpected character");
         }
     }
-    LexToken { kind: kind, start: start, width: pos - start }
+    LexToken { kind: kind, start: start, width: pos - start };
 }

@@ -46,24 +46,26 @@ preserves a signed zero that lies within the bounds.
 The Helio helpers have no libm dependency. The driver supplies `-lm`
 automatically, and the emitted C includes the bridge header when math is
 imported. Pass `-lm` when linking emitted C that calls the C math functions.
-The available math API is shared by the seed and the hosted compiler. Run
-[math_demo.hlo](../../examples/math_demo.hlo) for both groups of helpers.
+The available math API is shared by the seed and the hosted compiler. Run the
+[integer helpers](../examples/math/integer_math_helpers.hlo) and
+[floating-point math](../examples/math/float_math_and_constants.hlo) examples
+to see every function.
 
 ## Check one number with trial division
 
-[is_prime.hlo](../../examples/is_prime.hlo) handles values below two and
+[primality_by_trial_division.hlo](../examples/algorithms/primality_by_trial_division.hlo) handles values below two and
 tests two separately. It rejects larger even numbers, then checks odd
 divisors through `isqrt(n)`, inclusive. Every composite has a factor at or
 below that bound. The integer root gives an exact limit without squaring
 candidate divisors.
 
 ```sh
-./helio run examples/is_prime.hlo
+./helio run doc/examples/algorithms/primality_by_trial_division.hlo
 ```
 
 ## List primes up to a limit
 
-[sieve.hlo](../../examples/sieve.hlo) allocates `limit + 1` boolean elements
+[sieve_of_eratosthenes.hlo](../examples/algorithms/sieve_of_eratosthenes.hlo) allocates `limit + 1` boolean elements
 in an arena so the number itself can be the index. It skips zero and one.
 For each unmarked candidate through `isqrt(limit)`, it starts marking at
 the candidate's square because smaller multiples have already been handled.
@@ -75,5 +77,5 @@ Once marking is complete, the sieve passes a full read-only view to its
 reporting function. The demo lists ten primes through 30.
 
 ```sh
-./helio run examples/sieve.hlo
+./helio run doc/examples/algorithms/sieve_of_eratosthenes.hlo
 ```

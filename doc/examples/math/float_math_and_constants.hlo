@@ -1,0 +1,9 @@
+import math;
+
+func main() {
+    println("abs: ${fabs(-2.5)}, clamp: ${clamp_float(1.25, low: 0.0, high: 1.0)}");
+    println("floor: ${floor(-2.25)}, ceiling: ${ceil(-2.25)}, round: ${round(-2.5)}");
+    println("square root: ${sqrt(81.0)}, power: ${pow(2.0, 8.0)}");
+    println("sin(0): ${sin(0.0)}, cos(PI): ${cos(PI)}");
+    println("E is between 2 and 3: ${E > 2.0 && E < 3.0}");
+}
