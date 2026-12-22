@@ -40,5 +40,6 @@ for `@installed helio`. From Helio's gear menu, choose **Apply Extension to
 all Profiles**, then reload the project window. This shares just the Helio
 extension across profiles.
 
-The editor also highlights and toggles block comments. The current compiler
-accepts only line comments (`//`), so use those in code you plan to compile.
+The editor highlights and toggles Helio's `//` line comments. Highlighting
+also covers `$name` and `${expression}` interpolation, `arena` blocks,
+`owned[T]` and `view[T]` annotations, and `import math;`.
