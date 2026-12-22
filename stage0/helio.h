@@ -1,0 +1,106 @@
+#ifndef HELIO_SEED_H
+#define HELIO_SEED_H
+
+#include <stdint.h>
+
+typedef struct {
+    const char *data;
+    size_t len;
+    int line, col;
+} Span;
+
+enum {
+    END = 256, ID, INTEGER, REAL, STRING,
+    VAL, VAR, FUNC, STRUCT, IF, ELSE, FOR, IN, BREAK, CONTINUE, RETURN,
+    TRUE, FALSE, ARROW, RANGE, EQ, NE, LE, GE, AND, OR, ADD_EQ, SUB_EQ
+};
+
+typedef struct { int kind; Span span; } Token;
+
+typedef enum { T_VOID, T_INT, T_FLOAT, T_BOOL, T_STRING, T_ARRAY, T_STRUCT } TypeKind;
+typedef struct Type Type;
+typedef struct Field Field;
+struct Type {
+    TypeKind kind;
+    unsigned id;
+    Span name;
+    Type *element;
+    int64_t length;
+    Field *fields;
+    Type *next;
+    int order;
+    bool declared;
+};
+struct Field { Span name; Type *type; Field *next; };
+
+typedef enum {
+    N_BLOCK, N_BIND, N_EXPR, N_IF_STMT, N_LOOP, N_RANGE, N_BREAK, N_CONTINUE, N_RETURN,
+    N_INT, N_REAL, N_STRING, N_BOOL, N_NAME, N_CALL, N_IF_EXPR,
+    N_UNARY, N_BINARY, N_ASSIGN, N_INDEX, N_FIELD, N_ARRAY, N_STRUCT, N_INIT
+} NodeKind;
+typedef struct Node Node;
+typedef struct Symbol Symbol;
+typedef struct Function Function;
+struct Node {
+    NodeKind kind;
+    Span span;
+    Node *a, *b, *c, *next;
+    Type *type, *annotation;
+    Symbol *symbol;
+    Function *function;
+    Span name;
+    int op;
+    bool mutable, stops;
+};
+struct Symbol {
+    Span name;
+    Type *type;
+    bool mutable;
+    unsigned id;
+    Symbol *next;
+};
+struct Function {
+    Span name;
+    Type *result;
+    Field *params;
+    Symbol *symbols;
+    Node *body;
+    const char *native;
+    Function *next;
+};
+
+typedef struct {
+    char *data;
+    size_t len, capacity;
+} Buffer;
+
+typedef struct {
+    const char *source, *path, *cursor;
+    int line, col;
+    Token current, previous;
+    Type primitives[5], *types;
+    Function *functions, *entry;
+    unsigned type_id, symbol_id, temp_id;
+    int order, depth;
+    bool internal;
+} Program;
+
+void *allocate(size_t len);
+char *format(const char *pattern, ...);
+void append(Buffer *buffer, const char *pattern, ...);
+bool same(Span lhs, Span rhs);
+bool is(Span span, const char *name);
+Span whole(Program *program);
+char *diagnostic(Program *program, Span span, const char *message);
+void error(Program *program, Span span, const char *pattern, ...);
+const char *spelling(int kind);
+Type *primitive(Program *program, TypeKind kind);
+Type *array_type(Program *program, Type *element, int64_t length);
+Field *find_field(Type *type, Span name);
+Function *find_function(Program *program, Span name);
+void install_builtins(Program *program);
+void parse(Program *program);
+void check(Program *program);
+void generate(Program *program, Buffer *output);
+
+#endif

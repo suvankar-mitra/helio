@@ -1,0 +1,26 @@
+// OS services in the bootstrap bridge handle process spawning and temporary files.
+func main() -> int {
+    val count = arg_count();
+    if count == 0 { return compiler_usage(); }
+
+    val command = arg_at(0);
+    if command == "bootstrap-check" && count == 1 { return compiler_bootstrap(); }
+    if command == "build" && (count == 4 || count == 5) && arg_at(2) == "-o" {
+        val internal = count == 5 && arg_at(4) == "--bootstrap-compiler";
+        if count == 5 && !internal { return compiler_usage(); }
+        val path = arg_at(1);
+        return compiler_native(compiler_emit(path, internal), path, arg_at(3), false, internal);
+    }
+    if command == "emit-c" {
+        val internal = count == 3 && arg_at(2) == "--bootstrap-compiler";
+        if count == 2 || internal {
+            print(compiler_emit(arg_at(1), internal));
+            return 0;
+        }
+    }
+    if command == "run" && count == 2 {
+        val path = arg_at(1);
+        return compiler_native(compiler_emit(path, false), path, "", true, false);
+    }
+    compiler_usage()
+}

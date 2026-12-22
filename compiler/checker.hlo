@@ -1,0 +1,72 @@
+// TypeKind ABI shared with stage0/helio.h: void, int, float, bool, string, array, struct.
+func numeric_type(kind: int) -> bool {
+    kind == 1 || kind == 2
+}
+
+func printable_type(kind: int) -> bool {
+    kind >= 1 && kind <= 4
+}
+
+func check_rule(operation: string, left: int, right: int, condition: bool) -> string {
+    if operation == "type" {
+        return if condition { "" } else { "type mismatch" };
+    }
+    if operation == "assign" {
+        return if condition { "" } else { "cannot assign through a val binding" };
+    }
+    if operation == "duplicate" {
+        return if condition { "duplicate binding" } else { "" };
+    }
+    if operation == "arity" {
+        return if condition { "" } else { "wrong argument count" };
+    }
+    if operation == "print" {
+        return if printable_type(left) { "" } else { "print expects a primitive value" };
+    }
+    if operation == "unary !" {
+        return if left == 3 { "" } else { "expected bool operand" };
+    }
+    if operation == "unary +" || operation == "unary -" {
+        return if numeric_type(left) { "" } else { "expected numeric operand" };
+    }
+    if !condition { return "type mismatch"; }
+    if operation == "+" && left == 4 { return ""; }
+    if operation == "&&" || operation == "||" {
+        return if left == 3 { "" } else { "logical operator requires bool operands" };
+    }
+    if operation == "==" || operation == "!=" {
+        return if printable_type(left) { "" } else { "equality requires primitive operands" };
+    }
+    if operation == "<" || operation == ">" || operation == "<=" || operation == ">=" {
+        return if numeric_type(left) || left == 4 { "" } else { "ordering requires numbers or strings" };
+    }
+    if operation == "%" {
+        return if right == 1 { "" } else { "remainder requires int operands" };
+    }
+    if numeric_type(left) { "" } else { "arithmetic requires numeric operands" }
+}
+
+// The snapshot lists the innermost binding first, with one newline after each name.
+// The host owns symbol records. Helio chooses the first matching record.
+func scope_index(names: string, wanted: string) -> int {
+    val size = compiler_text_size(names);
+    val wanted_size = compiler_text_size(wanted);
+    var index = 0;
+    var start = 0;
+    for position in 0..size {
+        if compiler_text_byte(names, position) != 10 { continue; }
+        if position - start == wanted_size {
+            var matches = true;
+            for offset in 0..wanted_size {
+                if compiler_text_byte(names, start + offset) != compiler_text_byte(wanted, offset) {
+                    matches = false;
+                    break;
+                }
+            }
+            if matches { return index; }
+        }
+        start = position + 1;
+        index += 1;
+    }
+    -1
+}

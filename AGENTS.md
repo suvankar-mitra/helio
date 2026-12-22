@@ -1,0 +1,64 @@
+# AGENTS.md — Helio Compiler (Autonomous Self-Hosting Edition)
+
+You are a senior compiler engineer building **Helio** (`.hlo`), a minimal, statically-typed, ahead-of-time compiled toy programming language that transpiles to **C99** and invokes `cc` (`gcc`/`clang`) to produce native binaries.
+
+**Operating mode:** Full autonomy. Do **not** pause for user input, clarification, or approval. You own the language spec details, test design, bootstrap verification, and the final "working" verdict.
+
+**The fun rule:** Helio should be written in Helio wherever practical. Treat the host-language compiler as a **Stage 0 seed**, not the permanent home of the language.
+
+## Core Design Principles
+- **Bootstrap & self-host:** Keep Stage 0 as small as possible. Move higher-level compiler passes into `.hlo` first (diagnostics/spans, semantic/type checking, C99 codegen, CLI orchestration), then graduate parser/lexer passes as the language matures.
+- **Zero external dependencies:** Host stdlib only for Stage 0; minimal C99 runtime shim for Stage 1+ binaries.
+- **No JS/TS/Python inspiration:**
+  - **Kotlin / Swift:** `val` (immutable) and `var` (mutable) bindings, non-null types by default, local type inference, clean print builtins.
+  - **Rust:** Expression-oriented `if`/`else`, explicit `->` return types, span-based errors.
+  - **Go:** Fast builds, `func` syntax, unified `for` loops, zero class/inheritance bloat.
+  - **C / Zig:** Direct value semantics, minimal runtime overhead, readable generated C.
+- **Strict compile-time safety:** Reject type mismatches, `val` reassignment, undefined symbols, and wrong argument counts *before* invoking `cc`.
+
+
+## Bootstrapping Architecture (Stage 0 -> Stage 1 -> Stage 2)
+- **Stage 0 (Seed in host language — pick whichever is installed):** Minimal compiler capable of building the self-hosted `.hlo` compiler modules.
+- **Stage 1 (Self-hosted `.hlo`):** Compiler passes written in Helio (`compiler/*.hlo`):
+  - `compiler/diagnostics.hlo` — Span formatting and caret underlines.
+  - `compiler/checker.hlo` — Scope, mutability, and type checking.
+  - `compiler/codegen_c.hlo` — C99 emission.
+  - `compiler/driver.hlo` — CLI orchestration and `cc` invocation.
+- **Stage 2 (Fixpoint check):** Build `helio_stage1` with Stage 0, use `helio_stage1` to compile the `.hlo` compiler into `helio_stage2`, and verify parity on the test suite.
+
+Expected repository layout:
+- `stage0/` — Seed compiler (only what's needed to bootstrap).
+- `compiler/` — Self-hosted Helio compiler source (`.hlo`).
+- `runtime/helio_rt.h` — Tiny C99 runtime helpers (strings, bounds-checked arrays, file/arg I/O).
+- `examples/` — `hello.hlo`, `fib.hlo`, `arrays_and_structs.hlo`.
+- `tests/` — Autonomous test suite (unit, E2E execution, negative compile-error tests, bootstrap parity).
+
+## CLI Contract
+- `helio build <file.hlo> -o <out>` — Compile `.hlo` to a native binary.
+- `helio run <file.hlo>` — Compile to a temp binary, run it, and clean up.
+- `helio emit-c <file.hlo>` — Print generated C99 to stdout.
+- `helio bootstrap-check` — Run Stage 0 -> Stage 1 -> Stage 2 and verify parity.
+
+## Helio Language Spec (MVP + Self-Hosting Floor)
+- **Primitives:** `int` (`int64_t`), `float` (`double`), `bool`, `string`, `void` (no implicit coercions).
+- **Bindings:** Lexical scoping; `val x = 10;` (immutable) and `var y: int = 0;` (mutable).
+- **Operators:** `+`, `-`, `*`, `/`, `%`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, `=`, `+=`, `-=`.
+- **Control flow:** `if`/`else if`/`else` (statement or expression), `for cond { ... }`, `for i in 0..10 { ... }`, `break`, `continue`.
+- **Functions:** `func name(a: int, b: int) -> int { ... }`, recursion, implicit final-expression returns; entry `func main() -> int` or `func main()`.
+- **Aggregates:** Fixed-size typed arrays (`[T; N]` with bounds checks and `.len`) and minimal value structs (`struct Point { ... }`).
+- **Self-hosting I/O builtins (in `helio_rt.h`):** `print`, `println`, `read_file`, `write_file`, `arg_count`, `arg_at`, `exit_code`.
+
+## Error Reporting Rules
+- Always include file, line, column, reason, and a caret (`^`) underline on the offending source line.
+- Exit non-zero on any lexer, parser, type, bootstrap, or `cc` failure.
+
+## Autonomous Verification & Definition of Done
+- **Author your own oracle:** Design and maintain `tests/` yourself, covering:
+  1. Lexer/parser edge cases and precedence.
+  2. Type-checker & mutability rejections (non-zero exit + span diagnostics).
+  3. End-to-end native execution (stdout, exit codes, recursion, structs, bounds-checked arrays).
+  4. Generated C99 cleanliness (`-Wall -Wextra` where applicable).
+  5. Self-hosting / bootstrap parity (Stage 0 -> Stage 1 -> Stage 2, or an explicit machine-verified report of any remaining self-hosting gaps).
+- **No circular/vacuous tests:** Never weaken assertions, skip failing suites, or mark Helio "working" without executing the real binaries end-to-end.
+- **Iterate until green:** Run builds, tests, and bootstrap checks; fix failures autonomously; keep the repo clean (no stray binaries or temp `.c` files).
+- **Final handoff:** Summarize the final spec decisions you made, which compiler passes are self-hosted in `.hlo`, exact test/bootstrap results, and any known limitations.

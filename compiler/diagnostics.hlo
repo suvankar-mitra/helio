@@ -1,0 +1,14 @@
+// The frontend supplies the byte span and source line. This pass owns rendering.
+func render_diagnostic(path: string, line: int, column: int, message: string,
+                       source: string, padding: string, width: int) -> string {
+    var carets = "";
+    var chunk = "^";
+    var remaining = width;
+    for remaining > 0 {
+        if remaining % 2 == 1 { carets += chunk; }
+        remaining = remaining / 2;
+        if remaining > 0 { chunk += chunk; }
+    }
+    path + ":" + compiler_int_text(line) + ":" + compiler_int_text(column) +
+        ": error: " + message + "\n" + source + "\n" + padding + carets
+}

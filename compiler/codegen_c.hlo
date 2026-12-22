@@ -1,0 +1,37 @@
+// The traversal supplies ordered operands and typed declarations to the C99 emitter.
+func emit_binary(operation: string, kind: int, left: string, right: string,
+                 diagnostic: string) -> string {
+    if kind == 1 && diagnostic != "" {
+        val helper = if operation == "+" { "add" }
+            else if operation == "-" { "sub" }
+            else if operation == "*" { "mul" }
+            else if operation == "/" { "div" }
+            else { "mod" };
+        return "h_" + helper + "(" + left + ", " + right + ", " + diagnostic + ")";
+    }
+    if kind == 4 {
+        if operation == "+" { return "h_concat(" + left + ", " + right + ")"; }
+        return "(h_compare(" + left + ", " + right + ") " + operation + " 0)";
+    }
+    "(" + left + " " + operation + " " + right + ")"
+}
+
+func emit_unit(types: string, declarations: string, functions: string, entry_int: bool,
+               internal: bool) -> string {
+    val includes = if internal { "#include \"helio_host.h\"\n" } else { "" };
+    val entry_call = if entry_int { "    return h_status(h_f_main());\n" }
+                     else { "    h_f_main();\n    return 0;\n" };
+    "#include \"helio_rt.h\"\n" + includes + "\n" + types + declarations + "\n" +
+        functions + "int main(int argc, char **argv) {\n    h_start(argc, argv);\n" +
+        entry_call + "}\n"
+}
+
+func emit_type(kind: int, name: string, id: int) -> string {
+    if kind == 0 { return "void"; }
+    if kind == 1 { return "int64_t"; }
+    if kind == 2 { return "double"; }
+    if kind == 3 { return "bool"; }
+    if kind == 4 { return "HString"; }
+    if kind == 5 { return "h_array_" + compiler_int_text(id); }
+    "h_t_" + name + "_" + compiler_int_text(id)
+}

@@ -1,0 +1,85 @@
+# Helio
+
+Helio is a statically typed toy language that compiles through C99 to a native
+executable. The checkout needs a POSIX system, Make, and a C compiler such as
+Clang or GCC. The seed uses C99 and POSIX process and temporary-file APIs.
+
+```sh
+make
+./helio run examples/hello.hlo
+./helio build examples/fib.hlo -o /tmp/helio-fib
+./helio emit-c examples/arrays_and_structs.hlo
+make test
+./helio bootstrap-check
+make clean
+```
+
+Set `CC` to a single compiler executable to override `cc`. To compile emitted
+C independently, give the C compiler `-std=c99 -I runtime`. The Helio compiler
+locates its runtime and bootstrap sources using the absolute checkout path
+captured at build time.
+
+## Language
+
+```kotlin
+struct Point { x: int, y: int }
+
+func sum(points: [Point; 2]) -> int {
+    var total = 0;
+    for i in 0..points.len {
+        total += points[i].x + points[i].y;
+    }
+    total
+}
+
+func main() {
+    val points = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }];
+    println(sum(points));
+}
+```
+
+- `val` and parameters are immutable. `var` permits assignment and updates to
+  its fields and elements. Blocks provide lexical scopes and allow shadowing.
+- Types are `int` (signed 64-bit), `float` (double), `bool`, `string` (byte
+  string), `void`, fixed-size arrays, and value structs. Operators require
+  matching types. Integers trap on overflow and division by zero. String
+  concatenation uses `+` and comparisons use byte order. Primitive equality
+  includes strings. Arrays and structs do not have equality operators.
+- Functions may use `return` or a final expression. An `if` used as a value
+  requires an `else` and matching results on the branches that reach the join.
+  Range loops use an exclusive end and evaluate both endpoints once. Operands
+  and arguments evaluate left to right, and `&&` and `||` short-circuit.
+- Arrays are statically sized and bounds-checked. Struct literals use named
+  fields and supply each field once. Assignment, arguments, and return values
+  copy aggregates. Recursive value types and empty aggregates are unsupported.
+- `print` and `println` take one primitive value. `read_file(path)` returns a
+  string and `write_file(path, text)` writes its bytes. `arg_count()` and
+  `arg_at(i)` expose the built executable's arguments without its name.
+  `exit_code(n)` exits immediately. Integer main results and exit codes are
+  reduced modulo 256.
+- Programs comprise one source file. Identifiers use ASCII letters, digits, and
+  underscores. Source diagnostic columns count bytes. Array sizes and native
+  object sizes are also subject to the C toolchain's limits.
+
+## Bootstrap
+
+`helio bootstrap-check` builds a fresh C seed. It concatenates the four
+`compiler/*.hlo` modules into one compilation unit, builds Stage 1 with Stage
+0, and builds Stage 2 with Stage 1. All stages run the same tests against fixed
+expected stdout, exit statuses, and diagnostics. The script compares emitted C
+for the compiler itself byte for byte, and compares the fixture C and
+diagnostics after normalizing temporary paths. Bootstrap outputs live in a
+temporary directory.
+
+| Pass | Helio implementation in Stages 1 and 2 | C code still linked |
+| --- | --- | --- |
+| Diagnostics | Message, caret and source-line rendering | Span tracking and source-line extraction |
+| Checker | Lexical name resolution and rules for types, operators, arity, and mutability | Typed AST traversal, symbol storage, type layout, and return-flow analysis |
+| C99 emission | Type spelling, binary expressions, and translation-unit assembly | Ordered AST lowering, including control flow, temporaries, and aggregate layout |
+| Driver | Command parsing and dispatch | Source and file I/O, native compiler and process invocation, and temporary-file management |
+| Frontend | | Lexer and parser |
+
+Stage 2 still links the C components above. Bootstrap parity verifies a stable
+hybrid compiler. The bootstrap ABI is available only when compiling the
+compiler bundle with the internal bootstrap flag. Normal generated executables
+depend on the C99 runtime header alone.

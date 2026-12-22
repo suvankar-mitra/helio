@@ -1,0 +1,160 @@
+#ifndef HELIO_RT_H
+#define HELIO_RT_H
+
+#include <inttypes.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    const char *data;
+    size_t len;
+} HString;
+
+typedef struct HAllocation {
+    struct HAllocation *next;
+} HAllocation;
+
+#if defined(HELIO_RUNTIME_DEFINE)
+HAllocation *h_allocations;
+int h_argc;
+char **h_argv;
+#elif defined(HELIO_RUNTIME_SHARED)
+extern HAllocation *h_allocations;
+extern int h_argc;
+extern char **h_argv;
+#else
+static HAllocation *h_allocations;
+static int h_argc;
+static char **h_argv;
+#endif
+
+static inline void h_fail(const char *message) {
+    fprintf(stderr, "%s\n", message);
+    exit(1);
+}
+
+static inline void h_cleanup(void) {
+    while (h_allocations) {
+        HAllocation *allocation = h_allocations;
+        h_allocations = allocation->next;
+        free(allocation);
+    }
+}
+
+static inline void h_start(int argc, char **argv) {
+    h_argc = argc;
+    h_argv = argv;
+    if (atexit(h_cleanup) != 0) h_fail("cannot register runtime cleanup");
+}
+
+static inline HString h_string(const char *data, size_t len) {
+    return (HString){data, len};
+}
+
+static inline char *h_allocate(size_t len) {
+    if (len > SIZE_MAX - sizeof(HAllocation) - 1) h_fail("string too large");
+    HAllocation *allocation = malloc(sizeof(*allocation) + len + 1);
+    if (!allocation) h_fail("out of memory");
+    allocation->next = h_allocations;
+    h_allocations = allocation;
+    char *data = (char *)(allocation + 1);
+    data[len] = '\0';
+    return data;
+}
+
+static inline HString h_concat(HString lhs, HString rhs) {
+    if (lhs.len > SIZE_MAX - rhs.len) h_fail("string too large");
+    size_t len = lhs.len + rhs.len;
+    char *data = h_allocate(len);
+    memcpy(data, lhs.data, lhs.len);
+    memcpy(data + lhs.len, rhs.data, rhs.len);
+    return h_string(data, len);
+}
+
+static inline int h_compare(HString lhs, HString rhs) {
+    size_t prefix = lhs.len < rhs.len ? lhs.len : rhs.len;
+    int order = memcmp(lhs.data, rhs.data, prefix);
+    return order ? order : (lhs.len > rhs.len) - (lhs.len < rhs.len);
+}
+
+static inline void h_print_string(HString value) {
+    if (fwrite(value.data, 1, value.len, stdout) != value.len) h_fail("cannot write stdout");
+}
+
+static inline void h_print_int(int64_t value) { printf("%" PRId64, value); }
+static inline void h_print_float(double value) { printf("%.17g", value); }
+static inline void h_print_bool(bool value) { fputs(value ? "true" : "false", stdout); }
+static inline void h_newline(void) { putchar('\n'); }
+
+static inline const char *h_path(HString path) {
+    if (memchr(path.data, 0, path.len)) h_fail("file path contains a NUL byte");
+    return path.data;
+}
+
+static inline HString h_read_file(HString path) {
+    FILE *file = fopen(h_path(path), "rb");
+    if (!file) h_fail("cannot open input file");
+    if (fseek(file, 0, SEEK_END) != 0) h_fail("cannot seek input file");
+    long size = ftell(file);
+    if (size < 0 || (uintmax_t)size > SIZE_MAX || fseek(file, 0, SEEK_SET) != 0)
+        h_fail("cannot determine input file size");
+    char *data = h_allocate((size_t)size);
+    if (fread(data, 1, (size_t)size, file) != (size_t)size) h_fail("cannot read input file");
+    if (fclose(file) != 0) h_fail("cannot close input file");
+    return h_string(data, (size_t)size);
+}
+
+static inline void h_write_file(HString path, HString content) {
+    FILE *file = fopen(h_path(path), "wb");
+    if (!file) h_fail("cannot open output file");
+    if (fwrite(content.data, 1, content.len, file) != content.len) h_fail("cannot write output file");
+    if (fclose(file) != 0) h_fail("cannot close output file");
+}
+
+static inline int64_t h_arg_count(void) { return h_argc > 0 ? h_argc - 1 : 0; }
+
+static inline HString h_arg_at(int64_t index) {
+    if (index < 0 || index >= h_arg_count()) h_fail("argument index out of bounds");
+    const char *arg = h_argv[index + 1];
+    return h_string(arg, strlen(arg));
+}
+
+static inline int h_status(int64_t code) { return (int)((uint64_t)code & 255); }
+static inline void h_exit_code(int64_t code) { exit(h_status(code)); }
+
+static inline size_t h_index(int64_t index, size_t len, const char *message) {
+    if (index < 0 || (uint64_t)index >= len) h_fail(message);
+    return (size_t)index;
+}
+
+static inline int64_t h_add(int64_t a, int64_t b, const char *message) {
+    if ((b > 0 && a > INT64_MAX - b) || (b < 0 && a < INT64_MIN - b)) h_fail(message);
+    return a + b;
+}
+
+static inline int64_t h_sub(int64_t a, int64_t b, const char *message) {
+    if ((b > 0 && a < INT64_MIN + b) || (b < 0 && a > INT64_MAX + b)) h_fail(message);
+    return a - b;
+}
+
+static inline int64_t h_mul(int64_t a, int64_t b, const char *message) {
+    if ((a > 0 && ((b > 0 && a > INT64_MAX / b) || (b < 0 && b < INT64_MIN / a))) ||
+        (a < 0 && ((b > 0 && a < INT64_MIN / b) || (b < 0 && a < INT64_MAX / b))))
+        h_fail(message);
+    return a * b;
+}
+
+static inline int64_t h_div(int64_t a, int64_t b, const char *message) {
+    if (b == 0 || (a == INT64_MIN && b == -1)) h_fail(message);
+    return a / b;
+}
+
+static inline int64_t h_mod(int64_t a, int64_t b, const char *message) {
+    if (b == 0 || (a == INT64_MIN && b == -1)) h_fail(message);
+    return a % b;
+}
+
+#endif

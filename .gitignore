@@ -1,0 +1,47 @@
+# Compiled Helio binaries & bootstrap stages
+/helio
+/helio_stage0
+/helio_stage1
+/helio_stage2
+/bin/
+/build/
+/out/
+/tmp/
+
+# Generated C99 output & native objects
+*.out
+*.exe
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.c.tmp
+*.hlo.c
+emit_*.c
+
+# Exclude generated C in examples/tests, but keep runtime C headers
+examples/*.c
+tests/**/*.c
+!runtime/*.h
+!runtime/*.c
+!stage0/**/*.c
+
+# Host-language build artifacts (whichever Stage 0 uses)
+/target/
+Cargo.lock
+*.test
+*.prof
+
+# Test runner logs & temp outputs
+test_results/
+coverage/
+*.log
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*~

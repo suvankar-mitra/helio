@@ -1,0 +1,436 @@
+#include "helio_rt.h"
+#include "helio.h"
+
+#include <stdarg.h>
+
+typedef struct {
+    const char *exit_label, *step_label;
+    bool breaks, continues;
+} Loop;
+
+typedef struct {
+    Program *program;
+    Buffer *out;
+    unsigned indent;
+    Loop *loop;
+} Code;
+
+static void line(Code *code, const char *pattern, ...) {
+    va_list args, copy;
+    va_start(args, pattern);
+    va_copy(copy, args);
+    int length = vsnprintf(NULL, 0, pattern, copy);
+    va_end(copy);
+    if (length < 0) h_fail("formatting failed");
+    char *content = h_allocate((size_t)length);
+    vsnprintf(content, (size_t)length + 1, pattern, args);
+    va_end(args);
+    append(code->out, "%*s%s\n", (int)(code->indent * 4), "", content);
+}
+
+#ifdef HELIO_HOSTED
+HString h_f_emit_type(int64_t kind, HString name, int64_t id);
+#endif
+
+static const char *c_type(Type *type) {
+#ifdef HELIO_HOSTED
+    const char *name = type->kind == T_STRUCT ? type->name.data : "";
+    size_t length = type->kind == T_STRUCT ? type->name.len : 0;
+    return h_f_emit_type(type->kind, h_string(name, length), type->id).data;
+#else
+    static const char *names[] = {"void", "int64_t", "double", "bool", "HString"};
+    if (type->kind < T_ARRAY) return names[type->kind];
+    if (type->kind == T_STRUCT)
+        return format("h_t_%.*s_%u", (int)type->name.len, type->name.data, type->id);
+    return format("h_array_%u", type->id);
+#endif
+}
+
+static const char *function_name(Function *function) {
+    if (function->native) return function->native;
+    return format("h_f_%.*s", (int)function->name.len, function->name.data);
+}
+
+static const char *symbol_name(Symbol *symbol) {
+    return format("h_v_%.*s_%u", (int)symbol->name.len, symbol->name.data, symbol->id);
+}
+
+static const char *field_name(Span name) {
+    return format("h_m_%.*s", (int)name.len, name.data);
+}
+
+static const char *temp(Code *code) {
+    return format("h_tmp_%u", ++code->program->temp_id);
+}
+
+static const char *save(Code *code, Type *type, const char *expression) {
+    const char *name = temp(code);
+    line(code, "%s %s = %s;", c_type(type), name, expression);
+    return name;
+}
+
+static const char *quoted(const char *data, size_t len) {
+    Buffer out = {0};
+    append(&out, "\"");
+    for (size_t i = 0; i < len; i++) {
+        unsigned char ch = (unsigned char)data[i];
+        if (ch == '\\' || ch == '"') append(&out, "\\%c", ch);
+        else if (ch >= ' ' && ch <= '~' && ch != '?') append(&out, "%c", ch);
+        else append(&out, "\\%03o", (unsigned)ch);
+    }
+    append(&out, "\"");
+    return out.data;
+}
+
+static const char *trap(Code *code, Span span, const char *message) {
+    const char *rendered = diagnostic(code->program, span, message);
+    return quoted(rendered, strlen(rendered));
+}
+
+static const char *string_literal(Span span) {
+    char *data = h_allocate(span.len);
+    size_t len = 0;
+    for (size_t i = 1; i + 1 < span.len; i++) {
+        char ch = span.data[i];
+        if (ch == '\\') {
+            ch = span.data[++i];
+            switch (ch) {
+            case 'n': ch = '\n'; break;
+            case 'r': ch = '\r'; break;
+            case 't': ch = '\t'; break;
+            case '0': ch = 0; break;
+            }
+        }
+        data[len++] = ch;
+    }
+    return format("h_string(%s, %zu)", quoted(data, len), len);
+}
+
+static const char *expression(Code *code, Node *node);
+static void statement(Code *code, Node *node);
+
+static const char *freeze(Code *code, Node *node) {
+    const char *result = expression(code, node);
+    return save(code, node->type, result);
+}
+
+static void discard(Code *code, Node *node) {
+    const char *result = expression(code, node);
+    if (result) line(code, "(void)(%s);", result);
+}
+
+static void block(Code *code, Node *node, const char *result, bool returns) {
+    for (Node *item = node->a; item; item = item->next) {
+        statement(code, item);
+        if (item->stops) return;
+    }
+    if (!node->b) return;
+    if (node->b->stops || (!result && !returns)) {
+        discard(code, node->b);
+    } else {
+        const char *value = expression(code, node->b);
+        if (returns) line(code, "return %s;", value);
+        else line(code, "%s = %s;", result, value);
+    }
+}
+
+static void conditional(Code *code, Node *node, const char *result) {
+    const char *condition = freeze(code, node->a);
+    line(code, "if (%s) {", condition);
+    code->indent++;
+    block(code, node->b, result, false);
+    code->indent--;
+    if (node->c) {
+        line(code, "} else {");
+        code->indent++;
+        if (node->c->kind == N_BLOCK) block(code, node->c, result, false);
+        else conditional(code, node->c, result);
+        code->indent--;
+    }
+    line(code, "}");
+}
+
+#ifdef HELIO_HOSTED
+HString h_f_emit_binary(HString op, int64_t type, HString left, HString right, HString message);
+HString h_f_emit_unit(HString types, HString declarations, HString functions, bool entry_int,
+                      bool internal);
+#endif
+
+static const char *binary(Code *code, Span span, int op, Type *type,
+                          const char *left, const char *right) {
+    bool arithmetic = op == '+' || op == '-' || op == '*' || op == '/' || op == '%';
+    const char *message = type->kind == T_INT && arithmetic ?
+        trap(code, span, op == '/' || op == '%' ? "integer division by zero or overflow" : "integer overflow") : "";
+    const char *operator = spelling(op);
+#ifdef HELIO_HOSTED
+    return h_f_emit_binary(h_string(operator, strlen(operator)), type->kind,
+        h_string(left, strlen(left)), h_string(right, strlen(right)),
+        h_string(message, strlen(message))).data;
+#else
+    if (type->kind == T_INT && arithmetic) {
+        const char *helper = op == '+' ? "add" : op == '-' ? "sub" : op == '*' ? "mul" :
+                             op == '/' ? "div" : "mod";
+        return format("h_%s(%s, %s, %s)", helper, left, right, message);
+    }
+    if (type->kind == T_STRING) {
+        if (op == '+') return format("h_concat(%s, %s)", left, right);
+        return format("(h_compare(%s, %s) %s 0)", left, right, operator);
+    }
+    return format("(%s %s %s)", left, operator, right);
+#endif
+}
+
+static const char *index_expression(Code *code, Node *node, const char *array) {
+    const char *index = expression(code, node->b);
+    const char *message = trap(code, node->span, "array index out of bounds");
+    return format("(%s).items[h_index(%s, %" PRId64 ", %s)]",
+                  array, index, node->a->type->length, message);
+}
+
+static const char *place(Code *code, Node *node) {
+    if (node->kind == N_NAME) return symbol_name(node->symbol);
+    const char *base = place(code, node->a);
+    if (node->kind == N_FIELD) return format("(%s).%s", base, field_name(node->span));
+    const char *selected = index_expression(code, node, base);
+    const char *address = temp(code);
+    line(code, "%s *%s = &(%s);", c_type(node->type), address, selected);
+    return format("*%s", address);
+}
+
+static const char *call(Code *code, Node *node) {
+    Buffer args = {0};
+    const char *name = function_name(node->function);
+    if (node->function->native && (strcmp(name, "print") == 0 || strcmp(name, "println") == 0)) {
+        static const char *suffixes[] = {"", "int", "float", "bool", "string"};
+        const char *arg = expression(code, node->a);
+        line(code, "h_print_%s(%s);", suffixes[node->a->type->kind], arg);
+        if (strcmp(name, "println") == 0) line(code, "h_newline();");
+        return NULL;
+    }
+    for (Node *arg = node->a; arg; arg = arg->next) {
+        const char *value = freeze(code, arg);
+        append(&args, "%s%s", args.len ? ", " : "", value);
+    }
+    const char *invocation = format("%s(%s)", name, args.data ? args.data : "");
+    if (node->type->kind != T_VOID) return save(code, node->type, invocation);
+    line(code, "%s;", invocation);
+    return NULL;
+}
+
+static const char *expression(Code *code, Node *node) {
+    switch (node->kind) {
+    case N_INT: {
+        if (node->op == '-') return "INT64_MIN";
+        const char *digits = node->span.data;
+        size_t len = node->span.len;
+        while (len > 1 && *digits == '0') { digits++; len--; }
+        return format("INT64_C(%.*s)", (int)len, digits);
+    }
+    case N_REAL: return format("%a", strtod(node->span.data, NULL));
+    case N_BOOL: return node->op == TRUE ? "true" : "false";
+    case N_STRING: return string_literal(node->span);
+    case N_NAME: return symbol_name(node->symbol);
+    case N_CALL: return call(code, node);
+    case N_UNARY: {
+        const char *value = expression(code, node->a);
+        if (node->op == '-' && node->type->kind == T_INT)
+            return binary(code, node->span, '-', node->type, "INT64_C(0)", value);
+        return format("(%s%s)", spelling(node->op), value);
+    }
+    case N_BINARY: {
+        const char *left = freeze(code, node->a);
+        if (node->op == AND || node->op == OR) {
+            line(code, "if (%s%s) {", node->op == OR ? "!" : "", left);
+            code->indent++;
+            const char *right = expression(code, node->b);
+            line(code, "%s = %s;", left, right);
+            code->indent--;
+            line(code, "}");
+            return left;
+        }
+        const char *right = freeze(code, node->b);
+        return binary(code, node->span, node->op, node->a->type, left, right);
+    }
+    case N_ASSIGN: {
+        const char *target = place(code, node->a);
+        const char *address = temp(code);
+        line(code, "%s *%s = &(%s);", c_type(node->type), address, target);
+        const char *old = NULL;
+        if (node->op != '=') old = save(code, node->type, format("*%s", address));
+        const char *value = expression(code, node->b);
+        if (old) value = binary(code, node->span, node->op == ADD_EQ ? '+' : '-', node->type, old, value);
+        line(code, "*%s = %s;", address, value);
+        return format("*%s", address);
+    }
+    case N_ARRAY: case N_STRUCT: {
+        const char *result = save(code, node->type, "{0}");
+        unsigned index = 0;
+        for (Node *item = node->a; item; item = item->next) {
+            if (node->kind == N_ARRAY) {
+                const char *value = expression(code, item);
+                line(code, "%s.items[%u] = %s;", result, index++, value);
+            } else {
+                const char *value = expression(code, item->a);
+                line(code, "%s.%s = %s;", result, field_name(item->span), value);
+            }
+        }
+        return result;
+    }
+    case N_INDEX: {
+        const char *array = freeze(code, node->a);
+        return index_expression(code, node, array);
+    }
+    case N_FIELD:
+        if (node->a->type->kind == T_ARRAY) {
+            discard(code, node->a);
+            return format("INT64_C(%" PRId64 ")", node->a->type->length);
+        } else {
+            const char *base = expression(code, node->a);
+            return format("(%s).%s", base, field_name(node->span));
+        }
+    case N_IF_STMT:
+        conditional(code, node, NULL);
+        return NULL;
+    case N_IF_EXPR: {
+        const char *result = NULL;
+        if (node->type->kind != T_VOID) result = save(code, node->type, "{0}");
+        conditional(code, node, result);
+        return result;
+    }
+    default:
+        h_fail("internal error: expected expression in codegen");
+        return NULL;
+    }
+}
+
+static Loop loop_labels(Code *code) {
+    const char *id = temp(code);
+    return (Loop){.exit_label = format("%s_exit", id), .step_label = format("%s_step", id)};
+}
+
+static void loop_body(Code *code, Node *body, Loop *loop) {
+    Loop *outer = code->loop;
+    code->loop = loop;
+    block(code, body, NULL, false);
+    code->loop = outer;
+    if (loop->continues) line(code, "%s: ;", loop->step_label);
+    code->indent--;
+    line(code, "}");
+    if (loop->breaks) line(code, "%s: ;", loop->exit_label);
+}
+
+static void statement(Code *code, Node *node) {
+    switch (node->kind) {
+    case N_BIND: {
+        const char *initial = expression(code, node->a);
+        const char *name = symbol_name(node->symbol);
+        line(code, "%s%s %s = %s;", node->mutable ? "" : "const ", c_type(node->symbol->type), name, initial);
+        line(code, "(void)%s;", name);
+        break;
+    }
+    case N_EXPR: discard(code, node->a); break;
+    case N_IF_STMT: conditional(code, node, NULL); break;
+    case N_BLOCK:
+        line(code, "{");
+        code->indent++;
+        block(code, node, NULL, false);
+        code->indent--;
+        line(code, "}");
+        break;
+    case N_LOOP: {
+        line(code, "for (;;) {");
+        code->indent++;
+        const char *condition = freeze(code, node->a);
+        line(code, "if (!(%s)) break;", condition);
+        Loop loop = loop_labels(code);
+        loop_body(code, node->c, &loop);
+        break;
+    }
+    case N_RANGE: {
+        const char *first = freeze(code, node->a);
+        const char *last = freeze(code, node->b);
+        const char *index = symbol_name(node->symbol);
+        line(code, "for (int64_t %s = %s; %s < %s; ++%s) {", index, first, index, last, index);
+        code->indent++;
+        Loop loop = loop_labels(code);
+        loop_body(code, node->c, &loop);
+        break;
+    }
+    case N_BREAK:
+        code->loop->breaks = true;
+        line(code, "goto %s;", code->loop->exit_label);
+        break;
+    case N_CONTINUE:
+        code->loop->continues = true;
+        line(code, "goto %s;", code->loop->step_label);
+        break;
+    case N_RETURN: {
+        const char *value = node->a ? expression(code, node->a) : NULL;
+        if (value) line(code, "return %s;", value);
+        else line(code, "return;");
+        break;
+    }
+    default: h_fail("internal error: expected statement in codegen");
+    }
+}
+
+static Symbol *parameter_symbol(Function *function, Span name) {
+    for (Symbol *symbol = function->symbols; symbol; symbol = symbol->next)
+        if (same(symbol->name, name)) return symbol;
+    h_fail("internal error: missing C parameter");
+    return NULL;
+}
+
+static void signature(Buffer *out, Function *function) {
+    append(out, "%s %s(", c_type(function->result), function_name(function));
+    if (!function->params) append(out, "void");
+    for (Field *param = function->params; param; param = param->next) {
+        Symbol *symbol = parameter_symbol(function, param->name);
+        append(out, "%s%s %s", param == function->params ? "" : ", ",
+               c_type(param->type), symbol_name(symbol));
+    }
+    append(out, ")");
+}
+
+void generate(Program *program, Buffer *output) {
+    Buffer types = {0}, declarations = {0}, functions = {0};
+    Type **ordered = allocate(((size_t)program->order + 1) * sizeof(*ordered));
+    for (Type *type = program->types; type; type = type->next) ordered[type->order] = type;
+    for (int i = 1; i <= program->order; i++) {
+        Type *type = ordered[i];
+        append(&types, "typedef struct {\n");
+        if (type->kind == T_ARRAY)
+            append(&types, "    %s items[%" PRId64 "];\n", c_type(type->element), type->length);
+        else for (Field *field = type->fields; field; field = field->next)
+            append(&types, "    %s %s;\n", c_type(field->type), field_name(field->name));
+        append(&types, "} %s;\n\n", c_type(type));
+    }
+    Code code = {.program = program, .out = &functions, .indent = 1};
+    for (Function *function = program->functions; function; function = function->next) {
+        if (!function->body) continue;
+        signature(&declarations, function);
+        append(&declarations, ";\n");
+
+        signature(&functions, function);
+        append(&functions, " {\n");
+        for (Symbol *symbol = function->symbols; symbol; symbol = symbol->next)
+            line(&code, "(void)%s;", symbol_name(symbol));
+        block(&code, function->body, NULL, function->result->kind != T_VOID);
+        append(&functions, "}\n\n");
+    }
+    bool entry_int = program->entry->result->kind == T_INT;
+#ifdef HELIO_HOSTED
+    HString unit = h_f_emit_unit(h_string(types.data ? types.data : "", types.len),
+        h_string(declarations.data, declarations.len), h_string(functions.data, functions.len),
+        entry_int, program->internal);
+    append(output, "%s", unit.data);
+#else
+    append(output, "#include \"helio_rt.h\"\n");
+    if (program->internal) append(output, "#include \"helio_host.h\"\n");
+    append(output, "\n%s%s\n%s", types.data ? types.data : "", declarations.data, functions.data);
+    append(output, "int main(int argc, char **argv) {\n    h_start(argc, argv);\n");
+    if (entry_int) append(output, "    return h_status(h_f_main());\n");
+    else append(output, "    h_f_main();\n    return 0;\n");
+    append(output, "}\n");
+#endif
+}
