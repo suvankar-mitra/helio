@@ -54,6 +54,11 @@ rules and guided recipes, see the [keyword reference](../keywords-reference.md),
 | [arena_allocation_and_owned_moves.hlo](memory/arena_allocation_and_owned_moves.hlo) | Runtime-sized `alloc`, single evaluation of the initializer, checked reads and writes, and moves through bindings, assignment, and calls. |
 | [read_only_views_and_subslices.hlo](memory/read_only_views_and_subslices.hlo) | `slice` on buffers and views, empty views, checked indexing, and aliasing across a write or move. |
 | [arena_lifetimes_and_scope_exits.hlo](memory/arena_lifetimes_and_scope_exits.hlo) | Arena teardown on fallthrough, `return`, `break`, and `continue`, and returning a copied element. |
+| [arena-associated-returns.hlo](memory/arena-associated-returns.hlo) | Allocating into a caller capability and returning an `owned` handle with an explicit arena contract. |
+| [arena-associated-parameters.hlo](memory/arena-associated-parameters.hlo) | Passing a view as an ordinary, non-owning function parameter. |
+| [transitive-arena-allocation.hlo](memory/transitive-arena-allocation.hlo) | Propagating an arena-associated owned result through a helper call. |
+| [multiple-arena-capabilities.hlo](memory/multiple-arena-capabilities.hlo) | Allocating through two independent caller arenas while returning storage from the declared one. |
+| [multiple-arena-aliases.hlo](memory/multiple-arena-aliases.hlo) | Passing the same arena to multiple capability parameters safely. |
 
 ## Recoverable errors
 

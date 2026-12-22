@@ -29,6 +29,8 @@ in suggested implementation order.
 - [x] Lexical arenas with deterministic teardown and runtime-sized buffers.
 - [x] Move-only `owned[T]`, bounds-checked read-only `view[T]`, and compile-time
   checks for moves and arena escapes.
+- [x] Caller-provided arena capabilities and explicit `in arena_parameter`
+  provenance contracts for arena-backed function returns.
 - [x] Standard output, command-line arguments, exit status, and whole-file
   reads and writes.
 - [x] `import math;` with basic integer helpers, floating-point math, and the
@@ -57,6 +59,8 @@ in suggested implementation order.
 - [ ] **Reusable mutable buffers.** Let a helper update caller-owned storage
   without consuming it, with the same bounds and scope checks. Provide a simple
   growable array for inputs whose size is unknown up front.
+- [ ] **Arena relocation and transferable arena owners.** These require a distinct
+  owner handle and out-of-order-safe teardown; neither is accepted yet.
 - [ ] **Scoped temporary text.** Provide a way to build text whose storage is
   reclaimed at scope exit. Concatenation and interpolation currently retain
   their allocations until the program exits.

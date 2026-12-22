@@ -1,0 +1,12 @@
+func fill(first: arena, second: arena) -> owned[int] in first {
+    val temporary = alloc(second, 1, 4);
+    alloc(first, 3, temporary[0] + 1);
+}
+
+func main() {
+    arena memory {
+        val values = fill(memory, memory);
+        println(values.len);
+        println(values[2]);
+    }
+}

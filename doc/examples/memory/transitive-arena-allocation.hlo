@@ -1,0 +1,11 @@
+func allocate(memory: arena) -> owned[int] in memory {
+    alloc(memory, 1, 42);
+}
+
+func prepare(memory: arena) -> owned[int] in memory {
+    allocate(memory);
+}
+
+func main() {
+    arena memory { println(prepare(memory)[0]); }
+}

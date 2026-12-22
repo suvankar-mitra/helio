@@ -82,7 +82,7 @@ cannot be reused.
 **Syntax**
 
 ```text
-func name "(" [Param {"," Param} [","]] ")" ["->" Type] Block
+func name "(" [Param {"," Param} [","]] ")" ["->" Type ["in" name]] Block
 Param = name ":" Type ["=" Expr]
 ```
 
@@ -92,7 +92,11 @@ Param = name ":" Type ["=" Expr]
 have type `void`. The default result is `void`. A non-void function must explicitly
 return or supply a correctly typed final expression ending in `;` on each path
 that reaches the end.
-Scoped types are allowed as parameters but cannot be result types.
+Arena capabilities may be parameters when a function needs to allocate. Scoped
+parameters remain ordinary `owned[T]` or `view[T]` handles. A scoped **result** has
+an explicit provenance contract, for example `-> owned[int] in memory`, where
+`memory` is an `arena` parameter. The contract is checked at each call and does not
+transfer or destroy the arena.
 
 **Minimal example**
 

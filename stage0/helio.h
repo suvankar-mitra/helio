@@ -49,6 +49,9 @@ struct Field {
     Field *next;
     Node *default_value;
     size_t param_index;
+    /* Reserved for compiler-internal provenance relations. */
+    Span lifetime_name;
+    Field *lifetime;
 #ifdef HELIO_HOSTED
     int64_t check_handle;
 #endif
@@ -74,6 +77,7 @@ struct Node {
     Span name;
     int op;
     int64_t origin_depth;
+    Symbol *arena;
     bool mutable, stops;
 #ifdef HELIO_HOSTED
     int64_t check_handle;
@@ -86,6 +90,7 @@ struct Symbol {
     unsigned id;
     Symbol *next;
     int64_t scope_depth, origin_depth;
+    Symbol *arena;
     bool moved;
 #ifdef HELIO_HOSTED
     int64_t check_handle;
@@ -100,6 +105,9 @@ struct Function {
     Node *body;
     const char *native;
     bool math_private;
+    /* The parameter named by a scoped result's `in` clause. */
+    Span result_lifetime_name;
+    Field *result_lifetime;
     Function *next;
 };
 

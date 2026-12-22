@@ -74,13 +74,21 @@ check uses the enclosing context for those expressions. Allocate in the loop
 body when each iteration needs a handle to consume. To reuse a buffer across
 iterations, keep its handle live and use indexing or pass a view.
 
-The checker uses lexical scope depth to reject storing an arena-backed value
+The checker uses lexical scope depth and arena identity to reject storing an arena-backed value
 in a binding that could outlive its arena. For example, assigning a view from
 an inner arena to a variable declared in an outer arena fails with
 `scoped value would escape its arena`. Owned handles and views can be
 parameters, but cannot be returned or stored as array elements or struct
-fields. Return a copied element such as an `int` when the caller only needs
-the value. An arena name is only valid as the first argument to `alloc`.
+fields. A helper can return caller-owned storage when its signature says
+`func make(memory: arena) -> owned[int] in memory`: the caller's `memory`
+is exactly the arena that keeps the result alive.
+
+An `owned[T]` or `view[T]` parameter remains a normal handle; only a scoped
+return needs an `in memory` contract. Capabilities are non-owning: passing one
+never transfers, resets, or destroys the arena. `relocate` and
+transferable `owned[arena]` are intentionally not implemented; rejecting them
+preserves the runtime's deterministic stack-order teardown invariant. An arena
+name is otherwise only valid as the first argument to `alloc`.
 
 The allocation and bounds checks lower to [the C99 runtime](../../runtime/helio_rt.h).
 Generated C destroys the arenas that a scope exit leaves, including when

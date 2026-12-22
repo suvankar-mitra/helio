@@ -1,0 +1,10 @@
+func fill(destination: arena) -> owned[int] in destination {
+    alloc(destination, 3, 14);
+}
+
+func main() {
+    arena memory {
+        val values = fill(memory);
+        println(values[2]);
+    }
+}

@@ -166,6 +166,11 @@ void h_compiler_field_default(int64_t id, int64_t value) {
     field->default_value = record(value, HANDLE_NODE);
 }
 
+void h_compiler_field_lifetime(int64_t id, int64_t start, int64_t width) {
+    Field *field = record(id, HANDLE_FIELD);
+    field->lifetime_name = compiler_span(start, width);
+}
+
 void h_compiler_require_new_function(int64_t start, int64_t width) {
     require_new_function(bridge->program, compiler_span(start, width));
 }
@@ -174,11 +179,12 @@ void h_compiler_import(int64_t start, int64_t width) {
     import_module(bridge->program, compiler_span(start, width));
 }
 
-void h_compiler_function(int64_t start, int64_t width, int64_t params, int64_t result, int64_t body) {
+void h_compiler_function(int64_t start, int64_t width, int64_t params, int64_t result, int64_t lifetime, int64_t body) {
     Function *function = allocate(sizeof(*function));
     function->name = compiler_span(start, width);
     function->params = record(params, HANDLE_FIELD);
     function->result = result ? record(result, HANDLE_TYPE) : primitive(bridge->program, T_VOID);
+    if (lifetime) function->result_lifetime_name = compiler_span(lifetime >> 32, lifetime & 0xffffffffu);
     function->body = record(body, HANDLE_NODE);
     *bridge->function_tail = function;
     bridge->function_tail = &function->next;

@@ -1031,6 +1031,19 @@ positive arena-views "$suite/arena-views.hlo" 'true 2 0 0 11
 7:1.5:ready
 '
 
+positive arena-associated-returns "$examples/memory/arena-associated-returns.hlo" '14
+'
+positive arena-associated-parameters "$examples/memory/arena-associated-parameters.hlo" '9
+'
+positive transitive-arena-allocation "$examples/memory/transitive-arena-allocation.hlo" '42
+'
+positive multiple-arena-capabilities "$examples/memory/multiple-arena-capabilities.hlo" '21
+21
+'
+positive multiple-arena-aliases "$examples/memory/multiple-arena-aliases.hlo" '3
+5
+'
+
 cat > "$suite/arena-teardown.hlo" <<'PROGRAM'
 func read_before_return() -> int {
     arena first {

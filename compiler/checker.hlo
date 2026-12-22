@@ -1,5 +1,6 @@
 struct CheckContext {
     result: int;
+    function: int;
     in_loop: bool;
     scope_depth: int;
     loop_depth: int;
@@ -113,6 +114,7 @@ func check_memory_call(node: int, allocates: bool, context: CheckContext) -> int
     } else if kind != 8 && kind != 9 {
         compiler_check_error(first, "slice requires an owned handle or view");
     }
+    compiler_check_memory_provenance(node, first);
     val integer = compiler_check_primitive(1);
     check_require_type(second, check_value(second, context), integer);
     val last = check_value(third, context);
@@ -184,6 +186,7 @@ func check_call(node: int, context: CheckContext) -> int {
         }
         parameter = compiler_check_field_next(parameter);
     }
+    compiler_check_call_provenance(node);
     compiler_check_result(target);
 }
 
@@ -492,7 +495,7 @@ func check_discard(node: int, context: CheckContext) {
 }
 
 func check_inner(context: CheckContext) -> CheckContext {
-    CheckContext { result: context.result, in_loop: context.in_loop,
+    CheckContext { result: context.result, function: context.function, in_loop: context.in_loop,
         scope_depth: context.scope_depth + 1, loop_depth: context.loop_depth };
 }
 
@@ -511,7 +514,9 @@ func check_block_contents(node: int, wants_value: bool, context: CheckContext, b
         if wants_value {
             type = check_value(tail, context);
             if compiler_check_type_kind(type) == 7 { compiler_check_error(tail, "arena name can only be used by alloc"); }
-            check_escape(tail, context.scope_depth - 1);
+            if compiler_check_result_lifetime(context.function) == 0 || context.scope_depth != 1 {
+                check_escape(tail, context.scope_depth - 1);
+            }
             check_move(tail, type, context);
             compiler_check_set_origin(node, compiler_check_origin(tail));
         } else {
@@ -535,11 +540,11 @@ func check_loop(node: int, kind: string, context: CheckContext) {
     val scope = compiler_check_scope();
     val first = compiler_check_child(node, 0);
     val depth = context.scope_depth + 1;
-    val loop_context = CheckContext { result: context.result, in_loop: true,
+    val loop_context = CheckContext { result: context.result, function: context.function, in_loop: true,
         scope_depth: depth, loop_depth: depth };
     // Conditions and range bounds see the enclosing loop context.
     if kind == "loop" {
-        val condition_context = CheckContext { result: context.result, in_loop: context.in_loop,
+        val condition_context = CheckContext { result: context.result, function: context.function, in_loop: context.in_loop,
             scope_depth: context.scope_depth, loop_depth: depth };
         check_require_type(first, check_value(first, condition_context), compiler_check_primitive(3));
     } else {
@@ -576,6 +581,7 @@ func check_statement(node: int, context: CheckContext, boundary: int) {
         check_move(initializer, actual, context);
         val mutable = compiler_check_is_var(node);
         check_declare(compiler_check_bind_span(node), actual, mutable, node, boundary);
+        compiler_check_bind_provenance(node, initializer);
         val origin = if mutable && compiler_check_is_scoped(actual) { context.scope_depth; } else { compiler_check_origin(initializer); };
         compiler_check_lifetime(context.scope_depth, origin);
     } else if kind == "expr" {
@@ -592,7 +598,11 @@ func check_statement(node: int, context: CheckContext, boundary: int) {
     } else if kind == "return" {
         val expression = compiler_check_child(node, 0);
         val actual = if expression == 0 { compiler_check_primitive(0); } else { check_value(expression, context); };
-        if expression != 0 { check_escape(expression, 0); }
+        if expression != 0 {
+            if compiler_check_result_lifetime(context.function) != 0 {
+                compiler_check_return_arena(expression, context.function);
+            } else { check_escape(expression, 0); }
+        }
         check_require_type(node, actual, context.result);
         compiler_check_set_stops(node, true);
     } else {
@@ -643,10 +653,10 @@ func check_constant(node: int) {
 
 func check_defaults(function: int) {
     val result = compiler_check_result(function);
-    if compiler_check_is_scoped(result) {
+    if compiler_check_is_scoped(result) && compiler_check_result_lifetime(function) == 0 {
         compiler_check_span_error(compiler_check_function_span(function), "cannot return a scoped value");
     }
-    val context = CheckContext { result: result, in_loop: false, scope_depth: 1, loop_depth: 0 };
+    val context = CheckContext { result: result, function: function, in_loop: false, scope_depth: 1, loop_depth: 0 };
     var parameter = compiler_check_params(function);
     for parameter != 0 {
         val expression = compiler_check_default(parameter);
@@ -671,13 +681,14 @@ func check_function(function: int) {
 
     val body = compiler_check_body(function);
     val result = compiler_check_result(function);
-    val context = CheckContext { result: result, in_loop: false, scope_depth: 1, loop_depth: 0 };
+    val context = CheckContext { result: result, function: function, in_loop: false, scope_depth: 1, loop_depth: 0 };
     val wants_value = compiler_check_type_kind(result) != 0;
     val actual = check_block_contents(body, wants_value, context, boundary);
     if wants_value && !compiler_check_stops(body) {
         val tail = compiler_check_child(body, 1);
         if tail == 0 { compiler_check_span_error(compiler_check_function_span(function), "missing return value"); }
         check_require_type(tail, actual, result);
+        if compiler_check_result_lifetime(function) != 0 { compiler_check_return_arena(tail, function); }
     }
     compiler_check_restore_scope(boundary);
 }

@@ -1,0 +1,14 @@
+func populate(left: arena, right: arena) -> owned[int] in right {
+    val scratch = alloc(left, 2, 3);
+    alloc(right, 2, 21);
+}
+
+func main() {
+    arena short_lived {
+        arena retained {
+            val values = populate(short_lived, retained);
+            println(values[0]);
+            println(values[1]);
+        }
+    }
+}

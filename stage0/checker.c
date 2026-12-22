@@ -94,9 +94,10 @@ void install_builtins(Program *p) {
         {"compiler_field", "h_compiler_field", T_INT, 3, {T_INT, T_INT, T_INT}, true},
         {"compiler_field_link", "h_compiler_field_link", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_field_default", "h_compiler_field_default", T_VOID, 2, {T_INT, T_INT}, true},
+        {"compiler_field_lifetime", "h_compiler_field_lifetime", T_VOID, 3, {T_INT, T_INT, T_INT}, true},
         {"compiler_require_new_function", "h_compiler_require_new_function", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_import", "h_compiler_import", T_VOID, 2, {T_INT, T_INT}, true},
-        {"compiler_function", "h_compiler_function", T_VOID, 5, {T_INT, T_INT, T_INT, T_INT, T_INT}, true},
+        {"compiler_function", "h_compiler_function", T_VOID, 6, {T_INT, T_INT, T_INT, T_INT, T_INT}, true},
         {"compiler_check_kind", "h_compiler_check_kind", T_STRING, 1, {T_INT}, true},
         {"compiler_check_child", "h_compiler_check_child", T_INT, 2, {T_INT, T_INT}, true},
         {"compiler_check_text", "h_compiler_check_text", T_STRING, 1, {T_INT}, true},
@@ -115,15 +116,24 @@ void install_builtins(Program *p) {
         {"compiler_check_array", "h_compiler_check_array", T_INT, 3, {T_INT, T_INT, T_INT}, true},
         {"compiler_check_math_constant", "h_compiler_check_math_constant", T_BOOL, 1, {T_INT}, true},
         {"compiler_check_binding", "h_compiler_check_binding", T_INT, 1, {T_INT}, true},
+        {"compiler_check_set_provenance", "h_compiler_check_set_provenance", T_VOID, 2, {T_INT, T_INT}, true},
+        {"compiler_check_bind_provenance", "h_compiler_check_bind_provenance", T_VOID, 2, {T_INT, T_INT}, true},
+        {"compiler_check_memory_provenance", "h_compiler_check_memory_provenance", T_VOID, 2, {T_INT, T_INT}, true},
+        {"compiler_check_require_parameter_arena", "h_compiler_check_require_parameter_arena", T_VOID, 3, {T_INT, T_INT, T_INT}, true},
+        {"compiler_check_call_provenance", "h_compiler_check_call_provenance", T_VOID, 1, {T_INT}, true},
+        {"compiler_check_return_arena", "h_compiler_check_return_arena", T_VOID, 2, {T_INT, T_INT}, true},
+        {"compiler_check_parameter_provenance", "h_compiler_check_parameter_provenance", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_check_mutable", "h_compiler_check_mutable", T_BOOL, 1, {T_INT}, true},
         {"compiler_check_target", "h_compiler_check_target", T_INT, 1, {T_INT}, true},
         {"compiler_check_params", "h_compiler_check_params", T_INT, 1, {T_INT}, true},
         {"compiler_check_result", "h_compiler_check_result", T_INT, 1, {T_INT}, true},
+        {"compiler_check_result_lifetime", "h_compiler_check_result_lifetime", T_INT, 1, {T_INT}, true},
         {"compiler_check_native", "h_compiler_check_native", T_BOOL, 1, {T_INT}, true},
         {"compiler_check_fields", "h_compiler_check_fields", T_INT, 1, {T_INT}, true},
         {"compiler_check_field_next", "h_compiler_check_field_next", T_INT, 1, {T_INT}, true},
         {"compiler_check_field_type", "h_compiler_check_field_type", T_INT, 1, {T_INT}, true},
         {"compiler_check_field_name", "h_compiler_check_field_name", T_STRING, 1, {T_INT}, true},
+        {"compiler_check_field_lifetime", "h_compiler_check_field_lifetime", T_INT, 1, {T_INT}, true},
         {"compiler_check_default", "h_compiler_check_default", T_INT, 1, {T_INT}, true},
         {"compiler_check_argument", "h_compiler_check_argument", T_INT, 2, {T_INT, T_INT}, true},
         {"compiler_check_bind_argument", "h_compiler_check_bind_argument", T_VOID, 3, {T_INT, T_INT, T_INT}, true},
@@ -265,6 +275,7 @@ static Symbol *bind(Check *ctx, Span name, Type *type, bool mutable) {
     *symbol = (Symbol){.name = name, .type = type, .mutable = mutable,
                        .id = ++ctx->program->symbol_id, .next = ctx->scope,
                        .scope_depth = ctx->scope_depth};
+    if (type->kind == T_ARENA) symbol->arena = symbol;
     ctx->scope = symbol;
     return symbol;
 }
@@ -300,7 +311,8 @@ static Type *block_type(Check *ctx, Node *block, bool function_body, bool wants_
             type = value(&inner, block->b);
             if (type->kind == T_ARENA)
                 error(ctx->program, block->b->span, "arena name can only be used by alloc");
-            check_escape(&inner, block->b, inner.scope_depth - 1);
+            if (!(function_body && ctx->function->result_lifetime))
+                check_escape(&inner, block->b, inner.scope_depth - 1);
             move_value(&inner, block->b, type);
             block->origin_depth = block->b->origin_depth;
         } else if (block->b->kind == N_IF_EXPR || block->b->kind == N_MATCH_EXPR) {
@@ -496,7 +508,60 @@ void h_compiler_check_restore_moves(HString bits, bool merge) {
 int64_t h_compiler_check_binding(int64_t handle) {
     Node *node = check_record(handle, HANDLE_NODE);
     node->symbol = lookup(current_check()->scope, NULL, node->span);
+    if (node->symbol) node->arena = node->symbol->arena;
     return node->symbol ? type_id(node->symbol->type) : 0;
+}
+
+/* Compile-time identity, separate from scope depth for sibling arenas. */
+void h_compiler_check_set_provenance(int64_t node_handle, int64_t source_handle) {
+    Node *node = check_record(node_handle, HANDLE_NODE);
+    Node *source = check_record(source_handle, HANDLE_NODE);
+    node->arena = source->arena;
+}
+void h_compiler_check_bind_provenance(int64_t owner_handle, int64_t source_handle) {
+    Node *owner = check_record(owner_handle, HANDLE_NODE);
+    Node *source = check_record(source_handle, HANDLE_NODE);
+    if (owner->symbol) owner->symbol->arena = source->arena;
+}
+void h_compiler_check_memory_provenance(int64_t node_handle, int64_t arena_handle) {
+    Node *node = check_record(node_handle, HANDLE_NODE);
+    Node *arena = check_record(arena_handle, HANDLE_NODE);
+    node->arena = arena->arena;
+}
+void h_compiler_check_require_parameter_arena(int64_t node_handle, int64_t parameter_handle,
+                                              int64_t arena_argument_handle) {
+    Node *node = check_record(node_handle, HANDLE_NODE);
+    Field *parameter = check_record(parameter_handle, HANDLE_FIELD);
+    Node *arena_argument = check_record(arena_argument_handle, HANDLE_NODE);
+    if (parameter->lifetime && node->arena != arena_argument->arena)
+        error(current_check()->program, node->span, "value is not associated with required arena '%.*s'",
+              (int)parameter->lifetime->name.len, parameter->lifetime->name.data);
+}
+void h_compiler_check_call_provenance(int64_t call_handle) {
+    Node *call = check_record(call_handle, HANDLE_NODE);
+    if (!call->function->result_lifetime) return;
+    Node *argument = bound_argument(call, call->function->result_lifetime);
+    if (!argument) h_fail("internal error: missing arena argument");
+    call->arena = argument->arena;
+}
+void h_compiler_check_return_arena(int64_t expression_handle, int64_t function_handle) {
+    Node *expression = check_record(expression_handle, HANDLE_NODE);
+    Function *function = check_record(function_handle, HANDLE_FUNCTION);
+    Symbol *wanted = function->result_lifetime ?
+        lookup(current_check()->scope, NULL, function->result_lifetime->name) : NULL;
+    if (!wanted || expression->arena != wanted->arena)
+        error(current_check()->program, expression->span,
+              "returned value is not valid for the declared arena '%.*s'",
+              function->result_lifetime ? (int)function->result_lifetime->name.len : 0,
+              function->result_lifetime ? function->result_lifetime->name.data : "");
+}
+void h_compiler_check_parameter_provenance(int64_t parameter_handle, int64_t arena_handle) {
+    Field *parameter = check_record(parameter_handle, HANDLE_FIELD);
+    Field *arena = check_record(arena_handle, HANDLE_FIELD);
+    Symbol *value = lookup(current_check()->scope, NULL, parameter->name);
+    Symbol *capability = lookup(current_check()->scope, NULL, arena->name);
+    if (!value || !capability) h_fail("internal error: missing parameter provenance");
+    value->arena = capability->arena;
 }
 
 bool h_compiler_check_math_constant(int64_t handle) {
@@ -525,6 +590,11 @@ int64_t h_compiler_check_result(int64_t handle) {
     return type_id(function->result);
 }
 
+int64_t h_compiler_check_result_lifetime(int64_t handle) {
+    Function *function = check_record(handle, HANDLE_FUNCTION);
+    return field_id(function->result_lifetime);
+}
+
 bool h_compiler_check_native(int64_t handle) {
     Function *function = check_record(handle, HANDLE_FUNCTION);
     return function->native != NULL;
@@ -548,6 +618,11 @@ int64_t h_compiler_check_field_type(int64_t handle) {
 HString h_compiler_check_field_name(int64_t handle) {
     Field *field = check_record(handle, HANDLE_FIELD);
     return h_string(field->name.data ? field->name.data : "", field->name.len);
+}
+
+int64_t h_compiler_check_field_lifetime(int64_t handle) {
+    Field *field = check_record(handle, HANDLE_FIELD);
+    return field_id(field->lifetime);
 }
 
 int64_t h_compiler_check_default(int64_t handle) {
@@ -613,6 +688,7 @@ void h_compiler_check_declare(int64_t handle, int64_t type, bool mutable, int64_
         .name = *name, .type = binding_type, .mutable = mutable,
         .id = ++ctx->program->symbol_id, .next = ctx->scope
     };
+    if (binding_type->kind == T_ARENA) symbol->arena = symbol;
     ctx->scope = symbol;
     if (owner) {
         Node *node = check_record(owner, HANDLE_NODE);
@@ -763,6 +839,7 @@ static Type *memory_call(Check *ctx, Node *node, bool allocates) {
     require_type(ctx, second->span, value(ctx, second), integer_type);
     Type *last = value(ctx, third);
     node->origin_depth = first->origin_depth;
+    node->arena = first->arena;
     if (allocates) {
         if (last->kind == T_VOID || type_is_scoped(last))
             error(p, third->span, "buffer element must be a value type");
@@ -817,6 +894,16 @@ static Type *call(Check *ctx, Node *node) {
         }
         bind_argument(node, parameter, NULL);
     }
+    for (Field *parameter = target->params; parameter; parameter = parameter->next) {
+        if (!parameter->lifetime) continue;
+        Node *argument = bound_argument(node, parameter);
+        Node *arena = bound_argument(node, parameter->lifetime);
+        if (argument->arena != arena->arena)
+            error(p, argument->span, "value is not associated with required arena '%.*s'",
+                  (int)parameter->lifetime->name.len, parameter->lifetime->name.data);
+    }
+    if (target->result_lifetime)
+        node->arena = bound_argument(node, target->result_lifetime)->arena;
     return target->result;
 }
 
@@ -891,6 +978,7 @@ static Type *value(Check *ctx, Node *node) {
                   node->symbol->type->kind == T_OWNED ? "owned handle" : "tagged value",
                   (int)node->span.len, node->span.data);
         node->origin_depth = node->symbol->origin_depth;
+        node->arena = node->symbol->arena;
         type = node->symbol->type;
         break;
     case N_CALL:
@@ -985,6 +1073,7 @@ static void statement(Check *ctx, Node *node) {
         if (node->annotation) require_type(ctx, node->a->span, actual, node->annotation);
         move_value(ctx, node->a, actual);
         node->symbol = bind(ctx, node->span, actual, node->mutable);
+        node->symbol->arena = node->a->arena;
         node->symbol->origin_depth = node->mutable && type_is_scoped(actual) ?
             ctx->scope_depth : node->a->origin_depth;
         break;
@@ -1039,7 +1128,15 @@ static void statement(Check *ctx, Node *node) {
         break;
     case N_RETURN: {
         Type *actual = node->a ? value(ctx, node->a) : primitive(p, T_VOID);
-        if (node->a) check_escape(ctx, node->a, 0);
+        if (node->a) {
+            if (ctx->function->result_lifetime) {
+                Symbol *wanted = lookup(ctx->scope, NULL, ctx->function->result_lifetime->name);
+                if (node->a->arena != wanted->arena)
+                    error(p, node->a->span, "returned value is not valid for the declared arena '%.*s'",
+                          (int)ctx->function->result_lifetime->name.len,
+                          ctx->function->result_lifetime->name.data);
+            } else check_escape(ctx, node->a, 0);
+        }
         require_type(ctx, node->span, actual, ctx->function->result);
         node->stops = true;
         break;
@@ -1063,6 +1160,29 @@ static void order_type(Program *p, Type *type, unsigned depth) {
     }
     else for (Field *field = type->fields; field; field = field->next) order_type(p, field->type, depth + 1);
     type->order = ++p->order;
+}
+
+static void resolve_lifetimes(Program *p, Function *function) {
+    for (Field *field = function->params; field; field = field->next) {
+        if (!field->lifetime_name.data) continue;
+        for (Field *candidate = function->params; candidate; candidate = candidate->next)
+            if (same(candidate->name, field->lifetime_name)) field->lifetime = candidate;
+        if (!field->lifetime || field->lifetime->type->kind != T_ARENA)
+            error(p, field->lifetime_name, "lifetime association must name an arena parameter");
+        if (!type_is_scoped(field->type))
+            error(p, field->name, "only arena-backed parameters may use an in clause");
+    }
+    if (!function->result_lifetime_name.data) {
+        if (type_is_scoped(function->result) && !function->result_lifetime)
+            error(p, function->name, "cannot return a scoped value");
+        return;
+    }
+    for (Field *candidate = function->params; candidate; candidate = candidate->next)
+        if (same(candidate->name, function->result_lifetime_name)) function->result_lifetime = candidate;
+    if (!function->result_lifetime || function->result_lifetime->type->kind != T_ARENA)
+        error(p, function->result_lifetime_name, "return lifetime must name an arena parameter");
+    if (!type_is_scoped(function->result))
+        error(p, function->name, "only arena-backed return types may use an in clause");
 }
 
 #ifndef HELIO_HOSTED
@@ -1124,13 +1244,14 @@ void check(Program *p) {
 
     // Validate defaults once in an empty scope before any body can use them.
     for (Function *function = p->functions; function; function = function->next) {
+        resolve_lifetimes(p, function);
         for (Field *field = function->params; field; field = field->next)
             field->param_index = function->param_count++;
         if (!function->body) continue;
 #ifdef HELIO_HOSTED
         h_f_check_defaults(host_handle(check_handles(), function, HANDLE_FUNCTION));
 #else
-        if (type_is_scoped(function->result))
+        if (type_is_scoped(function->result) && !function->result_lifetime)
             error(p, function->name, "cannot return a scoped value");
         Check defaults = {.program = p, .function = function, .scope_depth = 1};
         for (Field *field = function->params; field; field = field->next) {
@@ -1150,12 +1271,22 @@ void check(Program *p) {
         for (Field *field = function->params; field; field = field->next) {
             Symbol *symbol = bind(&ctx, field->name, field->type, false);
             if (type_is_scoped(field->type)) symbol->origin_depth = 1;
+            if (field->lifetime) {
+                Symbol *arena = lookup(ctx.scope, NULL, field->lifetime->name);
+                symbol->arena = arena->arena;
+            }
         }
         function->symbols = ctx.scope;
         Type *result = block_type(&ctx, function->body, true, function->result->kind != T_VOID);
         if (!function->body->stops && function->result->kind != T_VOID) {
             if (!function->body->b) error(p, function->name, "missing return value");
             require_type(&ctx, function->body->b->span, result, function->result);
+            if (function->result_lifetime) {
+                Symbol *arena = lookup(ctx.scope, NULL, function->result_lifetime->name);
+                if (function->body->b->arena != arena->arena)
+                    error(p, function->body->b->span, "returned value is not valid for the declared arena '%.*s'",
+                          (int)function->result_lifetime->name.len, function->result_lifetime->name.data);
+            }
         }
 #endif
     }

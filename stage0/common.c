@@ -106,6 +106,7 @@ void init_program(Program *p) {
 }
 
 Type *named_type(Program *p, Span name) {
+    if (same(p->arena_type.name, name)) return &p->arena_type;
     for (int i = T_VOID; i <= T_STRING; i++)
         if (same(p->primitives[i].name, name)) return &p->primitives[i];
     for (Type *type = p->types; type; type = type->next)

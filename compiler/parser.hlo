@@ -68,7 +68,7 @@ func parse_integer(source: string, token: LexToken, allow_min: bool) -> int {
 
 func parse_type(source: string) -> int {
     if !parse_at("[") {
-        val name = parse_expect(source, "identifier");
+        val name = if parse_at("arena") { parse_advance(source); } else { parse_expect(source, "identifier"); };
         val text = compiler_text_slice(source, name.start, name.start + name.width);
         val option = text == "option";
         val result = text == "result";
@@ -480,8 +480,16 @@ func parse_source(source: string) {
             parse_expect(source, "(");
             val params = parse_fields(source, ")", false);
             val result = if parse_accept(source, "->") { parse_type(source); } else { 0; };
+            var lifetime_start = 0;
+            var lifetime_width = 0;
+            if parse_accept(source, "in") {
+                val capability = parse_expect(source, "identifier");
+                lifetime_start = capability.start;
+                lifetime_width = capability.width;
+            }
             val body = parse_block(source);
-            compiler_function(name.start, name.width, params, result, body);
+            compiler_function(name.start, name.width, params, result,
+                lifetime_start * 4294967296 + lifetime_width, body);
         } else {
             parse_error(parse_current(), "expected func or struct declaration");
         }

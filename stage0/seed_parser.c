@@ -147,7 +147,9 @@ static uint64_t integer(Program *p, Span span, uint64_t limit) {
 
 static Type *parse_type(Program *p) {
     if (!accept(p, '[')) {
-        Span name = expect(p, ID);
+        Span name;
+        if (at(p, ARENA)) { name = p->current.span; advance(p); }
+        else name = expect(p, ID);
         bool owned = is(name, "owned");
         bool option = is(name, "option"), result = is(name, "result");
         if ((!owned && !is(name, "view") && !option && !result) || !accept(p, '['))
@@ -545,6 +547,7 @@ void parse(Program *p, const Source *source) {
             expect(p, '(');
             function->params = fields(p, ')', false);
             function->result = accept(p, ARROW) ? parse_type(p) : primitive(p, T_VOID);
+            if (accept(p, IN)) function->result_lifetime_name = expect(p, ID);
             function->body = block(p);
             *tail = function;
             tail = &function->next;

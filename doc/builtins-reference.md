@@ -169,10 +169,11 @@ func main() {
 
 **Signature.** `alloc(arena_name: lexical arena name, count: int, initial: T) -> owned[T]`
 
-**Summary.** Allocates space for `count` elements in a lexical arena and initializes
-each with a copy of `initial`.
+**Summary.** Allocates space for `count` elements in a lexical arena or an `arena`
+function parameter and initializes each with a copy of `initial`.
 
-**Behavior and edge cases.** The first argument must be an arena name in scope. `T` is
+**Behavior and edge cases.** The first argument must be an arena name in scope, including
+a non-owning arena capability parameter. `T` is
 inferred from the initializer and must be a non-void value type. The initializer
 evaluates once even for a count of zero. Zero gives an empty handle. A negative count, a
 byte size exceeding `SIZE_MAX`, or allocation failure traps. The result supports `.len`

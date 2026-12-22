@@ -1,0 +1,10 @@
+func second(values: view[int]) -> int {
+    values[1];
+}
+
+func main() {
+    arena memory {
+        val values = alloc(memory, 2, 9);
+        println(second(slice(values, 0, 2)));
+    }
+}
