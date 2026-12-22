@@ -1,0 +1,529 @@
+# Helio keyword reference
+
+Helio has **14 reserved words**. The
+[Helio lexer](../compiler/lexer.hlo) and [Stage 0 lexer](../stage0/seed_parser.c)
+classify the same spellings. The parser also recognizes
+[contextual forms](#contextual-forms) that the lexer classifies as identifiers.
+
+The syntax boxes use `name` for an identifier, `Expr` for an expression,
+`Type` for a type, and `Block` for a brace-delimited block. Quoted punctuation
+is literal, brackets mark optional syntax, and braces mark repetition. Each
+Helio example is a complete program. See the
+[builtin reference](builtins-reference.md) for callable names.
+
+## Reserved words
+
+[`val`](#val) · [`var`](#var) · [`func`](#func) · [`struct`](#struct) · [`if`](#if) · [`else`](#else) · [`for`](#for) · [`in`](#in) · [`break`](#break) · [`continue`](#continue) · [`return`](#return) · [`true`](#true) · [`false`](#false) · [`arena`](#arena)
+
+### `val`
+
+**Syntax**
+
+```text
+val name [":" Type] "=" Expr ";"
+```
+
+**Summary.** Declares an immutable local binding.
+
+**Rules and constraints.** An initializer is required. With no annotation, its type is
+inferred. With an annotation, the types must match. A binding cannot have type `void`,
+and a lexical arena name cannot be its initializer.
+
+**Minimal example**
+
+```helio
+func main() {
+    val answer: int = 42;
+    println(answer);
+}
+```
+
+**Edge cases and notes.** The name is visible after the initializer. A nested block may
+shadow it, but the same scope cannot declare it twice. Assignment through a `val`,
+including into its struct fields or array elements, is rejected. Initializing from an
+owned handle moves the source.
+
+### `var`
+
+**Syntax**
+
+```text
+var name [":" Type] "=" Expr ";"
+```
+
+**Summary.** Declares a mutable local binding.
+
+**Rules and constraints.** Initialization, type matching, and scope follow the same
+rules as `val`. Assignment requires the binding's existing type. Writable fields and
+elements must be rooted in a `var` binding.
+
+**Minimal example**
+
+```helio
+func main() {
+    var count = 1;
+    count += 2;
+    println(count);
+}
+```
+
+**Edge cases and notes.** A `var` view may be rebound within lifetime limits, but its
+elements are read-only. Rebinding an owned handle moves the source. A moved binding
+cannot be reused.
+
+### `func`
+
+**Syntax**
+
+```text
+func name "(" [Param {"," Param} [","]] ")" ["->" Type] Block
+Param = name ":" Type ["=" Expr]
+```
+
+**Summary.** Declares a top-level function with typed parameters and an optional result type.
+
+**Rules and constraints.** Parameter names are unique and immutable. Parameters cannot
+have type `void`. The default result is `void`. A non-void function must explicitly
+return or supply a correctly typed final expression on each path that reaches the end.
+Scoped types are allowed as parameters but cannot be result types.
+
+**Minimal example**
+
+```helio
+func add(a: int, b: int = 1) -> int {
+    a + b
+}
+
+func main() {
+    println(add(4, b: 2));
+}
+```
+
+**Edge cases and notes.** Calls may be recursive or refer to later declarations.
+Function names cannot duplicate other functions or available public builtins. Positional
+arguments precede named ones. Explicit arguments evaluate in source order, then omitted
+defaults in parameter order. Defaults are type-checked at declaration and must be
+constant expressions. They cannot call a function or capture a binding. `main` takes no
+parameters and returns `int` or `void`.
+
+### `struct`
+
+**Syntax**
+
+```text
+struct name "{" Field {Sep Field} [Sep] "}"
+Field = name ":" Type
+Sep = "," | ";"
+Literal = name "{" name ":" Expr {"," name ":" Expr} [","] "}"
+```
+
+**Summary.** Declares a top-level value type with named fields. Construct values with a
+type name and field initializers.
+
+**Rules and constraints.** At least one field is required. Field names are unique.
+Fields cannot be `void` or scoped types. Value types cannot be recursive, including
+through fixed arrays. A literal must initialize each declared field exactly once with
+its declared type.
+
+**Minimal example**
+
+```helio
+struct Point { x: int; y: int }
+
+func main() {
+    var p = Point { y: 3, x: 2 };
+    p.x += 1;
+    println(p.x);
+}
+```
+
+**Edge cases and notes.** Field separators in declarations can be commas or semicolons.
+Initializers in literals use commas. Assignment, parameter passing, and returning a
+struct copy the value. Field mutation requires a writable root, and structs have no
+equality operators.
+
+### `if`
+
+**Syntax**
+
+```text
+if Expr Block [else (Block | If)]
+If = if Expr Block [else (Block | If)]
+```
+
+**Summary.** Evaluates a boolean condition and selects a branch. It can also produce a value.
+
+**Rules and constraints.** The condition must have type `bool`. A value-producing `if`
+requires an `else` and matching result types on branches that reach the join. Each
+branch block has its own lexical scope.
+
+**Minimal example**
+
+```helio
+func main() {
+    val n = 3;
+    if n > 0 { println("positive"); }
+    val result = if n == 3 { 1 } else { 0 };
+    println(result);
+}
+```
+
+**Edge cases and notes.** An `if` used for effects may omit `else`. A final `if` with
+`else` may supply the enclosing block's value. A semicolon after an expression discards
+its result. A branch that transfers control does not need to produce the join value.
+
+### `else`
+
+**Syntax**
+
+```text
+else Block
+else if Expr Block [else (Block | If)]
+```
+
+**Summary.** Adds the false branch to an `if`. `else if` tests another condition only if
+the earlier condition was false.
+
+**Rules and constraints.** An `else` must immediately follow the preceding `if` branch
+block. It accepts a block or another `if`. A chain used as a value must supply an
+alternative for all conditions being false.
+
+**Minimal example**
+
+```helio
+func main() {
+    val n = 0;
+    println(if n > 0 { "positive" } else if n < 0 { "negative" } else { "zero" });
+}
+```
+
+**Edge cases and notes.** An `else if` is a nested conditional on the false path. An
+arbitrary expression after `else` needs a block around it.
+
+### `for`
+
+**Syntax**
+
+```text
+for Expr Block
+for name in Expr ".." Expr Block
+```
+
+**Summary.** Repeats a block while a condition holds, or iterates through an integer range.
+
+**Rules and constraints.** The condition form requires `bool` and reevaluates it before
+each iteration. The range form requires two `int` bounds and declares an immutable `int`
+index in the body. Both forms require a block.
+
+**Minimal example**
+
+```helio
+func main() {
+    var left = 2;
+    for left > 0 { left -= 1; }
+    for i in 0..2 { println(i); }
+}
+```
+
+**Edge cases and notes.** Use `for true` for an unconditional loop. The checker rejects
+moving an owned handle declared outside a repeating body or condition. Loops do not
+establish that a non-void function returns on every path.
+
+### `in`
+
+**Syntax**
+
+```text
+for name in Expr ".." Expr Block
+```
+
+**Summary.** Separates a range loop's index name from its bounds.
+
+**Rules and constraints.** It occurs only in the range form of `for`. The lower bound is
+inclusive and the upper bound exclusive. The index is immutable and belongs to the body
+scope.
+
+**Minimal example**
+
+```helio
+func main() {
+    for i in 2..4 { println(i); }
+}
+```
+
+**Edge cases and notes.** Both bounds evaluate once per loop entry, from left to right,
+in the enclosing scope before the index is bound. An upper bound at or below the lower
+bound gives no iterations. `in` has no membership test or collection iteration form.
+
+### `break`
+
+**Syntax**
+
+```text
+break ";"
+```
+
+**Summary.** Exits the nearest enclosing loop.
+
+**Rules and constraints.** It is valid only in loop context, requires a semicolon, and
+takes no label or value.
+
+**Minimal example**
+
+```helio
+func main() {
+    for i in 0..3 {
+        if i == 1 { break; }
+        println(i);
+    }
+}
+```
+
+**Edge cases and notes.** An arena is torn down if the transfer leaves its block. An
+arena surrounding the whole loop remains active.
+
+### `continue`
+
+**Syntax**
+
+```text
+continue ";"
+```
+
+**Summary.** Skips the rest of the current iteration of the nearest enclosing loop.
+
+**Rules and constraints.** It is valid only in loop context, requires a semicolon, and
+takes no label or value.
+
+**Minimal example**
+
+```helio
+func main() {
+    for i in 0..3 {
+        if i == 1 { continue; }
+        println(i);
+    }
+}
+```
+
+**Edge cases and notes.** A range loop advances its index before the next iteration. A
+conditional loop reevaluates its condition. Arenas whose blocks are exited are torn
+down.
+
+### `return`
+
+**Syntax**
+
+```text
+return [Expr] ";"
+return [Expr]    (only immediately before "}")
+```
+
+**Summary.** Leaves the current function with an optional result.
+
+**Rules and constraints.** A bare return has type `void`. An expression after `return`
+must match the function result type. Arena-backed handles and views cannot escape
+through a return.
+
+**Minimal example**
+
+```helio
+func pick(flag: bool) -> int {
+    if flag { return 1; }
+    return 2
+}
+
+func main() {
+    println(pick(false));
+}
+```
+
+**Edge cases and notes.** A final expression without a semicolon can return implicitly
+from a non-void function. A `return` can appear inside nested blocks. Its value is
+evaluated before arenas are torn down.
+
+### `true`
+
+**Syntax**
+
+```text
+true
+```
+
+**Summary.** The boolean literal for truth.
+
+**Rules and constraints.** Its type is `bool`. It works in boolean expressions,
+comparisons with booleans, and boolean conditions. It is not an integer.
+
+**Minimal example**
+
+```helio
+func main() {
+    val ok: bool = true;
+    println(ok);
+}
+```
+
+**Edge cases and notes.** Spelling is lowercase and case-sensitive. Printing it writes `true`.
+
+### `false`
+
+**Syntax**
+
+```text
+false
+```
+
+**Summary.** The boolean literal for falsity.
+
+**Rules and constraints.** Its type is `bool`. It works in boolean expressions,
+comparisons with booleans, and boolean conditions. It is not an integer.
+
+**Minimal example**
+
+```helio
+func main() {
+    val ready: bool = false;
+    println(!ready);
+}
+```
+
+**Edge cases and notes.** Spelling is lowercase and case-sensitive. Printing the literal
+writes `false`.
+
+### `arena`
+
+**Syntax**
+
+```text
+arena name Block
+```
+
+**Summary.** Creates a lexical allocation arena whose buffers are freed together at scope exit.
+
+**Rules and constraints.** The arena name is immutable and usable only as the first
+argument to `alloc`. The name belongs to the arena block's scope. The checker rejects
+scoped values that would escape through an outer binding or a return.
+
+**Minimal example**
+
+```helio
+func main() {
+    arena scratch {
+        val buffer = alloc(scratch, 1, 7);
+        println(buffer[0]);
+    }
+}
+```
+
+**Edge cases and notes.** Moving an owned handle does not destroy its backing storage.
+Arena teardown happens on normal fallthrough and on `return`, `break`, or `continue`
+that crosses its boundary. See [`alloc` and `slice`](builtins-reference.md#alloc).
+
+## Contextual forms
+
+The lexer emits an identifier for these spellings. The parser interprets
+`import` before the first declaration and `owned` or `view` followed by
+`[` in a type position. Other uses follow identifier rules.
+
+### `import`
+
+**Syntax**
+
+```text
+import module ";"
+```
+
+**Summary.** Loads the math module before top-level declarations.
+
+**Rules and constraints.** The parser recognizes `import` at the start of the source
+file. The only accepted module name is `math`, and it may be imported once. The
+semicolon is required.
+
+**Minimal example**
+
+```helio
+import math;
+
+func main() {
+    println(isqrt(9));
+}
+```
+
+**Edge cases and notes.** The functions and constants are unqualified. A function
+declaration colliding with an imported function is rejected. Local bindings can shadow
+`PI` and `E`.
+
+### `owned`
+
+**Syntax**
+
+```text
+owned "[" Type "]"
+```
+
+**Summary.** Names a move-only handle to an arena-allocated buffer.
+
+**Rules and constraints.** The element type must be a non-void value type. Scoped types
+cannot appear as elements or struct fields or be returned. Binding from, assigning from,
+or passing an owned handle consumes the source.
+
+**Minimal example**
+
+```helio
+func main() {
+    arena scratch {
+        val source: owned[int] = alloc(scratch, 1, 7);
+        val moved = source;
+        println(moved[0]);
+    }
+}
+```
+
+**Edge cases and notes.** A handle must be live along every path that reaches a read.
+Both indexing and `.len` are reads. A mutable handle permits checked element writes.
+`slice` uses the handle without moving it.
+
+### `view`
+
+**Syntax**
+
+```text
+view "[" Type "]"
+```
+
+**Summary.** Names a copyable, read-only view of arena-backed elements.
+
+**Rules and constraints.** The element type must be a non-void value type. Views can be
+parameters, but they cannot be returned or stored in arrays or structs. A view cannot
+escape the lifetime tracked for its backing storage.
+
+**Minimal example**
+
+```helio
+func main() {
+    arena scratch {
+        val data = alloc(scratch, 3, 7);
+        val part: view[int] = slice(data, 1, 3);
+        println(part.len);
+    }
+}
+```
+
+**Edge cases and notes.** Views alias existing data. They see writes to the backing
+buffer and remain valid after a move of its handle, until its arena ends. Indices are
+bounds-checked.
+
+### Other special identifiers
+
+| Spelling | Meaning |
+| --- | --- |
+| `int`, `float`, `bool`, `string`, `void` | Predeclared type names. They are lexer identifiers. `int` is signed 64-bit, `float` is C `double`, and `string` is a byte string. `void` denotes absence of a value and cannot be used for a binding, parameter, field, or element. |
+| `main` | Required entry function. It takes no parameters. A void entry exits with status zero, and an integer result is reduced modulo 256. |
+| `math` | The module identifier accepted after contextual `import`. |
+| `len` | Read-only `int` member on fixed arrays, owned buffers, and views. It can also be an ordinary declared field name on a struct. |
+| `PI`, `E` | Float constants available after `import math;`. |
+
+Grammar and checking are implemented in [the parser](../compiler/parser.hlo),
+[the checker](../compiler/checker.hlo), and their
+[Stage 0 counterparts](../stage0/).

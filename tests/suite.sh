@@ -122,6 +122,56 @@ pow(2, 8) = 256
 angle is PI: true
 '
 
+# Each cookbook recipe pairs a standalone Helio program with exact stdout.
+for chapter in "$root"/doc/cookbook/[0-9][0-9]-*.md; do
+    chapter_name=${chapter##*/}
+    if ! awk -v prefix="$suite/cookbook-${chapter_name%.md}" '
+        state == "source" {
+            if ($0 == "```") {
+                close(source)
+                state = "expect"
+            } else {
+                print > source
+            }
+            next
+        }
+        state == "expect" {
+            if ($0 ~ /^[[:space:]]*$/) next
+            if ($0 != "```text") exit 1
+            printf "%s", "" > stdout
+            state = "stdout"
+            next
+        }
+        state == "stdout" {
+            if ($0 == "```") {
+                close(stdout)
+                state = ""
+            } else {
+                print > stdout
+            }
+            next
+        }
+        $0 == "```helio" {
+            recipe = prefix "-" ++count
+            source = recipe ".hlo"
+            stdout = recipe ".stdout"
+            printf "%s", "" > source
+            state = "source"
+        }
+        END { if (state != "") exit 1 }
+    ' "$chapter"; then
+        fail "$chapter_name has an incomplete helio/text recipe pair"
+    fi
+done
+set -- "$suite"/cookbook-*.hlo
+[ -f "$1" ] || fail "no cookbook recipes found"
+for recipe do
+    label=${recipe##*/}
+    # The sentinel preserves trailing newlines across command substitution.
+    expected=$(cat "${recipe%.hlo}.stdout" && printf '.')
+    positive "${label%.hlo}" "$recipe" "${expected%.}"
+done
+
 cat > "$suite/integer-math.hlo" <<'PROGRAM'
 // The module is loaded through the standard frontend.
 import math;
