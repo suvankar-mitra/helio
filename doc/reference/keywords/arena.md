@@ -1,6 +1,6 @@
 # `arena`
 
-Creates a lexical allocation arena.
+Creates a lexical allocation arena, or declares an arena capability parameter.
 
 ```text
 arena name Block
@@ -16,3 +16,7 @@ func main() { arena scratch { val values = alloc(scratch, 1, 7); println(values[
 ```
 
 See [arenas and lifetimes](../concepts/arenas-and-lifetimes.md).
+
+In a function signature, `memory: arena` declares a capability supplied by
+the caller. The called function does not destroy that arena. See the
+[associated-return example](../../examples/memory/arena-associated-returns.hlo).

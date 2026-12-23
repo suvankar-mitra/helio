@@ -34,7 +34,7 @@ done
 
 for name in programs-and-main bindings-and-mutability scope expressions-and-operators \
     conditionals functions-and-calls string-interpolation recoverable-errors \
-    fallible-propagation arenas-and-lifetimes ownership-and-moves views modules; do
+    fallible-propagation arenas-and-lifetimes ownership-and-moves views modules math-library; do
     require_page "concepts/$name.md"
 done
 
@@ -48,3 +48,54 @@ for index in README.md keywords/README.md builtins/README.md types/README.md \
 done
 
 printf 'ok - %s canonical reference pages present\n' "$count"
+
+# Check inline repository-relative Markdown targets. External URLs are not
+# fetched, and fenced program text is not interpreted as documentation links.
+(
+    cd "$root"
+    find README.md ROADMAP.md CONTRIBUTING.md CHANGELOG.md doc benchmarks editors -name '*.md' -type f -print |
+    while IFS= read -r document; do
+        awk '
+            /^```/ { fenced = !fenced; next }
+            !fenced {
+                line = $0
+                while (match(line, /\]\([^()[:space:]]+\)/)) {
+                    target = substr(line, RSTART + 2, RLENGTH - 3)
+                    if (target !~ /^[[:alpha:]][[:alnum:]+.-]*:/)
+                        print target
+                    line = substr(line, RSTART + RLENGTH)
+                }
+            }
+        ' "$document" |
+        while IFS= read -r target; do
+            path=${target%%#*}
+            if [ -n "$path" ]; then
+                destination="$(dirname "$document")/$path"
+            else
+                destination="$document"
+            fi
+            if [ ! -e "$destination" ]; then
+                printf '%s: broken relative link: %s\n' "$document" "$target" >&2
+                exit 1
+            fi
+            if [ "$path" != "$target" ]; then
+                anchor=${target#*#}
+                # GitHub-style simple heading anchors used by the docs.
+                if ! awk -v anchor="$anchor" '
+                    /^#+[[:space:]]/ {
+                        heading = tolower($0)
+                        sub(/^#+[[:space:]]+/, "", heading)
+                        gsub(/[^[:alnum:] _-]/, "", heading)
+                        gsub(/ /, "-", heading)
+                        if (heading == anchor) found = 1
+                    }
+                    END { exit !found }
+                ' "$destination"; then
+                    printf '%s: missing heading anchor: %s\n' "$document" "$target" >&2
+                    exit 1
+                fi
+            fi
+        done || exit 1
+    done
+)
+printf 'ok - relative Markdown links resolve\n'

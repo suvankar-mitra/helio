@@ -49,7 +49,7 @@ in suggested implementation order.
   C emission, and OS services.
 - [x] Runnable examples, a regression suite, and VS Code syntax highlighting.
 
-## Remaining features
+## Additional features and planned work
 
 - [x] **Recoverable errors.** Use `option[T]` and `result[T, E]` with exhaustive
   `match` for fallible operations.

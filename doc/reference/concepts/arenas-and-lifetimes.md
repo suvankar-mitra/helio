@@ -1,6 +1,60 @@
 # Arenas and lifetimes
 
 An [`arena`](../keywords/arena.md) owns dynamic allocations for one lexical
-block. It frees them in bulk at block exit. The checker prevents returning or
-storing a scoped value where it could outlive its arena. There is no garbage
-collector and no manual per-allocation free.
+block. It frees them in bulk on fallthrough or when a `return`, `break`, or
+`continue` leaves the block. There is no garbage collector or manual
+per-allocation free.
+
+## Passing an arena to a function
+
+A function can declare an immutable capability parameter of type `arena`.
+A caller supplies an active lexical arena or forwards an arena parameter.
+The function can allocate in that arena, but does not own or destroy it.
+A capability is not a first-class value that can be stored in an ordinary
+binding or returned.
+
+## Returning arena-backed storage
+
+A function returning a scoped handle must associate its result with one
+of its arena parameters using `in name`.
+
+```helio
+func fill(destination: arena) -> owned[int] in destination {
+    alloc(destination, 3, 14);
+}
+
+func main() {
+    arena memory {
+        val values = fill(memory);
+        println(values[2]);
+    }
+}
+```
+
+The checker verifies that the returned value belongs to the named arena,
+and tracks that identity at the call site. This also works when a function
+forwards a caller-provided arena to another function. If several arenas
+are passed, the return contract still identifies just one of them.
+Passing the same arena as more than one parameter is allowed.
+
+A callee cannot return storage allocated in its own local arena. Ordinary
+`view[T]` and `owned[T]` parameters can be consumed or read within a call,
+but their provenance is not established by merely passing them alongside
+an arena capability.
+
+## Escape checks and limitations
+
+The checker rejects a scoped value stored in a binding that might outlive
+its arena. For reassignment, the relevant scope is the binding's declaration
+scope. Scoped handles cannot be direct array elements or struct fields.
+Moving an owned handle does not move or destroy its backing arena.
+
+Arena relocation and transferable arena *owners* are not supported. Passing
+a capability delegates allocation access, not responsibility for teardown.
+
+## Examples
+
+- [Allocating into a caller's arena](../../examples/memory/arena-associated-returns.hlo)
+- [Allocating through another function](../../examples/memory/transitive-arena-allocation.hlo)
+- [Multiple arena capabilities](../../examples/memory/multiple-arena-capabilities.hlo)
+- [Scope exits](../../examples/memory/arena_lifetimes_and_scope_exits.hlo)

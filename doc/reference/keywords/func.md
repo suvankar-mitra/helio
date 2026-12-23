@@ -19,3 +19,7 @@ func main() { println(add(4, b: 2)); }
 ```
 
 See [functions and calls](../concepts/functions-and-calls.md).
+
+Parameters of type `arena` permit allocation into caller-owned storage.
+An arena-backed return type requires the `in arena_parameter` clause; a return
+without it is rejected. See [arenas and lifetimes](../concepts/arenas-and-lifetimes.md).

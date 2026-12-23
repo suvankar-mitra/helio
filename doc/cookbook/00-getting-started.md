@@ -74,14 +74,15 @@ sh tests/bootstrap.sh
 
 `make test` targets Stage 1. The bootstrap script builds a fresh C seed
 (Stage 0), concatenates `compiler/*.hlo`, compiles that bundle with Stage 0
-(Stage 1), and recompiles it with Stage 1 (Stage 2). It runs the same suite at
-each stage, compares the compiler's emitted C byte for byte, and compares the
+(Stage 1), and recompiles it with Stage 1 (Stage 2). It runs the shared suite at
+each stage (local-module tests are Stage 1 only), compares the compiler's emitted C
+byte for byte, and compares the
 fixture C, diagnostics, and test transcripts. The script cleans its temporary
 directory on exit. `./helio bootstrap-check` and `make bootstrap-check` invoke
 the same script.
 
 Stages 1 and 2 share the Helio passes and link C support. Stage 0 uses its
-own C frontend and checker. See the [bootstrap pass table](../../README.md#bootstrap)
+own C frontend and checker. See the [bootstrap pass table](../compiler.md)
 for the split.
 
 ## Check CI

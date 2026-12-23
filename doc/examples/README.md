@@ -9,7 +9,8 @@ make
 
 `make test` checks each program's output and exit status with `build`, `run`,
 and strict standalone C99 compilation of its `emit-c` output. The bootstrap
-check runs the same examples with all three compiler stages. For canonical
+check runs the shared examples with all three compiler stages (local modules
+are tested with Stage 1 only). For canonical
 language rules, see the [language reference](../reference/README.md); for a
 guided path, see the [cookbook](../cookbook/README.md).
 

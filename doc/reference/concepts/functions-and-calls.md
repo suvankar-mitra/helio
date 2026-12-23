@@ -5,3 +5,11 @@ positional arguments followed by optional named arguments. Defaults are
 constant expressions checked where declared; explicit arguments run once in
 source order and omitted defaults then run in parameter order. Native builtins
 accept positional arguments only.
+
+Default expressions cannot call functions, capture other parameters or local
+bindings, or contain side effects. They may use primitive and aggregate
+literals, operators, indexing, field access, interpolation, and conditionals
+with expression-only branches. Usual bounds and arithmetic checks apply when
+the default is evaluated at the call site.
+
+See the [named/default argument example](../../examples/functions/named_and_default_arguments.hlo).

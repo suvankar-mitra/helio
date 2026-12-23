@@ -1,6 +1,6 @@
 # `alloc`
 
-`alloc(arena: lexical arena name, count: int, initial: T) -> owned[T]`
+`alloc(arena: lexical arena name or arena parameter, count: int, initial: T) -> owned[T]`
 
 Allocates `count` copies of `initial` in an arena. The initializer evaluates
 once, even for zero elements. Negative count, excessive size, or allocation
