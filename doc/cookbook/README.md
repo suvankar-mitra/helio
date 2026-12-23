@@ -1,15 +1,30 @@
-# Helio Cookbook
+# The Helio Book
 
-Run the commands from the repository root. Each chapter uses the language and
-tooling in this checkout.
+This is the reading path for Helio: begin with a runnable program, learn the
+ordinary value language, then add control flow, functions, data, I/O, and
+explicitly scoped memory. Each chapter explains the everyday rule first and
+links to the reference when you need the complete contract.
 
-| Chapter | Recipes and reference |
-| --- | --- |
-| [00 · Getting started](00-getting-started.md) | Build Helio, run a program, verify the bootstrap, and check CI. |
-| [01 · Basics and ergonomics](01-basics-and-ergonomics.md) | Bind values, format strings, use named arguments and defaults, and handle recoverable errors. |
-| [02 · Arenas and ownership](02-arenas-and-ownership.md) | Allocate scratch buffers, move handles, and read through views. |
-| [03 · Math and algorithms](03-math-and-algorithms.md) | Use integer and floating-point helpers, test primality, and sieve primes. |
-| [04 · C99 and debugging](04-c99-and-debugging.md) | Inspect emitted C, run sanitizers, and isolate parity mismatches. |
+Run all commands from the repository root. Every Helio program in a chapter is
+standalone and is followed by its exact output; `make test` verifies them.
+
+| Part | Chapter | What you will learn |
+| --- | --- | --- |
+| Start here | [00 · Getting started](00-getting-started.md) | Build, run, build executables, and understand `main`. |
+| Core language | [01 · Values, text, and expressions](01-basics-and-ergonomics.md) | Types, bindings, scopes, operators, strings, and comments. |
+| Core language | [02 · Control flow](02-control-flow.md) | `if`, conditional and range loops, `break`, and `continue`. |
+| Core language | [03 · Functions and value data](03-functions-and-data.md) | Returns, defaults, named calls, arrays, and structs. |
+| Programs | [04 · I/O and recoverable errors](04-io-and-errors.md) | Output, arguments, files, exit status, `option`, and `result`. |
+| Memory | [05 · Arenas, ownership, and views](05-arenas-and-ownership.md) | Runtime-sized buffers, moves, slices, and lifetimes. |
+| Library | [06 · Math and algorithms](06-math-and-algorithms.md) | The math import, numeric rules, and worked algorithms. |
+| Tooling | [07 · C99, diagnostics, and bootstrap](07-c99-and-debugging.md) | Generated C, errors, sanitizers, and self-hosting verification. |
+
+## Find an answer quickly
+
+- **What syntax is accepted?** Read the [keyword reference](../keywords-reference.md).
+- **What does a builtin do?** Read the [builtin reference](../builtins-reference.md).
+- **Want a complete program to run?** Browse the [example index](../examples/README.md).
+- **Want to know what is implemented?** Check the [feature checklist](../features.md).
 
 ## How recipes are verified
 

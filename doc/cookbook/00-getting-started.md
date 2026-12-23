@@ -1,5 +1,9 @@
 # 00 · Getting started
 
+Helio is a statically typed language that compiles your `.hlo` source to C99
+and then to a native executable. You do not need to write C to use it. This
+chapter gets a program running; the next chapters explain the language it uses.
+
 ## Build and run
 
 Use a POSIX system with Make and a C compiler such as Clang or GCC. Run
@@ -41,7 +45,8 @@ runnable with `./helio run`. Use `build` when you want to keep the executable.
 Set `CC` to one executable name or path. The driver passes `-lm` on native
 links. When compiling emitted C yourself, supply `-I runtime` and put
 `-lm` after the source or objects if the program uses C math functions.
-[Chapter 04](04-c99-and-debugging.md) shows a complete command. The Helio
+[Chapter 07](07-c99-and-debugging.md) shows how to inspect and compile emitted
+C. The Helio
 compiler locates its runtime and standard library through the checkout path
 embedded at build time, so rebuild after moving the checkout.
 
@@ -70,4 +75,4 @@ for the split.
 shows the latest runs. On pushes and pull requests the
 [workflow](../../.github/workflows/ci.yml) runs the Stage 1 suite, bootstrap,
 standalone math link, and benchmarks on macOS with Clang and Ubuntu with GCC.
-Run the sanitizer variants locally using [Chapter 04](04-c99-and-debugging.md).
+Run the sanitizer variants locally using [Chapter 07](07-c99-and-debugging.md).

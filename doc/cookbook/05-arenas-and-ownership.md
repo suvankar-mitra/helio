@@ -1,0 +1,15 @@
+# 05 · Arenas, ownership, and views
+
+Fixed arrays have a source-known size. Use a lexical `arena` when a count is known only at runtime. The arena owns its allocations and frees them together when its block ends; Helio has neither a garbage collector nor manual `free`.
+
+## Allocate a runtime-sized buffer
+
+`alloc(arena_name, count, initial)` returns an `owned[T]` handle. Its initializer runs once, then is copied into each element. A `var` handle permits checked writes. Both owned handles and views have `.len` and checked reads. `slice(buffer, start, end)` creates a read-only `view[T]` over `[start, end)` without copying elements.
+
+Start with [allocation and moves](../examples/memory/arena_allocation_and_owned_moves.hlo) and [views and subslices](../examples/memory/read_only_views_and_subslices.hlo).
+
+## Follow ownership and lifetime rules
+
+Binding, assigning, or passing an owned handle transfers it. The source cannot then be read, including for `.len`. A view is copyable and can outlive a handle move because its arena owns the storage. A value backed by an inner arena cannot escape to an outer scope.
+
+Functions may receive `owned[T]` or `view[T]`. Returning caller-owned storage requires a provenance contract such as `func make(memory: arena) -> owned[int] in memory`. Read [associated returns](../examples/memory/arena-associated-returns.hlo), [associated parameters](../examples/memory/arena-associated-parameters.hlo), and [arena scope exits](../examples/memory/arena_lifetimes_and_scope_exits.hlo). Leaving through `return`, `break`, or `continue` tears down every arena crossed.

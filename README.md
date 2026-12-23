@@ -6,9 +6,13 @@ Clang or GCC. `make` builds the C seed as `./helio_stage0`, then uses it to
 build the Stage 1 compiler as `./helio`. The seed uses C99 and POSIX process
 and temporary-file APIs.
 
-Browse the [runnable examples](doc/examples/README.md) by language concept.
-The [Helio Cookbook](doc/cookbook/README.md) covers setup, language recipes,
-arenas, math, and C99 debugging.
+> [!WARNING]
+> **Experimental / Hobby Project:** Helio is a new hobby programming language in active development. **Do not use it in production.** It has not been security audited, and breaking changes, compiler bugs, and unpatched vulnerabilities should be expected.
+
+Read [The Helio Book](doc/cookbook/README.md) for a guided path from a first
+program through control flow, data, I/O, memory, libraries, and compiler
+tooling. Browse the [runnable examples](doc/examples/README.md) when you want
+a complete program by language concept.
 The [feature checklist](doc/features.md) tracks what Helio supports and what
 remains for a small, general-purpose language.
 
