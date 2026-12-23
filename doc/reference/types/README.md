@@ -1,7 +1,16 @@
 # Types
 
-[Primitive values](primitive-values.md), [arrays](arrays.md), [structs](structs.md),
-[options and results](tagged-types.md), and [scoped handles](scoped-handles.md).
+Helio is statically typed. Types must match exactly unless a documented
+operation defines another rule; there are no implicit coercions.
 
-Helio has no implicit coercions. Types must match exactly unless a documented
-operation defines another rule.
+| Family | Types | Reference |
+| --- | --- | --- |
+| Primitives | `int`, `float`, `bool`, `string`, `void` | [Primitive values](primitive-values.md) |
+| Fixed-size sequence | `[T; N]` | [Arrays](arrays.md) |
+| Named value aggregate | User-defined `struct` | [Structs](structs.md) |
+| Tagged outcomes | `option[T]`, `result[T, E]` | [Options and results](tagged-types.md) |
+| Arena-backed storage | `owned[T]`, `view[T]`, `owned[buffer]`, `arena` (capability parameter) | [Scoped handles](scoped-handles.md) |
+
+See [bindings and mutability](../concepts/bindings-and-mutability.md) for
+type inference and annotations, and the [Helio Book](../../cookbook/README.md)
+for guided lessons.

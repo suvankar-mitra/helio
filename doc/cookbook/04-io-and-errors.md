@@ -42,10 +42,70 @@ directory to copy a text-like stream without reading the full file into memory.
 
 ## Represent an expected absence or failure
 
-Use `option[T]` when a value might not exist and `result[T, E]` when callers
-need a reason. Construct variants with `tag`, then use `match` to handle every
-case. A match can run statements or produce a value. A payload arm introduces
-a local binding for its value.
+Not every operation can produce a useful value. Instead of using a special
+integer such as `-1` to signal failure, Helio provides two tagged types:
+
+| Type | Possible values | When to use it |
+| --- | --- | --- |
+| `option[T]` | `some(T)` or `none` | A value might not exist. |
+| `result[T, E]` | `ok(T)` or `err(E)` | An operation succeeds or gives a reason for failure. |
+
+`T` is the type of the useful value. `E` is the type of the error, for example
+a `string` describing the problem. `none` is a variant of an option, not a
+general-purpose null value. Construct variants with `tag`, then use `match`
+to handle both possibilities. The payload binding is available inside its arm.
+
+```helio
+func lookup(index: int) -> option[string] {
+    val names = ["Ada", "Grace"];
+    if index < 0 || index >= names.len {
+        return tag option[string].none();
+    }
+    tag option[string].some(names[index]);
+}
+
+func main() {
+    val found: option[string] = lookup(1);
+    match found {
+        some(name) { println(name); }
+        none { println("not found"); }
+    }
+}
+```
+
+```text
+Grace
+```
+
+## Inspect and parse text
+
+`parse_int` and `parse_float` convert text to numeric values when possible.
+They return `option[int]` and `option[float]` rather than crashing on invalid
+input. A `match` lets the caller choose what to do when parsing fails.
+
+```helio
+func main() {
+    match parse_int("-42") {
+        some(value) { println(value); }
+        none { println("not an integer"); }
+    }
+    match parse_int("hello") {
+        some(value) { println(value); }
+        none { println("not an integer"); }
+    }
+}
+```
+
+```text
+-42
+not an integer
+```
+
+For byte-level text inspection, `text_byte(text, index)` returns `option[int]`
+and `text_slice(text, start, end)` returns `option[string]`. Unlike array
+indexing, these operations return `none` when their bounds are invalid.
+See [text inspection and parsing](../examples/basics/text_inspection_and_parsing.hlo)
+and the [tagged types reference](../reference/types/tagged-types.md).
 
 The [optional lookup](../examples/recoverable-errors/option_value_or_absence.hlo)
 and [result example](../examples/recoverable-errors/result_success_and_error.hlo)

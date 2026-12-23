@@ -2,11 +2,65 @@
 
 Fixed arrays have a source-known size. Use a lexical `arena` when a count is known only at runtime. The arena owns its allocations and frees them together when its block ends; Helio has neither a garbage collector nor manual `free`.
 
+## Choose between an array, an owned handle, and a view
+
+These types solve different problems. In particular, a view is not an array
+with its length omitted from the type declaration.
+
+| Type | Length | What happens when passed to a function? |
+| --- | --- | --- |
+| `[int; 3]` | Fixed at compile time | Copies all three values. |
+| `owned[int]` | Chosen at allocation time | Moves the handle; the original binding cannot be used afterward. |
+| `view[int]` | Chosen when sliced | Copies only the read-only access handle; both views refer to the same storage. |
+| `arena` | Not a collection | Delegates access to allocate in the caller's arena. |
+
+Use a fixed array for small, known-size value data. Use `owned[T]` for
+arena-backed storage and `view[T]` when a function should read a portion of
+that storage without taking ownership or copying the elements.
+
 ## Allocate a runtime-sized buffer
 
 `alloc(arena_name, count, initial)` returns an `owned[T]` handle. Its initializer runs once, then is copied into each element. A `var` handle permits checked writes. Both owned handles and views have `.len` and checked reads. `slice(buffer, start, end)` creates a read-only `view[T]` over `[start, end)` without copying elements.
 
 Start with [allocation and moves](../examples/memory/arena_allocation_and_owned_moves.hlo) and [views and subslices](../examples/memory/read_only_views_and_subslices.hlo).
+
+## Read dynamic storage through a function
+
+The following function can sum any number of integers in a view. The
+caller passes a view over part of an allocated buffer, not a fixed array.
+
+```helio
+func sum(values: view[int]) -> int {
+    var total = 0;
+    for i in 0..values.len {
+        total += values[i];
+    }
+    total;
+}
+
+func main() {
+    arena scratch {
+        var numbers: owned[int] = alloc(scratch, 4, 0);
+        numbers[0] = 10;
+        numbers[1] = 20;
+        numbers[2] = 30;
+        val first_two: view[int] = slice(numbers, 0, 2);
+        println(sum(first_two));
+        println(numbers.len);
+    }
+}
+```
+
+```text
+30
+4
+```
+
+The buffer remains usable after the call because it was sliced, not moved.
+The view cannot be used after the arena ends, and writes must go through a
+mutable owner. See [scoped handles](../reference/types/scoped-handles.md),
+[`alloc`](../reference/builtins/alloc.md), and
+[`slice`](../reference/builtins/slice.md) for the exact rules.
 
 ## Build text incrementally
 

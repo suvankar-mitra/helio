@@ -1,7 +1,21 @@
 # Options and results
 
-`option[T]` represents `some(T)` or `none`; `result[T, E]` represents
-`ok(T)` or `err(E)`. Construct them with [`tag`](../keywords/tag.md), inspect
-them with exhaustive [`match`](../keywords/match.md), and use postfix `?` to
-propagate a compatible failure. They can contain value or scoped types subject
-to ordinary lifetime checking.
+| Type | Variants | Example variant construction |
+| --- | --- | --- |
+| `option[T]` | `some(T)` or `none` | `tag option[int].some(42)`, `tag option[int].none()` |
+| `result[T, E]` | `ok(T)` or `err(E)` | `tag result[int, string].ok(42)`, `tag result[int, string].err("invalid")` |
+
+The payload type `T` describes the success or present value, and `E` describes
+the error value. Payloads cannot have type `void`. Tagged types can contain
+ordinary values or scoped types subject to ordinary ownership and lifetime
+checking; tagged types can also nest. They are not implicit nullable types.
+
+Construct variants with [`tag`](../keywords/tag.md), inspect them with
+exhaustive [`match`](../keywords/match.md), and use
+[postfix `?`](../keywords/propagation.md) to propagate a compatible failure.
+
+## Examples
+
+- [Optional value or absence](../../examples/recoverable-errors/option_value_or_absence.hlo)
+- [Result success and error](../../examples/recoverable-errors/result_success_and_error.hlo)
+- [Nested tags and scoped payloads](../../examples/recoverable-errors/nested_tags_and_scoped_payloads.hlo)

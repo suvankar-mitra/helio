@@ -8,20 +8,31 @@ links to the reference when you need the complete contract. The
 evaluation order, diagnostics, edge cases, and limits; this book deliberately
 teaches rather than restating that specification.
 
-Run all commands from the repository root. Every Helio program in a chapter is
-standalone and is followed by its exact output; `make test` verifies them.
+Run all commands from the repository root. Each standalone `helio` recipe is
+followed by its exact output; `make test` verifies those pairs. Multi-file and
+interactive examples link to complete runnable programs.
 
 | Part | Chapter | What you will learn |
 | --- | --- | --- |
 | Start here | [00 · Getting started](00-getting-started.md) | Build, run, build executables, and understand `main`. |
-| Core language | [01 · Values, text, and expressions](01-basics-and-ergonomics.md) | Types, bindings, scopes, operators, strings, and comments. |
+| Core language | [01 · Types, variables, and expressions](01-basics-and-ergonomics.md) | `int`, `float`, `bool`, `string`, `void`, bindings, scopes, operators, and comments. |
 | Core language | [02 · Control flow](02-control-flow.md) | `if`, conditional and range loops, `break`, and `continue`. |
-| Core language | [03 · Functions and value data](03-functions-and-data.md) | Returns, defaults, named calls, arrays, and structs. |
+| Core language | [03 · Functions and value data](03-functions-and-data.md) | Parameters and returns, fixed-size and nested arrays, array copies, and structs. |
 | Programs | [04 · I/O and recoverable errors](04-io-and-errors.md) | Output, arguments, files, exit status, tagged outcomes, and `?` propagation. |
 | Memory | [05 · Arenas, ownership, and views](05-arenas-and-ownership.md) | Runtime-sized buffers, moves, slices, and lifetimes. |
 | Library | [06 · Math and algorithms](06-math-and-algorithms.md) | The math import, numeric rules, and worked algorithms. |
 | Tooling | [07 · C99, diagnostics, and bootstrap](07-c99-and-debugging.md) | Generated C, errors, sanitizers, and self-hosting verification. |
 | Organization | [08 · Local modules](08-local-modules.md) | Relative imports, public APIs, namespaces, and diagnostics. |
+
+## Where to learn each type
+
+| Type | Lesson | Reference |
+| --- | --- | --- |
+| `int`, `float`, `bool`, `string`, `void` | [Primitive types](01-basics-and-ergonomics.md#meet-the-primitive-types) | [Primitive values](../reference/types/primitive-values.md) |
+| `[T; N]` | [Fixed-size arrays](03-functions-and-data.md#understand-fixed-size-arrays) | [Arrays](../reference/types/arrays.md) |
+| User-defined structs | [Model a value with a struct](03-functions-and-data.md#model-a-value-with-a-struct) | [Structs](../reference/types/structs.md) |
+| `option[T]`, `result[T, E]` | [Expected absence or failure](04-io-and-errors.md#represent-an-expected-absence-or-failure) | [Options and results](../reference/types/tagged-types.md) |
+| `arena`, `owned[T]`, `view[T]`, `owned[buffer]` | [Choose between an array, an owned handle, and a view](05-arenas-and-ownership.md#choose-between-an-array-an-owned-handle-and-a-view) | [Scoped handles](../reference/types/scoped-handles.md) |
 
 ## Find an answer quickly
 
