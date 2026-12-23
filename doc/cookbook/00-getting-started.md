@@ -90,5 +90,5 @@ for the split.
 [GitHub Actions status](https://github.com/suvankar-mitra/helio/actions/workflows/ci.yml)
 shows the latest runs. On pushes and pull requests the
 [workflow](../../.github/workflows/ci.yml) runs the Stage 1 suite, bootstrap,
-standalone math link, and benchmarks on macOS with Clang and Ubuntu with GCC.
+standalone math link, and benchmarks on Ubuntu with GCC. macOS with Clang is tested locally.
 Run the sanitizer variants locally using [Chapter 07](07-c99-and-debugging.md).

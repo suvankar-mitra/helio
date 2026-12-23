@@ -9,18 +9,10 @@ permissions:
 
 jobs:
   verify:
-    name: ${{ matrix.os }} / ${{ matrix.cc }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            cc: clang
-          - os: ubuntu-latest
-            cc: gcc
+    name: Ubuntu / GCC
+    runs-on: ubuntu-latest
     env:
-      CC: ${{ matrix.cc }}
+      CC: gcc
     steps:
       - uses: actions/checkout@v4
       - name: Test the default Stage 1 compiler

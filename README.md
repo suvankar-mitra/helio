@@ -138,7 +138,7 @@ security audited.
 
 The current compiler reports `0.2.0`. The development branch also includes
 changes made after the `v0.2.0` tag; see the [release notes](CHANGELOG.md)
-for that distinction. CI targets macOS with Clang and Ubuntu with GCC.
+for that distinction. CI targets Ubuntu with GCC. macOS with Clang is tested locally.
 Other POSIX systems are unverified, and native Windows is unsupported.
 
 Helio has no package manager, garbage collector, or stack-unwinding

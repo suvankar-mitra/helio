@@ -33,6 +33,6 @@ exit. Numeric formatting uses local C storage that stays within the generated
 expression's scope. Lexical arenas own buffers created with `alloc`.
 
 GitHub Actions runs the test suite, bootstrap parity check, and benchmarks on
-macOS with Clang and Ubuntu with GCC. It also compiles and runs the emitted C
+Ubuntu with GCC. It also compiles and runs the emitted C
 for the math demo with `-lm`.
 
