@@ -9,6 +9,19 @@ and temporary-file APIs.
 > [!WARNING]
 > **Experimental / Hobby Project:** Helio is a new hobby programming language in active development. **Do not use it in production.** It has not been security audited, and breaking changes, compiler bugs, and unpatched vulnerabilities should be expected.
 
+## Project status and support
+
+Helio `0.2.0` is published as an experimental learning compiler, not a stable
+application platform. The continuous-integration matrix verifies macOS with
+Clang and Ubuntu with GCC; other POSIX/C99 environments may work but are not
+currently part of the compatibility commitment. Windows is not supported.
+
+Before using or contributing, read the [roadmap](ROADMAP.md),
+[contribution guide](CONTRIBUTING.md), and [feature checklist](doc/features.md).
+Current intentional limits include one user source file (plus `import math`),
+whole-file rather than streaming I/O, no garbage collector or exceptions, and
+remaining C-hosted compiler storage and OS services.
+
 Read [The Helio Book](doc/cookbook/README.md) for a guided path from a first
 program through control flow, data, I/O, memory, libraries, and compiler
 tooling. Browse the [runnable examples](doc/examples/README.md) when you want
