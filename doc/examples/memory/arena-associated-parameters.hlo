@@ -1,3 +1,7 @@
+// Execute: ./helio run doc/examples/memory/arena-associated-parameters.hlo
+// Expected output (exit 0):
+// 9
+
 func second(values: view[int]) -> int {
     values[1];
 }

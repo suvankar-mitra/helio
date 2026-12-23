@@ -1,3 +1,11 @@
+// Execute: ./helio run doc/examples/math/integer_math_helpers.hlo
+// Expected output (exit 0):
+// abs: 7
+// min: -4, max: 7
+// clamp: 20
+// gcd: 6, lcm: 126
+// integer square root: 7
+
 import math;
 
 func main() {

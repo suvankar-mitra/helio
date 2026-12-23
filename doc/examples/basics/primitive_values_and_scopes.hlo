@@ -1,3 +1,10 @@
+// Execute: ./helio run doc/examples/basics/primitive_values_and_scopes.hlo
+// Expected output (exit 0):
+// inner count: 1
+// 3 items at rate 12
+// true
+// false
+
 func show_ready(ready: bool) -> void {
     println(ready);
 }

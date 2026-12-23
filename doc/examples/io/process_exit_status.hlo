@@ -1,3 +1,13 @@
+// Execute: ./helio run doc/examples/io/process_exit_status.hlo
+// Expected stdout:
+// Returning status 3 from main.
+// Expected exit status: 3 (intentional non-zero result).
+//
+// Execute immediate exit:
+//   ./helio build doc/examples/io/process_exit_status.hlo -o /tmp/process-exit-status
+//   /tmp/process-exit-status immediate
+// Expected output: none. Expected exit status: 2 (258 reduced modulo 256).
+
 func main() -> int {
     if arg_count() > 0 {
         exit_code(258); // Exit immediately with status 2.

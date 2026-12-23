@@ -1,3 +1,15 @@
+// Execute: ./helio run doc/examples/math/named_arguments_in_math.hlo
+// Expected output (exit 0):
+// gcd(42, 18) = 6
+// lcm(42, 18) = 126
+// clamp_int = 20
+// clamp_float = 1
+// sqrt(81) = 9
+// sin(0) = 0
+// cos(angle) = -1
+// pow(2, 8) = 256
+// angle is PI: true
+
 import math;
 
 func show(x: int = 42, y: int = 30, angle: float = PI) {

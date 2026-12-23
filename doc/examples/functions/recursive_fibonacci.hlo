@@ -1,3 +1,7 @@
+// Execute: ./helio run doc/examples/functions/recursive_fibonacci.hlo
+// Expected output (exit 0):
+// 55
+
 func fib(n: int) -> int {
     if n < 2 { n; } else { fib(n - 1) + fib(n - 2); };
 }

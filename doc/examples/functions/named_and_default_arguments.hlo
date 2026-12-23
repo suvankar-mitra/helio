@@ -1,3 +1,13 @@
+// Execute: ./helio run doc/examples/functions/named_and_default_arguments.hlo
+// Expected output (exit 0):
+// world (3)
+// Helio (2)
+// recipe (5)
+// evaluated tea
+// evaluated cake
+// cake and tea
+// 2
+
 func label(name: string = "world", count: int = 2 + 1) -> string {
     "$name (${count})";
 }

@@ -1,3 +1,7 @@
+// Execute: ./helio run doc/examples/memory/arena-associated-returns.hlo
+// Expected output (exit 0):
+// 14
+
 func fill(destination: arena) -> owned[int] in destination {
     alloc(destination, 3, 14);
 }

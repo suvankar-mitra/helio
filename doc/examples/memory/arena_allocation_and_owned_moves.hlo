@@ -1,3 +1,10 @@
+// Execute: ./helio run doc/examples/memory/arena_allocation_and_owned_moves.hlo
+// Expected output (exit 0):
+// initializer evaluated
+// length: 3, last: 7
+// previous: 0
+// 9
+
 func initial_value() -> int {
     println("initializer evaluated");
     7;

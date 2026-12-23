@@ -1,3 +1,8 @@
+// Execute: ./helio run doc/examples/algorithms/sieve_of_eratosthenes.hlo
+// Expected output (exit 0):
+// 2 3 5 7 11 13 17 19 23 29
+// 10 primes up to 30
+
 import math;
 
 func list_primes(composite: view[bool]) -> int {

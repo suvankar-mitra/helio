@@ -1,3 +1,15 @@
+// Execute without arguments: ./helio run doc/examples/io/command_line_arguments.hlo
+// Expected output (exit 0):
+// arguments: 0
+//
+// Execute with arguments:
+//   ./helio build doc/examples/io/command_line_arguments.hlo -o /tmp/helio-arguments
+//   /tmp/helio-arguments "Helio world" ""
+// Expected output (exit 0):
+// arguments: 2
+// 0: [Helio world]
+// 1: []
+
 func main() {
     val count = arg_count();
     println("arguments: $count");

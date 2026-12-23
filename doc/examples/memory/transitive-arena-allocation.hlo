@@ -1,3 +1,7 @@
+// Execute: ./helio run doc/examples/memory/transitive-arena-allocation.hlo
+// Expected output (exit 0):
+// 42
+
 func allocate(memory: arena) -> owned[int] in memory {
     alloc(memory, 1, 42);
 }

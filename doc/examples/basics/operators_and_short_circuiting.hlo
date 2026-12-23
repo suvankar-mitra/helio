@@ -1,3 +1,14 @@
+// Execute: ./helio run doc/examples/basics/operators_and_short_circuiting.hlo
+// Expected output (exit 0):
+// total: 17, quotient: 3, remainder: 2
+// float arithmetic: -0.5
+// comparisons: true, true, true, true
+// equality: true, true, true
+// false
+// true
+// right operand evaluated
+// true
+
 func report() -> bool {
     println("right operand evaluated");
     true;

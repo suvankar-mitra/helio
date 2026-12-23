@@ -1,3 +1,9 @@
+// Execute: printf 'hello\n' | ./helio run doc/examples/io/standard_streams.hlo
+// Expected stdout (exit 0):
+// hello
+// Expected stderr:
+// stderr: hello
+
 func main() {
     for true {
         match read_line() {

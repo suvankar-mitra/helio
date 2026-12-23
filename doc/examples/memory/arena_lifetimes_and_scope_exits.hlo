@@ -1,3 +1,8 @@
+// Execute: ./helio run doc/examples/memory/arena_lifetimes_and_scope_exits.hlo
+// Expected output (exit 0):
+// 7
+// 2
+
 func first_sample() -> int {
     arena scratch {
         val samples = alloc(scratch, 1, 7);

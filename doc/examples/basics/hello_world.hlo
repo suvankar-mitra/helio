@@ -1,3 +1,7 @@
+// Execute: ./helio run doc/examples/basics/hello_world.hlo
+// Expected output (exit 0):
+// Hello, Helio!
+
 func main() {
     println("Hello, Helio!");
 }

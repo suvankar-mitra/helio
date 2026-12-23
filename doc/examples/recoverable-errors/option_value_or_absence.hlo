@@ -1,3 +1,8 @@
+// Execute: ./helio run doc/examples/recoverable-errors/option_value_or_absence.hlo
+// Expected output (exit 0):
+// Tuesday
+// no day at that index
+
 func lookup(days: [string; 3], index: int) -> option[string] {
     if index < 0 || index >= days.len {
         return tag option[string].none();

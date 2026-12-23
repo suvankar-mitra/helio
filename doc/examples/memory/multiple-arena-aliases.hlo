@@ -1,3 +1,8 @@
+// Execute: ./helio run doc/examples/memory/multiple-arena-aliases.hlo
+// Expected output (exit 0):
+// 3
+// 5
+
 func fill(first: arena, second: arena) -> owned[int] in first {
     val temporary = alloc(second, 1, 4);
     alloc(first, 3, temporary[0] + 1);

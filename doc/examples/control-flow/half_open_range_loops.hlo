@@ -1,3 +1,10 @@
+// Execute: ./helio run doc/examples/control-flow/half_open_range_loops.hlo
+// Expected output (exit 0):
+// 2
+// 3
+// 4
+// done
+
 func main() {
     var limit = 5;
     for i in 2..limit {

@@ -1,3 +1,13 @@
+// Execute: ./helio run doc/examples/basics/string_operations_and_interpolation.hlo
+// Expected output (exit 0):
+// Order: notebook
+// 3 copies of "notebook" at $2.5 each. In stock: true
+// $item is literal here; \ is one backslash.
+// byte order: true, equal: true
+// embedded NUL is part of the string: true
+// one<TAB>two
+// three<CR>
+
 func main() {
     val item = "notebook";
     val quantity = 3;

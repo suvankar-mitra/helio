@@ -1,3 +1,10 @@
+// Execute: ./helio run doc/examples/io/printing_to_stdout.hlo
+// Expected output (exit 0):
+// Answer: 42
+// 2.5
+// true
+// <blank line>
+
 func main() {
     print("Answer: ");
     println(42);

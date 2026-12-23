@@ -1,3 +1,13 @@
+// Execute without arguments: ./helio run doc/examples/io/streaming_files.hlo
+// Expected stderr: Usage: streaming-files INPUT OUTPUT
+// Expected exit status: 2 (intentional failure).
+//
+// Execute a streaming copy:
+//   ./helio build doc/examples/io/streaming_files.hlo -o /tmp/streaming-files
+//   /tmp/streaming-files INPUT OUTPUT
+// Expected output (exit 0): none.
+// Expected effect: OUTPUT contains INPUT's lines, each terminated by one newline.
+
 func main() {
     if arg_count() != 2 {
         eprintln("Usage: streaming-files INPUT OUTPUT");

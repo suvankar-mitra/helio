@@ -1,3 +1,8 @@
+// Execute: ./helio run doc/examples/memory/multiple-arena-capabilities.hlo
+// Expected output (exit 0):
+// 21
+// 21
+
 func populate(left: arena, right: arena) -> owned[int] in right {
     val scratch = alloc(left, 2, 3);
     alloc(right, 2, 21);

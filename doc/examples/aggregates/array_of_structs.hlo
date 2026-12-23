@@ -1,3 +1,7 @@
+// Execute: ./helio run doc/examples/aggregates/array_of_structs.hlo
+// Expected output (exit 0):
+// 15
+
 struct Point {
     x: int,
     y: int,

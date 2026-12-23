@@ -1,3 +1,14 @@
+// Execute: ./helio run doc/examples/basics/text_inspection_and_parsing.hlo
+// Expected output (exit 0):
+// bytes: 3
+// middle byte: 0
+// tail bytes: 2
+// invalid slice
+// int: -42
+// not an int
+// float: 125
+// not a float
+
 func print_int(text: string) {
     match parse_int(text) {
         some(value) { println("int: $value"); }

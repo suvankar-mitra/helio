@@ -1,3 +1,7 @@
+// Execute: ./helio run doc/examples/functions/explicit_and_final_expression_returns.hlo
+// Expected output (exit 0):
+// 6
+
 func double_positive(value: int) -> int {
     if value <= 0 { return 0; }
     value * 2;

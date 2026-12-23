@@ -1,3 +1,10 @@
+// Execute: ./helio run doc/examples/recoverable-errors/nested_tags_and_scoped_payloads.hlo
+// Expected output (exit 0):
+// reading: 7
+// no reading
+// sensor unavailable
+// 42
+
 func show(reading: result[option[int], string]) {
     match reading {
         ok(optional) {

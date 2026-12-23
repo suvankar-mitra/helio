@@ -1,3 +1,8 @@
+// Execute: ./helio run doc/examples/recoverable-errors/result_success_and_error.hlo
+// Expected output (exit 0):
+// half: 21
+// error: expected an even integer
+
 func half_even(value: int) -> result[int, string] {
     if value % 2 == 0 {
         tag result[int, string].ok(value / 2);

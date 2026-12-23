@@ -1,3 +1,14 @@
+// Execute without arguments: ./helio run doc/examples/io/copy_whole_file.hlo
+// Expected output (exit 0):
+// Usage: copy-whole-file INPUT OUTPUT
+//
+// Execute a copy:
+//   ./helio build doc/examples/io/copy_whole_file.hlo -o /tmp/copy-whole-file
+//   /tmp/copy-whole-file INPUT OUTPUT
+// Expected output (exit 0):
+// File copied.
+// Expected effect: OUTPUT is an exact byte-for-byte copy of INPUT.
+
 func main() {
     if arg_count() != 2 {
         println("Usage: copy-whole-file INPUT OUTPUT");
