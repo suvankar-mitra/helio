@@ -66,6 +66,37 @@ func main() {
 }
 ```
 
+### `eprint` and `eprintln`
+
+**Signatures.** `eprint(value: int | float | bool | string) -> void` and
+`eprintln(value: int | float | bool | string) -> void`
+
+**Summary.** Write one primitive value to stderr, without or with a trailing
+newline respectively. Formatting and embedded-NUL behavior match `print` and
+`println`; stdout is untouched.
+
+### `read_line`
+
+**Signature.** `read_line() -> option[string]`
+
+**Summary.** Reads the next line from stdin. It returns `some(line)` when data
+is available and `none` at clean EOF. The terminating `\n` is removed; all
+other bytes, including embedded NULs, a preceding `\r`, and a final line with
+no newline, are preserved. A stdin read failure traps.
+
+**Example**
+
+```helio
+func main() {
+    for true {
+        match read_line() {
+            some(line) { println(line); }
+            none { break; }
+        }
+    }
+}
+```
+
 ### `read_file`
 
 **Signature.** `read_file(path: string) -> string`
@@ -104,6 +135,45 @@ Relative paths resolve from the program's working directory.
 func main() {
     write_file("write-example.txt", "hello"); // file bytes: hello
     println(read_file("write-example.txt")); // stdout: hello\n
+}
+```
+
+### Streaming file builtins
+
+**Signatures.** `file_open_read(path: string) -> int`,
+`file_open_write(path: string) -> int`, `file_open_append(path: string) -> int`,
+`file_read_line(file: int) -> option[string]`,
+`file_write(file: int, content: string) -> void`, and
+`file_close(file: int) -> void`.
+
+**Summary.** These functions provide binary file streams for inputs too large
+or inconvenient to load at once. A stream identifier is returned by an open
+call and must be passed unchanged to the matching operations. Opened streams
+are closed automatically at process exit, but `file_close` is required to
+surface close/flush failures deterministically; using a closed identifier or
+performing the wrong operation traps.
+
+**Behavior and edge cases.** `file_open_read` reads existing files. `file_open_write`
+creates or truncates a file, and `file_open_append` creates a file when needed
+and appends otherwise. `file_read_line` has the same semantics as `read_line`:
+it removes one trailing newline, returns `none` at EOF, and preserves all
+other bytes. `file_write` writes exactly the supplied string bytes, including
+embedded NULs. Paths reject embedded NULs and every runtime I/O failure traps.
+
+**Example**
+
+```helio
+func main() {
+    val input = file_open_read("input.txt");
+    val output = file_open_write("output.txt");
+    for true {
+        match file_read_line(input) {
+            some(line) { file_write(output, line + "\n"); }
+            none { break; }
+        }
+    }
+    file_close(input);
+    file_close(output);
 }
 ```
 

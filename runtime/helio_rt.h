@@ -49,21 +49,34 @@ typedef struct {
     size_t len, stride;
 } HView;
 
+typedef struct HFileStream {
+    struct HFileStream *next;
+    FILE *file;
+    int64_t id;
+    bool readable, writable;
+} HFileStream;
+
 #if defined(HELIO_RUNTIME_DEFINE)
 HAllocation *h_allocations;
 HArena *h_arenas;
 int h_argc;
 char **h_argv;
+HFileStream *h_file_streams;
+int64_t h_next_file_stream;
 #elif defined(HELIO_RUNTIME_SHARED)
 extern HAllocation *h_allocations;
 extern HArena *h_arenas;
 extern int h_argc;
 extern char **h_argv;
+extern HFileStream *h_file_streams;
+extern int64_t h_next_file_stream;
 #else
 static HAllocation *h_allocations;
 static HArena *h_arenas;
 static int h_argc;
 static char **h_argv;
+static HFileStream *h_file_streams;
+static int64_t h_next_file_stream;
 #endif
 
 static inline void h_fail(const char *message) {
@@ -157,6 +170,12 @@ static inline void *h_owned_at(HView owned, int64_t index, const char *message) 
 
 static inline void h_cleanup(void) {
     while (h_arenas) h_arena_destroy(h_arenas);
+    while (h_file_streams) {
+        HFileStream *stream = h_file_streams;
+        h_file_streams = stream->next;
+        fclose(stream->file);
+        free(stream);
+    }
     while (h_allocations) {
         HAllocation *allocation = h_allocations;
         h_allocations = allocation->next;
@@ -353,20 +372,107 @@ static inline int h_compare(HString lhs, HString rhs) {
     return order ? order : (lhs.len > rhs.len) - (lhs.len < rhs.len);
 }
 
-static inline void h_print_string(HString value) {
-    if (fwrite(value.data, 1, value.len, stdout) != value.len) h_fail("cannot write stdout");
+static inline void h_print_to(FILE *stream, HString value, const char *message) {
+    if (fwrite(value.data, 1, value.len, stream) != value.len) h_fail(message);
 }
 
-static inline void h_print_int(int64_t value) { printf("%" PRId64, value); }
-static inline void h_print_float(double value) { printf("%.17g", value); }
-static inline void h_print_bool(bool value) { fputs(value ? "true" : "false", stdout); }
-static inline void h_newline(void) { putchar('\n'); }
+static inline void h_print_string(HString value) { h_print_to(stdout, value, "cannot write stdout"); }
+static inline void h_eprint_string(HString value) { h_print_to(stderr, value, "cannot write stderr"); }
+static inline void h_print_int(int64_t value) {
+    char storage[H_FORMAT_SIZE];
+    h_print_string(h_format_int(storage, value));
+}
+static inline void h_eprint_int(int64_t value) {
+    char storage[H_FORMAT_SIZE];
+    h_eprint_string(h_format_int(storage, value));
+}
+static inline void h_print_float(double value) {
+    char storage[H_FORMAT_SIZE];
+    h_print_string(h_format_float(storage, value));
+}
+static inline void h_eprint_float(double value) {
+    char storage[H_FORMAT_SIZE];
+    h_eprint_string(h_format_float(storage, value));
+}
+static inline void h_print_bool(bool value) { h_print_string(h_format_bool(value)); }
+static inline void h_eprint_bool(bool value) { h_eprint_string(h_format_bool(value)); }
+static inline void h_newline(void) { h_print_string(h_string("\n", 1)); }
+static inline void h_enewline(void) { h_eprint_string(h_string("\n", 1)); }
+
+static inline HCheckedString h_read_stream_line(FILE *stream, const char *message) {
+    HBuffer line = {0};
+    int byte;
+    while ((byte = fgetc(stream)) != EOF) {
+        if (byte == '\n') return (HCheckedString){true, h_string(line.data ? line.data : "", line.len)};
+        char character = (char)(unsigned char)byte;
+        h_buffer_push(&line, &character, 1);
+    }
+    if (ferror(stream)) h_fail(message);
+    if (!line.len) return (HCheckedString){false, h_string("", 0)};
+    return (HCheckedString){true, h_string(line.data, line.len)};
+}
+
+static inline HCheckedString h_read_line(void) { return h_read_stream_line(stdin, "cannot read stdin"); }
 
 static inline const char *h_path(HString path) {
     if (memchr(path.data, 0, path.len)) h_fail("file path contains a NUL byte");
     char *terminated = h_allocate(path.len);
     memcpy(terminated, path.data, path.len);
     return terminated;
+}
+
+static inline HFileStream *h_file_stream(int64_t id) {
+    for (HFileStream *stream = h_file_streams; stream; stream = stream->next) {
+        if (stream->id == id) return stream;
+    }
+    h_fail("invalid or closed file stream");
+    return NULL;
+}
+
+static inline int64_t h_file_open(HString path, const char *mode, bool readable, bool writable) {
+    FILE *file = fopen(h_path(path), mode);
+    if (!file) h_fail("cannot open file stream");
+    if (h_next_file_stream == INT64_MAX) h_fail("too many file streams");
+    HFileStream *stream = malloc(sizeof(*stream));
+    if (!stream) {
+        fclose(file);
+        h_fail("out of memory");
+    }
+    stream->next = h_file_streams;
+    stream->file = file;
+    stream->id = ++h_next_file_stream;
+    stream->readable = readable;
+    stream->writable = writable;
+    h_file_streams = stream;
+    return stream->id;
+}
+
+static inline int64_t h_file_open_read(HString path) { return h_file_open(path, "rb", true, false); }
+static inline int64_t h_file_open_write(HString path) { return h_file_open(path, "wb", false, true); }
+static inline int64_t h_file_open_append(HString path) { return h_file_open(path, "ab", false, true); }
+
+static inline HCheckedString h_file_read_line(int64_t id) {
+    HFileStream *stream = h_file_stream(id);
+    if (!stream->readable) h_fail("file stream is not open for reading");
+    return h_read_stream_line(stream->file, "cannot read file stream");
+}
+
+static inline void h_file_write(int64_t id, HString content) {
+    HFileStream *stream = h_file_stream(id);
+    if (!stream->writable) h_fail("file stream is not open for writing");
+    if (fwrite(content.data, 1, content.len, stream->file) != content.len)
+        h_fail("cannot write file stream");
+}
+
+static inline void h_file_close(int64_t id) {
+    HFileStream **link = &h_file_streams;
+    while (*link && (*link)->id != id) link = &(*link)->next;
+    if (!*link) h_fail("invalid or closed file stream");
+    HFileStream *stream = *link;
+    *link = stream->next;
+    int result = fclose(stream->file);
+    free(stream);
+    if (result != 0) h_fail("cannot close file stream");
 }
 
 static inline HString h_read_file(HString path) {

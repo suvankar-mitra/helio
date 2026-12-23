@@ -19,7 +19,7 @@ currently part of the compatibility commitment. Windows is not supported.
 Before using or contributing, read the [roadmap](ROADMAP.md),
 [contribution guide](CONTRIBUTING.md), and [feature checklist](doc/features.md).
 Current intentional limits include one user source file (plus `import math`),
-whole-file rather than streaming I/O, no garbage collector or exceptions, and
+line-oriented streaming file reads, no garbage collector or exceptions, and
 remaining C-hosted compiler storage and OS services.
 
 Read [The Helio Book](doc/cookbook/README.md) for a guided path from a first
@@ -116,10 +116,14 @@ func main() {
 - Arrays are statically sized and bounds-checked. Struct literals use named
   fields and supply each field once. Assignment, arguments, and return values
   copy aggregates. Recursive value types and empty aggregates are unsupported.
-- `print` and `println` take one primitive value. `read_file(path)` returns a
-  string and `write_file(path, text)` writes its bytes. `arg_count()` and
-  `arg_at(i)` expose the built executable's arguments without its name.
-  `exit_code(n)` exits immediately with status `n` modulo 256.
+- `print` and `println` take one primitive value and write stdout; `eprint` and
+  `eprintln` do the same for stderr. `read_line()` returns `some(line)` for
+  each stdin line and `none` at EOF. `read_file(path)` returns a string and
+  `write_file(path, text)` writes its bytes. `file_open_read`,
+  `file_open_write`, and `file_open_append` create explicit file streams;
+  `file_read_line`, `file_write`, and `file_close` process them incrementally.
+  `arg_count()` and `arg_at(i)` expose the built executable's arguments without
+  its name. `exit_code(n)` exits immediately with status `n` modulo 256.
 - A program starts from one source file and can import the standard math
   module. Identifiers use ASCII letters, digits, and underscores. Source
   diagnostic columns count bytes. Array sizes and native object sizes are

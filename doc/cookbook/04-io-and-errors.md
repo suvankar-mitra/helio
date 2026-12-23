@@ -2,13 +2,16 @@
 
 Helio programs start in `func main()` or `func main() -> int`. A normal void
 main returns process status 0. An integer main result, or `exit_code(n)`, is
-reduced modulo 256. I/O builtins operate on primitive values and whole files.
+reduced modulo 256. I/O builtins operate on primitive values, standard streams,
+and binary files.
 
 ## Print and receive command-line arguments
 
-`print(value)` writes no newline; `println(value)` adds one. Both accept an
-`int`, `float`, `bool`, or `string`. `arg_count()` excludes the executable
-name and `arg_at(i)` returns a zero-based argument; invalid indices trap.
+`print(value)` writes no newline; `println(value)` adds one. `eprint` and
+`eprintln` provide the same formatting on stderr. All four accept an `int`,
+`float`, `bool`, or `string`. `read_line()` returns `some(line)` for each stdin
+line and `none` at EOF. `arg_count()` excludes the executable name and
+`arg_at(i)` returns a zero-based argument; invalid indices trap.
 `helio run` supplies no program arguments, so build an executable when you
 need them. The [printing](../examples/io/printing_to_stdout.hlo) and
 [arguments](../examples/io/command_line_arguments.hlo) examples demonstrate
@@ -19,11 +22,23 @@ both forms.
 `read_file(path)` returns a byte string. `write_file(path, text)` creates or
 truncates the target and writes every byte, including embedded NUL bytes.
 Path errors, allocation failures, and I/O failures trap and exit with status
-1. Relative paths use the native process working directory. Helio does not yet
-provide streaming files or standard input.
+1. Relative paths use the native process working directory.
 
 Run [copy_whole_file.hlo](../examples/io/copy_whole_file.hlo) from a temporary
 directory; it shows argument validation and binary-safe copying.
+
+## Stream a file incrementally
+
+`file_open_read(path)` returns a reader identifier. `file_open_write(path)`
+creates or truncates an output file, and `file_open_append(path)` appends to an
+existing file or creates it. Call `file_read_line(reader)` until it returns
+`none`, use `file_write(writer, text)` for byte strings, and finish each handle
+with `file_close(handle)`. Lines remove `\n` only; embedded NUL bytes and a
+final unterminated line are preserved. A handle used after close, opened in the
+wrong direction, or encountering an I/O failure traps.
+
+Run [streaming_files.hlo](../examples/io/streaming_files.hlo) from a temporary
+directory to copy a text-like stream without reading the full file into memory.
 
 ## Represent an expected absence or failure
 

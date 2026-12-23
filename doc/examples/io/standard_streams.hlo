@@ -1,0 +1,12 @@
+func main() {
+    for true {
+        match read_line() {
+            some(line) {
+                println(line);
+                eprint("stderr: ");
+                eprintln(line);
+            }
+            none { break; }
+        }
+    }
+}

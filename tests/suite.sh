@@ -880,6 +880,75 @@ cmp -s "$suite/expected" "$suite/stdout" && cmp -s "$suite/expected-file" "$suit
     fail "runtime file and argument I/O"
 pass file-and-argument-io
 
+cat > "$suite/standard-streams.hlo" <<'PROGRAM'
+func main() {
+    for true {
+        match read_line() {
+            some(line) {
+                println(line);
+                eprint("stderr: ");
+                eprintln(line);
+            }
+            none { break; }
+        }
+    }
+}
+PROGRAM
+printf 'first\000line\n\nlast' > "$suite/standard-input"
+printf 'first\000line\n\nlast\n' > "$suite/expected-stdout"
+printf 'stderr: first\000line\nstderr: \nstderr: last\n' > "$suite/expected-stderr"
+status_is 0 "$compiler" build "$suite/standard-streams.hlo" -o "$suite/standard-streams"
+status_is 0 sh -c '"$1" < "$2"' sh "$suite/standard-streams" "$suite/standard-input"
+cmp -s "$suite/expected-stdout" "$suite/stdout" && cmp -s "$suite/expected-stderr" "$suite/stderr" ||
+    fail "standard streams native output"
+status_is 0 "$compiler" emit-c "$suite/standard-streams.hlo"
+[ ! -s "$suite/stderr" ] || fail "standard streams emit-c stderr"
+cp "$suite/stdout" "$suite/standard-streams.c"
+status_is 0 "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -I"$root/runtime" \
+    "$suite/standard-streams.c" -o "$suite/standard-streams-c" -lm
+status_is 0 sh -c '"$1" < "$2"' sh "$suite/standard-streams-c" "$suite/standard-input"
+cmp -s "$suite/expected-stdout" "$suite/stdout" && cmp -s "$suite/expected-stderr" "$suite/stderr" ||
+    fail "standard streams emitted C output"
+pass standard-input-output-and-error
+
+cat > "$suite/streaming-files.hlo" <<'PROGRAM'
+func main() {
+    val input = file_open_read(arg_at(0));
+    val output = file_open_write(arg_at(1));
+    for true {
+        match file_read_line(input) {
+            some(line) {
+                file_write(output, line);
+                file_write(output, "\n");
+            }
+            none { break; }
+        }
+    }
+    file_close(input);
+    file_close(output);
+    val appended = file_open_append(arg_at(1));
+    file_write(appended, "tail\0");
+    file_close(appended);
+}
+PROGRAM
+printf 'first\000line\n\nlast' > "$suite/stream-input"
+printf 'old contents that must be truncated' > "$suite/stream-output"
+printf 'first\000line\n\nlast\ntail\000' > "$suite/expected-stream-output"
+status_is 0 "$compiler" build "$suite/streaming-files.hlo" -o "$suite/streaming-files"
+status_is 0 "$suite/streaming-files" "$suite/stream-input" "$suite/stream-output"
+cmp -s "$suite/expected-stream-output" "$suite/stream-output" && [ ! -s "$suite/stderr" ] ||
+    fail "streaming files native output"
+printf 'old contents that must be truncated' > "$suite/stream-output-c"
+status_is 0 "$compiler" emit-c "$suite/streaming-files.hlo"
+[ ! -s "$suite/stderr" ] || fail "streaming files emit-c stderr"
+cp "$suite/stdout" "$suite/streaming-files.c"
+status_is 0 "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -I"$root/runtime" \
+    "$suite/streaming-files.c" -o "$suite/streaming-files-c" -lm
+status_is 0 "$suite/streaming-files-c" "$suite/stream-input" "$suite/stream-output-c"
+cmp -s "$suite/expected-stream-output" "$suite/stream-output-c" && [ ! -s "$suite/stderr" ] ||
+    fail "streaming files emitted C output"
+pass streaming-files
+
 negative wrong-type 'func main() { val x: int = true; }' 1:28 \
     'type mismatch: expected int, got bool' 'func main() { val x: int = true; }' '                           ^^^^'
 negative val-reassignment 'func main() { val x = 1; x += 2; }' 1:28 \
@@ -890,6 +959,12 @@ negative undefined 'func main() { println(missing); }' 1:23 \
     "undefined binding 'missing'" 'func main() { println(missing); }' '                      ^^^^^^^'
 negative arity 'func main() { println(); }' 1:15 \
     'wrong argument count' 'func main() { println(); }' '              ^^^^^^^'
+negative read-line-arity 'func main() { read_line(1); }' 1:15 \
+    'wrong argument count' 'func main() { read_line(1); }' '              ^^^^^^^^^'
+negative file-write-type 'func main() { file_write("not-a-file", "text"); }' 1:26 \
+    'type mismatch: expected int, got string' 'func main() { file_write("not-a-file", "text"); }' '                         ^^^^^^^^^^^^'
+negative error-print-aggregate 'func main() { eprintln([1]); }' 1:24 \
+    'print expects a primitive value' 'func main() { eprintln([1]); }' '                       ^'
 negative undefined-function 'func main() { missing(); }' 1:15 \
     "undefined function 'missing'" 'func main() { missing(); }' '              ^^^^^^^'
 negative excess-argument 'func main() { arg_count(missing); }' 1:15 \

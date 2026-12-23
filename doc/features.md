@@ -31,8 +31,8 @@ in suggested implementation order.
   checks for moves and arena escapes.
 - [x] Caller-provided arena capabilities and explicit `in arena_parameter`
   provenance contracts for arena-backed function returns.
-- [x] Standard output, command-line arguments, exit status, and whole-file
-  reads and writes.
+- [x] Standard input/output/error, command-line arguments, exit status,
+  whole-file I/O, and line-oriented streaming files.
 - [x] `import math;` with basic integer helpers, floating-point math, and the
   constants `PI` and `E`.
 
@@ -54,8 +54,11 @@ in suggested implementation order.
 - [x] **Fallible early return.** Postfix `?` propagates `none` or a compatible
   `err`; `? else return value` supplies an explicit failure return. This is
   structured control flow, not stack-unwinding exceptions.
-- [ ] **Standard input and streaming files.** Read lines from stdin and read or
-  write files incrementally. Programs currently use whole-file I/O.
+- [x] **Standard streams.** `read_line()` reads stdin line by line as
+  `option[string]`; `print`/`println` write stdout and `eprint`/`eprintln`
+  write stderr.
+- [x] **Streaming files.** Open binary files for line-by-line reads or
+  incremental writes, then close them explicitly.
 - [ ] **User modules.** Import local source files, namespace their declarations,
   and give modules an explicit public surface. Currently `math` is the only
   supported import.

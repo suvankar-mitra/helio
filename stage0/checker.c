@@ -77,8 +77,15 @@ void install_builtins(Program *p) {
     static const Builtin builtins[] = {
         {"print", "print", T_VOID, 1, {T_VOID}, false},
         {"println", "println", T_VOID, 1, {T_VOID}, false},
+        {"eprint", "eprint", T_VOID, 1, {T_VOID}, false},
+        {"eprintln", "eprintln", T_VOID, 1, {T_VOID}, false},
         {"read_file", "h_read_file", T_STRING, 1, {T_STRING}, false},
         {"write_file", "h_write_file", T_VOID, 2, {T_STRING, T_STRING}, false},
+        {"file_open_read", "h_file_open_read", T_INT, 1, {T_STRING}, false},
+        {"file_open_write", "h_file_open_write", T_INT, 1, {T_STRING}, false},
+        {"file_open_append", "h_file_open_append", T_INT, 1, {T_STRING}, false},
+        {"file_write", "h_file_write", T_VOID, 2, {T_INT, T_STRING}, false},
+        {"file_close", "h_file_close", T_VOID, 1, {T_INT}, false},
         {"arg_count", "h_arg_count", T_INT, 0, {0}, false},
         {"arg_at", "h_arg_at", T_STRING, 1, {T_INT}, false},
         {"exit_code", "h_exit_code", T_VOID, 1, {T_INT}, false},
@@ -202,6 +209,9 @@ void install_builtins(Program *p) {
     install_typed_builtin(p, "text_slice", "h_text_slice_checked", option_string, 3, slice_args);
     install_typed_builtin(p, "parse_int", "h_parse_int", option_int, 1, parse_args);
     install_typed_builtin(p, "parse_float", "h_parse_float", option_float, 1, parse_args);
+    install_typed_builtin(p, "read_line", "h_read_line", option_string, 0, NULL);
+    Type *file_args[] = {integer};
+    install_typed_builtin(p, "file_read_line", "h_file_read_line", option_string, 1, file_args);
 }
 
 // The source argument list stays intact for evaluation. This table maps

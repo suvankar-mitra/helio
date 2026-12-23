@@ -1,0 +1,19 @@
+func main() {
+    if arg_count() != 2 {
+        eprintln("Usage: streaming-files INPUT OUTPUT");
+        exit_code(2);
+    }
+    val input = file_open_read(arg_at(0));
+    val output = file_open_write(arg_at(1));
+    for true {
+        match file_read_line(input) {
+            some(line) {
+                file_write(output, line);
+                file_write(output, "\n");
+            }
+            none { break; }
+        }
+    }
+    file_close(input);
+    file_close(output);
+}

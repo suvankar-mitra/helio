@@ -298,11 +298,17 @@ static const char *call(Code *code, Node *node) {
         return memory_call(code, node, name);
     if (node->function->native &&
         (strcmp(name, "h_text_byte_checked") == 0 || strcmp(name, "h_text_slice_checked") == 0 ||
-         strcmp(name, "h_parse_int") == 0 || strcmp(name, "h_parse_float") == 0)) {
-        const char *first = freeze(code, node->arguments[0]);
+         strcmp(name, "h_parse_int") == 0 || strcmp(name, "h_parse_float") == 0 ||
+         strcmp(name, "h_read_line") == 0 || strcmp(name, "h_file_read_line") == 0)) {
+        bool no_argument = strcmp(name, "h_read_line") == 0;
+        const char *first = no_argument ? NULL : freeze(code, node->arguments[0]);
         const char *checked = temp(code);
         const char *result = save(code, node->type, "{0}");
-        if (strcmp(name, "h_text_byte_checked") == 0) {
+        if (no_argument) {
+            line(code, "HCheckedString %s = h_read_line();", checked);
+        } else if (strcmp(name, "h_file_read_line") == 0) {
+            line(code, "HCheckedString %s = h_file_read_line(%s);", checked, first);
+        } else if (strcmp(name, "h_text_byte_checked") == 0) {
             const char *second = freeze(code, node->arguments[1]);
             line(code, "HCheckedInt %s = h_text_byte_checked(%s, %s);", checked, first, second);
         } else if (strcmp(name, "h_text_slice_checked") == 0) {
@@ -318,12 +324,16 @@ static const char *call(Code *code, Node *node) {
         line(code, "%s.payload.first = %s.value;", result, checked);
         return result;
     }
-    if (node->function->native && (strcmp(name, "print") == 0 || strcmp(name, "println") == 0)) {
+    if (node->function->native &&
+        (strcmp(name, "print") == 0 || strcmp(name, "println") == 0 ||
+         strcmp(name, "eprint") == 0 || strcmp(name, "eprintln") == 0)) {
         static const char *suffixes[] = {"", "int", "float", "bool", "string"};
         Node *value = node->arguments[0];
         const char *arg = expression(code, value);
-        line(code, "h_print_%s(%s);", suffixes[value->type->kind], arg);
-        if (strcmp(name, "println") == 0) line(code, "h_newline();");
+        bool error = name[0] == 'e';
+        line(code, "h_%sprint_%s(%s);", error ? "e" : "", suffixes[value->type->kind], arg);
+        if (strcmp(name, "println") == 0 || strcmp(name, "eprintln") == 0)
+            line(code, "h_%snewline();", error ? "e" : "");
         return NULL;
     }
     size_t count = node->function->param_count;
