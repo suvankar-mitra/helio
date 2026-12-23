@@ -1,4 +1,9 @@
-<h1><img src="assets/helio-icon.svg" width="32" align="absmiddle" alt="" /> Helio</h1>
+<div align="center">
+    <img src="assets/helio-icon.svg" width="64" align="absmiddle" alt="" />
+    <h1>The Helio Progamming Language</h1>
+</div>
+
+---
 
 [![CI](https://github.com/suvankar-mitra/helio/actions/workflows/ci.yml/badge.svg)](https://github.com/suvankar-mitra/helio/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
