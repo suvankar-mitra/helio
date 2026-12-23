@@ -40,7 +40,7 @@ cc -std=c99 -I runtime /tmp/helio-math.c -o /tmp/helio-math -lm
 ## Versioning
 
 `stage0/version.h` is the source of truth for the language and compiler release
-version. All compiler stages currently report `helio 0.2.0-dev`.
+version. All compiler stages currently report `helio 0.2.0`.
 Development builds use the `-dev` suffix and releases use `MAJOR.MINOR.PATCH`.
 The `0.x` series is pre-1.0. Bump the minor version for language or CLI changes
 and the patch version for compatible fixes. The VS Code extension has its own
