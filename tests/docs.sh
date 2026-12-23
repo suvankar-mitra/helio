@@ -1,0 +1,50 @@
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+reference="$root/doc/reference"
+count=0
+
+require_page() {
+    page=$1
+    if [ ! -s "$reference/$page" ]; then
+        printf 'missing canonical reference page: %s\n' "$page" >&2
+        exit 1
+    fi
+    count=$((count + 1))
+}
+
+for name in val var func struct if else for in break continue return true false arena match \
+    import pub owned view option result tag propagation; do
+    require_page "keywords/$name.md"
+done
+
+for name in print println eprint eprintln read-line read-file write-file \
+    file-open-read file-open-write file-open-append file-read-line file-write file-close \
+    arg-count arg-at exit-code text-byte text-slice parse-int parse-float alloc slice \
+    buffer-new buffer-with-capacity buffer-len buffer-capacity buffer-clear buffer-pop \
+    buffer-push buffer-append buffer-string sqrt floor ceil round sin cos pow fabs abs-int \
+    min-int max-int clamp-int gcd lcm isqrt clamp-float; do
+    require_page "builtins/$name.md"
+done
+
+for name in primitive-values arrays structs tagged-types scoped-handles; do
+    require_page "types/$name.md"
+done
+
+for name in programs-and-main bindings-and-mutability scope expressions-and-operators \
+    conditionals functions-and-calls string-interpolation recoverable-errors \
+    fallible-propagation arenas-and-lifetimes ownership-and-moves views modules; do
+    require_page "concepts/$name.md"
+done
+
+for name in version build run emit-c bootstrap-check; do
+    require_page "cli/$name.md"
+done
+
+for index in README.md keywords/README.md builtins/README.md types/README.md \
+    concepts/README.md cli/README.md; do
+    require_page "$index"
+done
+
+printf 'ok - %s canonical reference pages present\n' "$count"

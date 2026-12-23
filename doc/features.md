@@ -71,7 +71,6 @@ in suggested implementation order.
 - [ ] **Numeric utilities.** Add explicit `int`/`float` conversions with documented
   range and rounding behavior, plus bitwise operations and shifts on integers.
 
-See the [keyword reference](keywords-reference.md),
-[builtin reference](builtins-reference.md), [cookbook](cookbook/README.md),
-and [example index](examples/README.md)
+See the canonical [language reference](reference/README.md),
+[cookbook](cookbook/README.md), and [example index](examples/README.md)
 for current syntax, behavior, and runnable examples.

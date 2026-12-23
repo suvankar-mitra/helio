@@ -105,6 +105,8 @@ func main() {
 The [condition-loop example](../examples/control-flow/condition_loops_and_loop_control.hlo)
 combines both operations. Loops do not by themselves prove that a non-void
 function returns: use a final expression or explicit `return` after the loop.
-For the exact grammar and lifetime behavior on loop exits, see [`for`,
-`break`, and `continue`](../keywords-reference.md#for).
+For the exact grammar and lifetime behavior on loop exits, see
+[`for`](../reference/keywords/for.md),
+[`break`](../reference/keywords/break.md), and
+[`continue`](../reference/keywords/continue.md).
 

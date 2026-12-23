@@ -103,6 +103,8 @@ func main() {
 
 Read [struct fields and copies](../examples/aggregates/struct_fields_and_value_copies.hlo)
 and [arrays of structs](../examples/aggregates/array_of_structs.hlo) for
-complete examples. The [keyword reference](../keywords-reference.md) is the
-authoritative syntax reference for functions, arrays, and structs.
+complete examples. The [function](../reference/keywords/func.md),
+[array](../reference/types/arrays.md), and
+[struct](../reference/keywords/struct.md) pages are the authoritative syntax
+references.
 

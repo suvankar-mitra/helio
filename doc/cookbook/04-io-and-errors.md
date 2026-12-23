@@ -113,5 +113,5 @@ compile errors with a source span; C is never invoked. A checked array index,
 division by zero, I/O failure, or allocation failure is a runtime trap. Use
 `option` and `result` for outcomes your program expects to handle. See
 [Chapter 07](07-c99-and-debugging.md) for diagnostics and the complete
-[builtin reference](../builtins-reference.md) for I/O behavior.
+[builtin reference](../reference/builtins/README.md) for I/O behavior.
 

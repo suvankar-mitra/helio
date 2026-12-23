@@ -3,7 +3,10 @@
 This is the reading path for Helio: begin with a runnable program, learn the
 ordinary value language, then add control flow, functions, data, I/O, and
 explicitly scoped memory. Each chapter explains the everyday rule first and
-links to the reference when you need the complete contract.
+links to the reference when you need the complete contract. The
+[language reference](../reference/README.md) is authoritative for syntax,
+evaluation order, diagnostics, edge cases, and limits; this book deliberately
+teaches rather than restating that specification.
 
 Run all commands from the repository root. Every Helio program in a chapter is
 standalone and is followed by its exact output; `make test` verifies them.
@@ -22,8 +25,9 @@ standalone and is followed by its exact output; `make test` verifies them.
 
 ## Find an answer quickly
 
-- **What syntax is accepted?** Read the [keyword reference](../keywords-reference.md).
-- **What does a builtin do?** Read the [builtin reference](../builtins-reference.md).
+- **What syntax is accepted?** Read the [language reference](../reference/README.md),
+  then the relevant keyword or concept page.
+- **What does a builtin do?** Read the [builtin reference](../reference/builtins/README.md).
 - **Want a complete program to run?** Browse the [example index](../examples/README.md).
 - **Want to know what is implemented?** Check the [feature checklist](../features.md).
 

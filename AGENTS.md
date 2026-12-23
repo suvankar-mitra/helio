@@ -32,6 +32,9 @@ Expected repository layout:
 - `compiler/` — Self-hosted Helio compiler source (`.hlo`).
 - `runtime/helio_rt.h` — Tiny C99 runtime helpers (strings, bounds-checked arrays, file/arg I/O).
 - `doc/examples/` — Runnable programs grouped by language concept.
+- `doc/reference/` — Canonical, one-page-per-feature language and CLI reference.
+- `doc/cookbook/` — A linear, beginner-first learning path that links to the
+  reference rather than restating its contracts.
 - `tests/` — Autonomous test suite (unit, E2E execution, negative compile-error tests, bootstrap parity).
 
 ## CLI Contract
@@ -72,6 +75,24 @@ Expected repository layout:
 ## Error Reporting Rules
 - Always include file, line, column, reason, and a caret (`^`) underline on the offending source line.
 - Exit non-zero on any lexer, parser, type, bootstrap, or `cc` failure.
+
+## Documentation Architecture
+- `doc/reference/` is the single source of truth for public Helio semantics.
+  Every keyword, contextual form, builtin, type, language concept, and CLI
+  command has one deep-linkable page there. A reference page owns its syntax,
+  type and evaluation rules, edge cases, diagnostics, limitations, and links
+  to a runnable example.
+- `doc/cookbook/` is the beginner learning path. It explains concepts in a
+  deliberate order, provides guided programs and exercises, and links to the
+  reference for exact contracts. It must not duplicate the normative rules.
+- `doc/examples/` contains complete runnable programs with one clear purpose.
+  Examples demonstrate behaviour but do not define it.
+- Aggregate indexes may organize or redirect to individual reference pages,
+  but must not become a second specification. Keep all internal links valid
+  and maintain a documentation-inventory check as public features evolve.
+- Structure documentation so it can be published unchanged as a searchable
+  documentation site: stable paths, clear indexes, self-contained pages, and
+  relative links only.
 
 ## Autonomous Verification & Definition of Done
 - **Author your own oracle:** Design and maintain `tests/` yourself, covering:

@@ -7,7 +7,7 @@ BUNDLE := build/compiler.hlo
 HEADERS := stage0/helio.h stage0/helio_host.h stage0/version.h runtime/helio_rt.h runtime/helio_math.h
 ROOT_DEFINE = '-DHELIO_ROOT="$(CURDIR)"'
 
-.PHONY: all test bootstrap-check clean
+.PHONY: all test docs-check bootstrap-check clean
 .DELETE_ON_ERROR:
 all: helio
 
@@ -23,8 +23,11 @@ $(BUNDLE): $(MODULES) compiler Makefile | build
 build:
 	mkdir -p $@
 
-test: helio
+test: helio docs-check
 	CC="$(CC)" sh tests/suite.sh ./helio
+
+docs-check:
+	sh tests/docs.sh
 
 bootstrap-check: helio
 	CC="$(CC)" ./helio bootstrap-check

@@ -25,8 +25,10 @@ remaining C-hosted compiler storage and OS services.
 
 Read [The Helio Book](doc/cookbook/README.md) for a guided path from a first
 program through control flow, data, I/O, memory, libraries, and compiler
-tooling. Browse the [runnable examples](doc/examples/README.md) when you want
-a complete program by language concept.
+tooling. Use the [language reference](doc/reference/README.md) for the
+canonical syntax and behaviour of every feature. Browse the [runnable
+examples](doc/examples/README.md) when you want a complete program by
+language concept.
 The [feature checklist](doc/features.md) tracks what Helio supports and what
 remains for a small, general-purpose language.
 
