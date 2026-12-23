@@ -616,7 +616,7 @@ an owned handle is move-only regardless of its active variant. Use
 | `int`, `float`, `bool`, `string`, `void` | Predeclared type names. They are lexer identifiers. `int` is signed 64-bit, `float` is C `double`, and `string` is a byte string. `void` denotes absence of a value and cannot be used for a binding, parameter, field, or element. |
 | `main` | Required entry function. It takes no parameters. A void entry exits with status zero, and an integer result is reduced modulo 256. |
 | `math` | The module identifier accepted after contextual `import`. |
-| `len` | Read-only `int` member on fixed arrays, owned buffers, and views. It can also be an ordinary declared field name on a struct. |
+| `len` | Read-only byte-count `int` member on strings and read-only element-count member on fixed arrays, owned buffers, and views. It can also be an ordinary declared field name on a struct. |
 | `PI`, `E` | Float constants available after `import math;`. |
 
 Grammar and checking are implemented in [the parser](../compiler/parser.hlo),

@@ -49,8 +49,8 @@ in suggested implementation order.
 
 - [x] **Recoverable errors.** Use `option[T]` and `result[T, E]` with exhaustive
   `match` for fallible operations.
-- [ ] **Text and parsing.** Expose byte length, checked byte access and slicing,
-  and parsing of integers and floats with a way to detect invalid input.
+- [x] **Text and parsing.** Byte length, checked byte access and slicing, and
+  fallible integer and float parsing through `option[T]` and exhaustive `match`.
 - [ ] **Standard input and streaming files.** Read lines from stdin and read or
   write files incrementally. Programs currently use whole-file I/O.
 - [ ] **User modules.** Import local source files, namespace their declarations,

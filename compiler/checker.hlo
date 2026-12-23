@@ -456,7 +456,7 @@ func check_value_type(node: int, context: CheckContext) -> int {
     if kind == "field" {
         val name = compiler_check_text(node);
         val base = compiler_check_type_kind(left);
-        if (base == 5 || base == 8 || base == 9) && name == "len" { return compiler_check_primitive(1); }
+        if (base == 4 || base == 5 || base == 8 || base == 9) && name == "len" { return compiler_check_primitive(1); }
         val field = check_find_field(left, name);
         if field == 0 { compiler_check_error(node, "unknown field '" + name + "'"); }
         return compiler_check_field_type(field);

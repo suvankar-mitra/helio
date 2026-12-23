@@ -22,6 +22,7 @@ rules and guided recipes, see the [keyword reference](../keywords-reference.md),
 | [operators_and_short_circuiting.hlo](basics/operators_and_short_circuiting.hlo) | Arithmetic, precedence, parentheses, unary negation, remainder, comparisons, compound assignment, and short-circuit logic. |
 | [line_and_block_comments.hlo](basics/line_and_block_comments.hlo) | Line comments, multi-line block comments, inline block comments, and comment delimiters inside strings. |
 | [string_operations_and_interpolation.hlo](basics/string_operations_and_interpolation.hlo) | Concatenation, byte comparison, embedded NUL, escapes, and interpolation of all four primitive value types. |
+| [text_inspection_and_parsing.hlo](basics/text_inspection_and_parsing.hlo) | Byte length, checked byte access and slices, and fallible integer and float parsing with `option`. |
 
 ## Control flow
 

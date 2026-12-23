@@ -2,6 +2,8 @@
 #define HELIO_RT_H
 
 #include <inttypes.h>
+#include <errno.h>
+#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -12,6 +14,12 @@ typedef struct {
     const char *data;
     size_t len;
 } HString;
+
+// These are private lowering results for the fallible text builtins.  The
+// generated program immediately converts them to its concrete option[T].
+typedef struct { bool ok; int64_t value; } HCheckedInt;
+typedef struct { bool ok; HString value; } HCheckedString;
+typedef struct { bool ok; double value; } HCheckedFloat;
 
 typedef union HAllocation {
     union HAllocation *next;
@@ -192,6 +200,87 @@ static inline HString h_text_slice(HString text, int64_t start, int64_t end) {
     if (start < 0 || end < start || (uint64_t)end > text.len)
         h_fail("string slice out of bounds");
     return h_string(text.data + start, (size_t)(end - start));
+}
+
+static inline HCheckedInt h_text_byte_checked(HString text, int64_t index) {
+    if (index < 0 || (uint64_t)index >= text.len) return (HCheckedInt){false, 0};
+    return (HCheckedInt){true, (unsigned char)text.data[index]};
+}
+
+static inline HCheckedString h_text_slice_checked(HString text, int64_t start, int64_t end) {
+    if (start < 0 || end < start || (uint64_t)end > text.len)
+        return (HCheckedString){false, h_string("", 0)};
+    return (HCheckedString){true, h_string(text.data + start, (size_t)(end - start))};
+}
+
+// Numeric text is deliberately strict: no whitespace, prefixes, or trailing
+// bytes are accepted.  Copying gives strto* a NUL terminator even for slices.
+static inline bool h_text_is_decimal(HString text) {
+    if (!text.len) return false;
+    size_t i = 0;
+    if (text.data[i] == '+' || text.data[i] == '-') {
+        if (++i == text.len) return false;
+    }
+    for (; i < text.len; i++)
+        if (text.data[i] < '0' || text.data[i] > '9') return false;
+    return true;
+}
+
+static inline HCheckedInt h_parse_int(HString text) {
+    if (!h_text_is_decimal(text)) return (HCheckedInt){false, 0};
+    char *terminated = h_allocate(text.len);
+    memcpy(terminated, text.data, text.len);
+    errno = 0;
+    char *end = NULL;
+    intmax_t value = strtoimax(terminated, &end, 10);
+    if (errno == ERANGE || end != terminated + text.len || value < INT64_MIN || value > INT64_MAX)
+        return (HCheckedInt){false, 0};
+    return (HCheckedInt){true, (int64_t)value};
+}
+
+static inline bool h_text_is_decimal_float(HString text) {
+    if (!text.len) return false;
+    size_t i = 0;
+    if (text.data[i] == '+' || text.data[i] == '-') {
+        if (++i == text.len) return false;
+    }
+    size_t digits = 0;
+    while (i < text.len && text.data[i] >= '0' && text.data[i] <= '9') {
+        i++;
+        digits++;
+    }
+    if (i < text.len && text.data[i] == '.') {
+        i++;
+        while (i < text.len && text.data[i] >= '0' && text.data[i] <= '9') {
+            i++;
+            digits++;
+        }
+    }
+    if (!digits) return false;
+    if (i < text.len && (text.data[i] == 'e' || text.data[i] == 'E')) {
+        i++;
+        if (i < text.len && (text.data[i] == '+' || text.data[i] == '-')) i++;
+        size_t exponent = 0;
+        while (i < text.len && text.data[i] >= '0' && text.data[i] <= '9') {
+            i++;
+            exponent++;
+        }
+        if (!exponent) return false;
+    }
+    return i == text.len;
+}
+
+static inline HCheckedFloat h_parse_float(HString text) {
+    if (!h_text_is_decimal_float(text))
+        return (HCheckedFloat){false, 0.0};
+    char *terminated = h_allocate(text.len);
+    memcpy(terminated, text.data, text.len);
+    errno = 0;
+    char *end = NULL;
+    double value = strtod(terminated, &end);
+    if (end == terminated || end != terminated + text.len || errno == ERANGE || !isfinite(value))
+        return (HCheckedFloat){false, 0.0};
+    return (HCheckedFloat){true, value};
 }
 
 static inline void h_buffer_reserve(HBuffer *buffer, size_t extra) {

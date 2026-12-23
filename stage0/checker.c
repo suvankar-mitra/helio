@@ -37,6 +37,22 @@ static void install_builtin(Program *p, const Builtin *builtin, bool math_privat
     }
 }
 
+static void install_typed_builtin(Program *p, const char *name, const char *native,
+                                  Type *result, unsigned argc, Type **args) {
+    Function *function = allocate(sizeof(*function));
+    *function = (Function){
+        .name = {.data = name, .len = strlen(name)}, .result = result, .native = native,
+        .next = p->functions
+    };
+    p->functions = function;
+    Field **tail = &function->params;
+    for (unsigned arg = 0; arg < argc; arg++) {
+        *tail = allocate(sizeof(**tail));
+        (*tail)->type = args[arg];
+        tail = &(*tail)->next;
+    }
+}
+
 void install_math_builtins(Program *p) {
     static const Builtin math[] = {
         {"sqrt", "sqrt", T_FLOAT, 1, {T_FLOAT}, false},
@@ -173,6 +189,19 @@ void install_builtins(Program *p) {
         if (builtin->internal && !p->internal) continue;
         install_builtin(p, builtin, false);
     }
+    Type *integer = primitive(p, T_INT);
+    Type *string = primitive(p, T_STRING);
+    Type *floating = primitive(p, T_FLOAT);
+    Type *option_int = tagged_type(p, integer, NULL, (Span){.data = "text_byte", .len = 9});
+    Type *option_string = tagged_type(p, string, NULL, (Span){.data = "text_slice", .len = 10});
+    Type *option_float = tagged_type(p, floating, NULL, (Span){.data = "parse_float", .len = 11});
+    Type *byte_args[] = {string, integer};
+    Type *slice_args[] = {string, integer, integer};
+    Type *parse_args[] = {string};
+    install_typed_builtin(p, "text_byte", "h_text_byte_checked", option_int, 2, byte_args);
+    install_typed_builtin(p, "text_slice", "h_text_slice_checked", option_string, 3, slice_args);
+    install_typed_builtin(p, "parse_int", "h_parse_int", option_int, 1, parse_args);
+    install_typed_builtin(p, "parse_float", "h_parse_float", option_float, 1, parse_args);
 }
 
 // The source argument list stays intact for evaluation. This table maps
@@ -1014,7 +1043,7 @@ static Type *value(Check *ctx, Node *node) {
     }
     case N_FIELD: {
         Type *base = value(ctx, node->a);
-        if ((base->kind == T_ARRAY || base->kind == T_OWNED || base->kind == T_VIEW) && is(node->span, "len")) {
+        if ((base->kind == T_STRING || base->kind == T_ARRAY || base->kind == T_OWNED || base->kind == T_VIEW) && is(node->span, "len")) {
             type = primitive(p, T_INT);
         } else {
             Field *field = find_field(base, node->span);

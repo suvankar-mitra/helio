@@ -34,6 +34,31 @@ returned from a function and remain valid until process exit.
 The [string operations example](../examples/basics/string_operations_and_interpolation.hlo)
 also shows byte comparisons and escape sequences.
 
+## Inspect bytes and parse user text safely
+
+Strings are byte strings. `text.len` counts bytes, `text_byte(text, index)`
+returns `option[int]` with an unsigned value in `0..255`, and
+`text_slice(text, start, end)` returns `option[string]`. Invalid byte bounds
+produce `none`; they do not trap. Numeric conversions are likewise fallible:
+
+```helio
+func main() {
+    match parse_int("-42") {
+        some(value) { println(value); }
+        none { println("not an integer"); }
+    }
+}
+```
+
+```text
+-42
+```
+
+`parse_int` and `parse_float` require the entire byte string to be a valid,
+in-range number. Empty text, whitespace, junk suffixes, and overflow yield
+`none`. Run the [text inspection and parsing example](../examples/basics/text_inspection_and_parsing.hlo)
+for both successful and failed cases.
+
 ## Name arguments and provide defaults
 
 ```helio

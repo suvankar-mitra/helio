@@ -294,6 +294,28 @@ static const char *call(Code *code, Node *node) {
     }
     if (node->function->native && (strcmp(name, "h_arena_fill") == 0 || strcmp(name, "h_view_slice") == 0))
         return memory_call(code, node, name);
+    if (node->function->native &&
+        (strcmp(name, "h_text_byte_checked") == 0 || strcmp(name, "h_text_slice_checked") == 0 ||
+         strcmp(name, "h_parse_int") == 0 || strcmp(name, "h_parse_float") == 0)) {
+        const char *first = freeze(code, node->arguments[0]);
+        const char *checked = temp(code);
+        const char *result = save(code, node->type, "{0}");
+        if (strcmp(name, "h_text_byte_checked") == 0) {
+            const char *second = freeze(code, node->arguments[1]);
+            line(code, "HCheckedInt %s = h_text_byte_checked(%s, %s);", checked, first, second);
+        } else if (strcmp(name, "h_text_slice_checked") == 0) {
+            const char *second = freeze(code, node->arguments[1]);
+            const char *third = freeze(code, node->arguments[2]);
+            line(code, "HCheckedString %s = h_text_slice_checked(%s, %s, %s);", checked, first, second, third);
+        } else if (strcmp(name, "h_parse_int") == 0) {
+            line(code, "HCheckedInt %s = h_parse_int(%s);", checked, first);
+        } else {
+            line(code, "HCheckedFloat %s = h_parse_float(%s);", checked, first);
+        }
+        line(code, "%s.tag = %s.ok ? H_TAG_FIRST : H_TAG_SECOND;", result, checked);
+        line(code, "%s.payload.first = %s.value;", result, checked);
+        return result;
+    }
     if (node->function->native && (strcmp(name, "print") == 0 || strcmp(name, "println") == 0)) {
         static const char *suffixes[] = {"", "int", "float", "bool", "string"};
         Node *value = node->arguments[0];
@@ -426,6 +448,8 @@ static const char *expression(Code *code, Node *node) {
             return format("INT64_C(%" PRId64 ")", node->a->type->length);
         } else {
             const char *base = expression(code, node->a);
+            if (node->a->type->kind == T_STRING)
+                return format("h_text_size(%s)", base);
             if (node->a->type->kind == T_OWNED || node->a->type->kind == T_VIEW)
                 return format("((int64_t)(%s).len)", base);
             return format("(%s).%s", base, field_name(node->span));

@@ -165,6 +165,59 @@ func main() {
 }
 ```
 
+### Text inspection and parsing
+
+`string.len` returns the number of bytes in a string, including embedded NUL
+bytes. It is an `int`; strings too large for an `int` trap. Helio does not
+have a `byte` type: byte access yields an `int` in `0..255`.
+
+#### `text_byte`
+
+**Signature.** `text_byte(text: string, index: int) -> option[int]`
+
+**Summary.** Safely reads one byte at a zero-based index.
+
+**Behavior and edge cases.** It returns `some(value)` for `0 <= index <
+text.len` and `none` for negative or one-past-end indices. It never traps for
+an invalid index and preserves embedded NUL as the integer `0`.
+
+#### `text_slice`
+
+**Signature.** `text_slice(text: string, start: int, end: int) -> option[string]`
+
+**Summary.** Safely borrows the byte interval `[start, end)`.
+
+**Behavior and edge cases.** It returns `some(part)` only when `0 <= start <=
+end <= text.len`; equal endpoints produce `some("")`. Invalid endpoints return
+`none`, without reading outside the source string. The borrowed result need not
+be NUL-terminated and remains valid as long as its source string does.
+
+#### `parse_int` and `parse_float`
+
+**Signatures.** `parse_int(text: string) -> option[int]` and
+`parse_float(text: string) -> option[float]`
+
+**Summary.** Parse a complete decimal numeric string without trapping on bad
+input.
+
+**Behavior and edge cases.** Both return `none` for empty text, whitespace,
+embedded NUL, trailing garbage, and values outside the destination range.
+`parse_int` accepts an optional leading `+` or `-` followed by decimal digits
+only. `parse_float` uses C99 decimal floating syntax but rejects non-finite,
+overflowing, and underflowing results. Callers must handle `some` and `none`
+with an exhaustive `match`.
+
+**Example**
+
+```helio
+func main() {
+    match parse_int("42") {
+        some(value) { println(value); }
+        none { println("invalid integer"); }
+    }
+}
+```
+
 ### `alloc`
 
 **Signature.** `alloc(arena_name: lexical arena name, count: int, initial: T) -> owned[T]`

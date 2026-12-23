@@ -121,6 +121,15 @@ byte order: true, equal: true
 embedded NUL is part of the string: true
 '"$(printf 'one\ttwo\nthree\r')
 "
+positive text-inspection-and-parsing "$examples/basics/text_inspection_and_parsing.hlo" 'bytes: 3
+middle byte: 0
+tail bytes: 2
+invalid slice
+int: -42
+not an int
+float: 125
+not a float
+'
 positive if-statements-and-expressions "$examples/control-flow/if_statements_and_expressions.hlo" 'cool
 bring a jacket
 nonzero reading
@@ -263,6 +272,59 @@ positive recoverable-errors-example "$examples/recoverable-errors/result_success
 error: expected an even integer
 '
 
+cat > "$suite/text-parsing-boundaries.hlo" <<'PROGRAM'
+func byte_or_missing(text: string, index: int) {
+    match text_byte(text, index) {
+        some(value) { println(value); }
+        none { println(-1); }
+    }
+}
+func slice_length(text: string, start: int, end: int) {
+    match text_slice(text, start, end) {
+        some(value) { println(value.len); }
+        none { println(-1); }
+    }
+}
+func integer(text: string) {
+    match parse_int(text) { some(value) { println(value); } none { println(-1); } }
+}
+func floating(text: string) {
+    match parse_float(text) { some(value) { println(value); } none { println(-1.0); } }
+}
+func main() {
+    val bytes = "\0x";
+    byte_or_missing(bytes, 0);
+    byte_or_missing(bytes, bytes.len);
+    slice_length(bytes, 0, 0);
+    slice_length(bytes, bytes.len, bytes.len);
+    slice_length(bytes, 1, 0);
+    slice_length(bytes, 0, bytes.len + 1);
+    integer("+17");
+    integer("");
+    integer("12x");
+    integer("9223372036854775808");
+    floating(".5");
+    floating("1e9999");
+    floating("0x1");
+    floating("1.0x");
+}
+PROGRAM
+positive text-parsing-boundaries "$suite/text-parsing-boundaries.hlo" '0
+-1
+0
+0
+-1
+-1
+17
+-1
+-1
+-1
+0.5
+-1
+-1
+-1
+'
+
 cat > "$suite/tagged-values.hlo" <<'PROGRAM'
 struct Reading { value: option[int] }
 
@@ -298,6 +360,10 @@ sample
 -1
 9
 '
+
+negative parse-int-match-exhaustiveness 'func main() { match parse_int("1") { some(value) { println(value); } } }' 1:15 \
+    'match requires both some and none cases' \
+    'func main() { match parse_int("1") { some(value) { println(value); } } }' '              ^^^^^'
 
 cat > "$suite/tagged-memory.hlo" <<'PROGRAM'
 func read_twice(wrapped: result[view[int], int]) -> int {
