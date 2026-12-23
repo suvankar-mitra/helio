@@ -68,7 +68,27 @@ check_output() {
     fi
 }
 
-median() (
+median_column() (
+    samples=$1
+    column=$2
+    awk -v n="$runs" -v column="$column" '
+        { values[NR] = $column }
+        END {
+            for (i = 1; i <= NR; i++) {
+                for (j = i + 1; j <= NR; j++) {
+                    if (values[j] < values[i]) {
+                        value = values[i]; values[i] = values[j]; values[j] = value
+                    }
+                }
+            }
+            low = values[int((n + 1) / 2)]
+            high = values[int(n / 2) + 1]
+            printf "%.3f", (low + high) / 2
+        }
+    ' "$samples"
+)
+
+measure() (
     output=$1
     shift
     : > "$work/samples"
@@ -80,14 +100,16 @@ median() (
         fi
         sample=$((sample + 1))
     done
-    sort -n "$work/samples" | awk -v n="$runs" '
-        NR == int((n + 1) / 2) { low = $1 }
-        NR == int(n / 2) + 1 { printf "%.3f", (low + $1) / 2 }
-    '
+    wall=$(median_column "$work/samples" 1)
+    cpu=$(median_column "$work/samples" 2)
+    rss=$(median_column "$work/samples" 3)
+    utilization=$(median_column "$work/samples" 4)
+    printf '%s %s %s %s' "$wall" "$cpu" "$rss" "$utilization"
 )
 
-printf '%s %s | CC=%s | median of %s samples (ms)\n' "$(uname -s)" "$(uname -m)" "$cc" "$runs"
-printf '%-16s %12s %12s %12s\n' 'Workload' 'Emit C' 'Build + cc' 'Run native'
+printf '%s %s | CC=%s | median of %s samples\n' "$(uname -s)" "$(uname -m)" "$cc" "$runs"
+printf '%-16s %10s %10s %10s %8s %10s %10s %10s %8s\n' \
+    'Workload' 'emit wall' 'emit CPU' 'emit RSS' 'emit CPU%' 'C99 wall' 'C99 CPU' 'C99 RSS' 'C99 CPU%'
 
 benchmark() {
     name=$1
@@ -102,12 +124,26 @@ benchmark() {
     "$work/from-c" > "$work/stdout"
     check_output
 
-    emit_ms=$(median /dev/null "$compiler" emit-c "$source")
-    build_ms=$(median /dev/null "$compiler" build "$source" -o "$executable")
+    emit_profile=$(measure /dev/null "$compiler" emit-c "$source")
+    c99_profile=$(measure /dev/null "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -I"$root/runtime" \
+        "$work/emitted.c" -o "$work/from-c-profile" -lm)
+    build_profile=$(measure /dev/null "$compiler" build "$source" -o "$executable")
     "$executable" > "$work/stdout"
     check_output
-    run_ms=$(median "$work/stdout" "$executable")
-    printf '%-16s %12s %12s %12s\n' "$name" "$emit_ms" "$build_ms" "$run_ms"
+    run_profile=$(measure "$work/stdout" "$executable")
+    set -- $emit_profile
+    emit_wall=$1; emit_cpu=$2; emit_rss=$3; emit_utilization=$4
+    set -- $c99_profile
+    c99_wall=$1; c99_cpu=$2; c99_rss=$3; c99_utilization=$4
+    set -- $build_profile
+    build_wall=$1
+    set -- $run_profile
+    run_wall=$1; run_cpu=$2; run_rss=$3; run_utilization=$4
+    printf '%-16s %10s %10s %10s %8s %10s %10s %10s %8s\n' "$name" \
+        "$emit_wall" "$emit_cpu" "$emit_rss" "$emit_utilization" \
+        "$c99_wall" "$c99_cpu" "$c99_rss" "$c99_utilization"
+    printf '  end-to-end build: %s ms | native run: %s ms wall, %s ms CPU, %s KiB RSS, %s%% CPU\n' \
+        "$build_wall" "$run_wall" "$run_cpu" "$run_rss" "$run_utilization"
 }
 
 benchmark fibonacci 3524578

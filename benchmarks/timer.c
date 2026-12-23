@@ -1,3 +1,8 @@
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE
+#else
+#define _DEFAULT_SOURCE
+#endif
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
@@ -6,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -19,6 +25,18 @@ static struct timespec monotonic_time(void) {
         exit(1);
     }
     return stamp;
+}
+
+static double timeval_milliseconds(struct timeval value) {
+    return value.tv_sec * 1000.0 + value.tv_usec / 1000.0;
+}
+
+static long peak_rss_kib(const struct rusage *usage) {
+#ifdef __APPLE__
+    return usage->ru_maxrss / 1024;
+#else
+    return usage->ru_maxrss;
+#endif
 }
 
 int main(int argc, char **argv) {
@@ -49,7 +67,8 @@ int main(int argc, char **argv) {
     }
 
     int status;
-    while (waitpid(child, &status, 0) < 0) {
+    struct rusage usage;
+    while (wait4(child, &status, 0, &usage) < 0) {
         if (errno == EINTR) continue;
         perror("waitpid");
         return 1;
@@ -66,6 +85,10 @@ int main(int argc, char **argv) {
 
     double milliseconds = (end.tv_sec - start.tv_sec) * 1000.0 +
                           (end.tv_nsec - start.tv_nsec) / 1000000.0;
-    printf("%.6f\n", milliseconds);
+    double cpu_milliseconds = timeval_milliseconds(usage.ru_utime) +
+                              timeval_milliseconds(usage.ru_stime);
+    double cpu_percent = milliseconds > 0 ? cpu_milliseconds * 100.0 / milliseconds : 0;
+    printf("%.6f %.6f %ld %.6f\n", milliseconds, cpu_milliseconds,
+           peak_rss_kib(&usage), cpu_percent);
     return 0;
 }
