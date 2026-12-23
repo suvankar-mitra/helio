@@ -1,0 +1,21 @@
+// Execute: ./helio run doc/examples/memory/reusable_buffers.hlo
+// Expected output (exit 0):
+// Helio
+// 111
+// Heli
+// reused
+
+func main() {
+    arena memory {
+        var buffer = buffer_with_capacity(memory, 2);
+        buffer_push(buffer, 72); // H
+        buffer_append(buffer, "elio");
+        println(buffer_string(buffer));
+        println(buffer_pop(buffer));
+        println(buffer_string(buffer));
+
+        buffer_clear(buffer);
+        buffer_append(buffer, "reused");
+        println(buffer_string(buffer));
+    }
+}

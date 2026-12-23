@@ -60,6 +60,7 @@ rules and guided recipes, see the [keyword reference](../keywords-reference.md),
 | [transitive-arena-allocation.hlo](memory/transitive-arena-allocation.hlo) | Propagating an arena-associated owned result through a helper call. |
 | [multiple-arena-capabilities.hlo](memory/multiple-arena-capabilities.hlo) | Allocating through two independent caller arenas while returning storage from the declared one. |
 | [multiple-arena-aliases.hlo](memory/multiple-arena-aliases.hlo) | Passing the same arena to multiple capability parameters safely. |
+| [reusable_buffers.hlo](memory/reusable_buffers.hlo) | Growable mutable byte/text buffers, clearing, reuse, and immutable string copies. |
 
 ## Recoverable errors
 

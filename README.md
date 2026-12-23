@@ -209,6 +209,12 @@ func main() {
   storing an arena-backed value in a binding that could outlive its arena.
   For a mutable owned handle or view binding, lifetime checks use the
   binding's declaration depth.
+- `buffer_new(arena)` and `buffer_with_capacity(arena, capacity)` create a
+  growable `owned[buffer]` in that arena. Its query and mutation builtins borrow
+  the handle; `buffer_pop` removes and returns the last byte, while
+  `buffer_string` produces an immutable runtime-owned copy that
+  survives later mutations and arena teardown. See the
+  [reusable buffer example](doc/examples/memory/reusable_buffers.hlo).
 
 The [arena examples](doc/examples/README.md#arenas-ownership-and-views)
 show allocation, handle moves, re-slicing, and scope exits.

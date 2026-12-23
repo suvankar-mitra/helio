@@ -414,8 +414,8 @@ arena name Block
 
 **Summary.** Creates a lexical allocation arena whose buffers are freed together at scope exit.
 
-**Rules and constraints.** The arena name is immutable and usable only as the first
-argument to `alloc`. The name belongs to the arena block's scope. The checker rejects
+**Rules and constraints.** The arena name is immutable and usable as the first
+argument to `alloc`, `buffer_new`, or `buffer_with_capacity`. The name belongs to the arena block's scope. The checker rejects
 scoped values that would escape through an outer binding or a return.
 
 **Minimal example**

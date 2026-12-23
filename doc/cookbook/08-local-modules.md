@@ -8,7 +8,7 @@ one native executable.
 
 Declarations are private by default. Export the intentional API with `pub`.
 
-```helio
+```
 // math_utils.hlo
 pub func gcd(a: int, b: int) -> int {
     var left = a;
@@ -20,7 +20,7 @@ pub func gcd(a: int, b: int) -> int {
 
 Import a relative path and use the basename without `.hlo` as its namespace:
 
-```helio
+```
 import "./math_utils.hlo";
 
 func main() {
@@ -34,7 +34,7 @@ Run the complete pair with `./helio run doc/examples/modules/main.hlo`.
 
 `pub struct` exports both a type and its ordinary named-field constructor:
 
-```helio
+```
 import "./shapes.hlo";
 
 func main() {

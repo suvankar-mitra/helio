@@ -31,6 +31,8 @@ in suggested implementation order.
   checks for moves and arena escapes.
 - [x] Caller-provided arena capabilities and explicit `in arena_parameter`
   provenance contracts for arena-backed function returns.
+- [x] Reusable `owned[buffer]` byte/text buffers with checked byte pushes,
+  arena-local growth, clear-and-reuse, and immutable copied string results.
 - [x] Standard input/output/error, command-line arguments, exit status,
   whole-file I/O, and line-oriented streaming files.
 - [x] `import math;` with basic integer helpers, floating-point math, and the
@@ -61,9 +63,6 @@ in suggested implementation order.
   write stderr.
 - [x] **Streaming files.** Open binary files for line-by-line reads or
   incremental writes, then close them explicitly.
-- [ ] **Reusable mutable buffers.** Let a helper update caller-owned storage
-  without consuming it, with the same bounds and scope checks. Provide a simple
-  growable array for inputs whose size is unknown up front.
 - [ ] **Arena relocation and transferable arena owners.** These require a distinct
   owner handle and out-of-order-safe teardown; neither is accepted yet.
 - [ ] **Scoped temporary text.** Provide a way to build text whose storage is

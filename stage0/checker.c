@@ -201,6 +201,8 @@ void install_builtins(Program *p) {
     }
     Type *integer = primitive(p, T_INT);
     Type *string = primitive(p, T_STRING);
+    Type *arena = &p->arena_type;
+    Type *owned_buffer = scoped_type(p, T_OWNED, p->buffer_type);
     Type *floating = primitive(p, T_FLOAT);
     Type *option_int = tagged_type(p, integer, NULL, (Span){.data = "text_byte", .len = 9});
     Type *option_string = tagged_type(p, string, NULL, (Span){.data = "text_slice", .len = 10});
@@ -215,6 +217,22 @@ void install_builtins(Program *p) {
     install_typed_builtin(p, "read_line", "h_read_line", option_string, 0, NULL);
     Type *file_args[] = {integer};
     install_typed_builtin(p, "file_read_line", "h_file_read_line", option_string, 1, file_args);
+    Type *buffer_new_args[] = {arena};
+    Type *buffer_capacity_args[] = {arena, integer};
+    Type *buffer_args[] = {owned_buffer};
+    Type *buffer_push_args[] = {owned_buffer, integer};
+    Type *buffer_append_args[] = {owned_buffer, string};
+    install_typed_builtin(p, "buffer_new", "h_buffer_new", owned_buffer, 1, buffer_new_args);
+    p->functions->result_lifetime = p->functions->params;
+    install_typed_builtin(p, "buffer_with_capacity", "h_buffer_with_capacity", owned_buffer, 2, buffer_capacity_args);
+    p->functions->result_lifetime = p->functions->params;
+    install_typed_builtin(p, "buffer_len", "h_buffer_len", integer, 1, buffer_args);
+    install_typed_builtin(p, "buffer_capacity", "h_buffer_capacity", integer, 1, buffer_args);
+    install_typed_builtin(p, "buffer_clear", "h_buffer_clear", primitive(p, T_VOID), 1, buffer_args);
+    install_typed_builtin(p, "buffer_pop", "h_buffer_pop", integer, 1, buffer_args);
+    install_typed_builtin(p, "buffer_push", "h_buffer_push_byte", primitive(p, T_VOID), 2, buffer_push_args);
+    install_typed_builtin(p, "buffer_append", "h_buffer_append_text", primitive(p, T_VOID), 2, buffer_append_args);
+    install_typed_builtin(p, "buffer_string", "h_buffer_string", string, 1, buffer_args);
 }
 
 // The source argument list stays intact for evaluation. This table maps
@@ -944,7 +962,13 @@ static Type *call(Check *ctx, Node *node) {
             if (*reason) error(p, expression->span, "%s", reason);
         } else {
             require_type(ctx, expression->span, actual, parameter->type);
-            move_value(ctx, expression, actual);
+            bool buffer_borrow = target->native &&
+                (is(node->span, "buffer_len") || is(node->span, "buffer_capacity") ||
+                 is(node->span, "buffer_clear") || is(node->span, "buffer_pop") ||
+                 is(node->span, "buffer_push") ||
+                 is(node->span, "buffer_append") || is(node->span, "buffer_string")) &&
+                parameter->type == scoped_type(p, T_OWNED, p->buffer_type);
+            if (!buffer_borrow) move_value(ctx, expression, actual);
         }
         bind_argument(node, parameter, arg);
     }
@@ -965,8 +989,19 @@ static Type *call(Check *ctx, Node *node) {
             error(p, argument->span, "value is not associated with required arena '%.*s'",
                   (int)parameter->lifetime->name.len, parameter->lifetime->name.data);
     }
+    if (is(node->span, "buffer_push") && node->arguments[1] &&
+        node->arguments[1]->kind == N_INT) {
+        errno = 0;
+        char *end = NULL;
+        intmax_t byte = strtoimax(node->arguments[1]->span.data, &end, 10);
+        if (errno == ERANGE || end != node->arguments[1]->span.data + node->arguments[1]->span.len ||
+            byte < 0 || byte > 255)
+            error(p, node->arguments[1]->span, "buffer byte must be in 0..255");
+    }
     if (target->result_lifetime)
         node->arena = bound_argument(node, target->result_lifetime)->arena;
+    if (is(node->span, "buffer_new") || is(node->span, "buffer_with_capacity"))
+        node->origin_depth = bound_argument(node, target->result_lifetime)->origin_depth;
     return target->result;
 }
 

@@ -137,7 +137,7 @@ typedef struct {
     const char *cursor;
     int line, col;
     Token current, previous;
-    Type primitives[5], arena_type, *types;
+    Type primitives[5], arena_type, *buffer_type, *types;
     Function *functions, *entry;
     unsigned type_id, symbol_id, temp_id;
     int order, depth;

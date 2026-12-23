@@ -28,10 +28,20 @@ typedef union HAllocation {
     void *pointer_alignment;
 } HAllocation;
 
+typedef struct HArena HArena;
+
 typedef struct {
     char *data;
     size_t len, capacity;
 } HBuffer;
+
+/* User-visible byte buffers are arena-owned handles.  Replacement backing
+   stores deliberately remain in their arena until its lexical exit. */
+typedef struct {
+    char *data;
+    size_t len, capacity;
+    HArena *arena;
+} HByteBuffer;
 
 typedef struct HArenaChunk {
     struct HArenaChunk *next;
@@ -39,10 +49,10 @@ typedef struct HArenaChunk {
     size_t used, capacity;
 } HArenaChunk;
 
-typedef struct HArena {
+struct HArena {
     struct HArena *outer;
     HArenaChunk *chunks;
-} HArena;
+};
 
 typedef struct {
     const unsigned char *data;
@@ -324,6 +334,77 @@ static inline void h_buffer_push(HBuffer *buffer, const void *data, size_t len) 
     h_buffer_reserve(buffer, len);
     if (len) memcpy(buffer->data + buffer->len, data, len);
     buffer->len += len;
+}
+
+static inline HByteBuffer *h_byte_buffer(HView handle) {
+    if (handle.len != 1 || handle.stride != sizeof(HByteBuffer) || !handle.data)
+        h_fail("invalid buffer handle");
+    return (HByteBuffer *)(void *)handle.data;
+}
+
+static inline void h_byte_buffer_reserve(HByteBuffer *buffer, size_t extra) {
+    if (extra > SIZE_MAX - buffer->len) h_fail("buffer length overflow");
+    size_t needed = buffer->len + extra;
+    if (needed <= buffer->capacity) return;
+    size_t capacity = buffer->capacity ? buffer->capacity : 64;
+    while (capacity < needed) {
+        if (capacity > SIZE_MAX / 2) { capacity = needed; break; }
+        capacity *= 2;
+    }
+    char *data = h_arena_alloc(buffer->arena, capacity, 1);
+    if (buffer->len) memcpy(data, buffer->data, buffer->len);
+    buffer->data = data;
+    buffer->capacity = capacity;
+}
+
+static inline HView h_buffer_with_capacity(HArena *arena, int64_t capacity) {
+    if (!arena) h_fail("invalid buffer arena");
+    if (capacity < 0 || (uint64_t)capacity > SIZE_MAX) h_fail("invalid buffer capacity");
+    HByteBuffer *buffer = h_arena_alloc(arena, sizeof(*buffer), sizeof(*buffer));
+    *buffer = (HByteBuffer){NULL, 0, 0, arena};
+    if (capacity) {
+        buffer->data = h_arena_alloc(arena, (size_t)capacity, 1);
+        buffer->capacity = (size_t)capacity;
+    }
+    return (HView){(const unsigned char *)buffer, 1, sizeof(*buffer)};
+}
+
+static inline HView h_buffer_new(HArena *arena) { return h_buffer_with_capacity(arena, 0); }
+static inline int64_t h_buffer_len(HView handle) {
+    HByteBuffer *buffer = h_byte_buffer(handle);
+    if (buffer->len > INT64_MAX) h_fail("buffer length overflow");
+    return (int64_t)buffer->len;
+}
+static inline int64_t h_buffer_capacity(HView handle) {
+    HByteBuffer *buffer = h_byte_buffer(handle);
+    if (buffer->capacity > INT64_MAX) h_fail("buffer capacity overflow");
+    return (int64_t)buffer->capacity;
+}
+static inline void h_buffer_clear(HView handle) { h_byte_buffer(handle)->len = 0; }
+static inline int64_t h_buffer_pop(HView handle) {
+    HByteBuffer *buffer = h_byte_buffer(handle);
+    if (!buffer->len) h_fail("cannot pop an empty buffer");
+    return (unsigned char)buffer->data[--buffer->len];
+}
+static inline void h_buffer_push_byte(HView handle, int64_t byte) {
+    if (byte < 0 || byte > 255) h_fail("buffer byte must be in 0..255");
+    HByteBuffer *buffer = h_byte_buffer(handle);
+    h_byte_buffer_reserve(buffer, 1);
+    buffer->data[buffer->len++] = (char)byte;
+}
+static inline void h_buffer_append_text(HView handle, HString text) {
+    HByteBuffer *buffer = h_byte_buffer(handle);
+    h_byte_buffer_reserve(buffer, text.len);
+    if (text.len) memcpy(buffer->data + buffer->len, text.data, text.len);
+    buffer->len += text.len;
+}
+/* This is a copy into the runtime's immutable string allocation domain, so it
+   stays valid after later buffer mutations and after its arena is destroyed. */
+static inline HString h_buffer_string(HView handle) {
+    HByteBuffer *buffer = h_byte_buffer(handle);
+    char *copy = h_allocate(buffer->len);
+    if (buffer->len) memcpy(copy, buffer->data, buffer->len);
+    return h_string(copy, buffer->len);
 }
 
 enum { H_FORMAT_SIZE = 64 };

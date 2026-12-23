@@ -20,6 +20,24 @@ syntax. A runtime trap prints an error to stderr and exits with status 1.
 
 ## Core builtins
 
+### Arena-backed buffers
+
+**Signatures.** `buffer_new(arena) -> owned[buffer]`,
+`buffer_with_capacity(arena, capacity: int) -> owned[buffer]`,
+`buffer_len(buffer) -> int`, `buffer_capacity(buffer) -> int`,
+`buffer_clear(buffer)`, `buffer_pop(buffer) -> int`, `buffer_push(buffer, byte: int)`,
+`buffer_append(buffer, text: string)`, and `buffer_string(buffer) -> string`.
+
+Buffers are mutable move-only handles allocated in their explicit lexical arena.
+Their operation arguments borrow the handle, so appending and querying do not
+move it. Growth allocates replacement storage in the same arena; all backing
+allocations are reclaimed when that arena exits. `buffer_push` accepts only
+`0..255` (bad integer literals are compile errors; bad dynamic values trap).
+`buffer_pop` removes and returns the final byte, and traps if the buffer is
+empty.
+`buffer_string` makes an immutable runtime-owned copy: it remains valid after
+the buffer is changed or its arena exits.
+
 Each example is a standalone source file. Run the file I/O examples in a
 temporary working directory because they create or replace the named files.
 The [I/O examples](examples/README.md#input-output-and-process-status) include

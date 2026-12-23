@@ -173,6 +173,69 @@ moved length: 4, view still reads: 8
 positive arena-lifetimes-and-scope-exits "$examples/memory/arena_lifetimes_and_scope_exits.hlo" '7
 2
 '
+positive reusable-buffers "$examples/memory/reusable_buffers.hlo" 'Helio
+111
+Heli
+reused
+'
+cat > "$suite/buffer-api.hlo" <<'PROGRAM'
+func main() {
+    arena outer {
+        var b = buffer_new(outer);
+        println(buffer_len(b));
+        println(buffer_capacity(b));
+        for i in 0..100 { buffer_push(b, 65); }
+        println(buffer_len(b));
+        println(buffer_capacity(b) >= 100);
+        println(buffer_pop(b));
+        println(buffer_len(b));
+        val saved = buffer_string(b);
+        buffer_clear(b);
+        println(buffer_len(b));
+        buffer_append(b, "ok");
+        println(buffer_string(b));
+        println(saved.len);
+        arena inner {
+            var nested = buffer_with_capacity(inner, 1);
+            buffer_append(nested, "in");
+            println(buffer_string(nested));
+        }
+    }
+}
+PROGRAM
+positive buffer-api "$suite/buffer-api.hlo" '0
+0
+100
+true
+65
+99
+0
+ok
+99
+in
+'
+negative buffer-byte-literal 'func main() { arena a { var b = buffer_new(a); buffer_push(b, 256); } }' 1:63 \
+    'buffer byte must be in 0..255' 'func main() { arena a { var b = buffer_new(a); buffer_push(b, 256); } }' '                                                              ^^^'
+negative buffer-moved 'func main() { arena a { val b = buffer_new(a); val moved = b; buffer_len(b); } }' 1:74 \
+    "use of moved owned handle 'b'" 'func main() { arena a { val b = buffer_new(a); val moved = b; buffer_len(b); } }' '                                                                         ^'
+negative buffer-arena-escape 'func main() { arena a { var out = buffer_new(a); arena b { out = buffer_new(b); } } }' 1:66 \
+    'scoped value would escape its arena' 'func main() { arena a { var out = buffer_new(a); arena b { out = buffer_new(b); } } }' '                                                                 ^^^^^^^^^^'
+cat > "$suite/buffer-dynamic-byte.hlo" <<'PROGRAM'
+func main() { arena a { var b = buffer_new(a); var byte = 256; buffer_push(b, byte); } }
+PROGRAM
+status_is 0 "$compiler" build "$suite/buffer-dynamic-byte.hlo" -o "$suite/buffer-dynamic-byte"
+status_is 1 "$suite/buffer-dynamic-byte"
+printf '%s\n' 'buffer byte must be in 0..255' > "$suite/expected"
+cmp -s "$suite/expected" "$suite/stderr" || fail 'buffer dynamic byte trap'
+pass buffer-dynamic-byte
+cat > "$suite/buffer-empty-pop.hlo" <<'PROGRAM'
+func main() { arena a { var b = buffer_new(a); buffer_pop(b); } }
+PROGRAM
+status_is 0 "$compiler" build "$suite/buffer-empty-pop.hlo" -o "$suite/buffer-empty-pop"
+status_is 1 "$suite/buffer-empty-pop"
+printf '%s\n' 'cannot pop an empty buffer' > "$suite/expected"
+cmp -s "$suite/expected" "$suite/stderr" || fail 'buffer empty pop trap'
+pass buffer-empty-pop
 positive option-value-or-absence "$examples/recoverable-errors/option_value_or_absence.hlo" 'Tuesday
 no day at that index
 '

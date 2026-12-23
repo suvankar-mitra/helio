@@ -103,6 +103,16 @@ void init_program(Program *p) {
         p->primitives[i] = (Type){.kind = i, .name = {name, strlen(name), 0, 0, NULL}, .declared = true};
     }
     p->arena_type = (Type){.kind = T_ARENA, .name = {"arena", 5, 0, 0, NULL}, .declared = true};
+    /* `buffer` is an opaque builtin element type. Its owned handle is HView
+       at the C boundary; mutable state itself lives in the arena. */
+    Type *buffer = allocate(sizeof(*buffer));
+    Field *hidden = allocate(sizeof(*hidden));
+    *hidden = (Field){.name = {"_opaque", 7, 0, 0, NULL}, .type = &p->primitives[T_INT]};
+    *buffer = (Type){.kind = T_STRUCT, .id = ++p->type_id,
+                     .name = {"buffer", 6, 0, 0, NULL}, .fields = hidden,
+                     .declared = true, .next = p->types};
+    p->types = buffer;
+    p->buffer_type = buffer;
     Module *root = allocate(sizeof(*root));
     root->source = p->input;
     root->path = (char *)p->input.path;
@@ -115,6 +125,7 @@ Type *named_type(Program *p, Span name) {
     if (same(p->arena_type.name, name)) return &p->arena_type;
     for (int i = T_VOID; i <= T_STRING; i++)
         if (same(p->primitives[i].name, name)) return &p->primitives[i];
+    if (same(p->buffer_type->name, name)) return p->buffer_type;
     Module *module = module_for_source(p, name.source);
     for (Type *type = p->types; type; type = type->next)
         if (type->kind == T_STRUCT && type->module == module && same(type->name, name)) return type;
