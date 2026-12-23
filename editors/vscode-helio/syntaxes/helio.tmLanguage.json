@@ -42,7 +42,7 @@
     },
     {
       "name": "storage.type.helio",
-      "match": "\\b(?:val|var|func|struct)\\b"
+      "match": "\\b(?:val|var|func|struct|pub)\\b"
     },
     {
       "name": "keyword.control.helio",

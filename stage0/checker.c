@@ -17,7 +17,7 @@ typedef struct {
     const char *name, *native;
     TypeKind result;
     unsigned argc;
-    TypeKind args[5];
+    TypeKind args[7];
     bool internal;
 } Builtin;
 
@@ -109,9 +109,11 @@ void install_builtins(Program *p) {
         {"compiler_parse_is_scoped", "h_compiler_parse_is_scoped", T_BOOL, 1, {T_INT}, true},
         {"compiler_parse_tagged_type", "h_compiler_parse_tagged_type", T_INT, 4, {T_INT, T_INT, T_INT, T_INT}, true},
         {"compiler_parse_buffer_type", "h_compiler_parse_buffer_type", T_INT, 2, {T_BOOL, T_INT}, true},
+        {"compiler_module_type", "h_compiler_module_type", T_INT, 4, {T_INT, T_INT, T_INT, T_INT}, true},
         {"compiler_type_is_void", "h_compiler_type_is_void", T_BOOL, 1, {T_INT}, true},
         {"compiler_type_declared", "h_compiler_type_declared", T_BOOL, 1, {T_INT}, true},
         {"compiler_declare_type", "h_compiler_declare_type", T_VOID, 3, {T_INT, T_INT, T_INT}, true},
+        {"compiler_type_public", "h_compiler_type_public", T_VOID, 2, {T_INT, T_BOOL}, true},
         {"compiler_type_fields", "h_compiler_type_fields", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_has_field", "h_compiler_has_field", T_BOOL, 3, {T_INT, T_INT, T_INT}, true},
         {"compiler_field", "h_compiler_field", T_INT, 3, {T_INT, T_INT, T_INT}, true},
@@ -119,8 +121,9 @@ void install_builtins(Program *p) {
         {"compiler_field_default", "h_compiler_field_default", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_field_lifetime", "h_compiler_field_lifetime", T_VOID, 3, {T_INT, T_INT, T_INT}, true},
         {"compiler_require_new_function", "h_compiler_require_new_function", T_VOID, 2, {T_INT, T_INT}, true},
+        {"compiler_import_path", "h_compiler_import_path", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_import", "h_compiler_import", T_VOID, 2, {T_INT, T_INT}, true},
-        {"compiler_function", "h_compiler_function", T_VOID, 6, {T_INT, T_INT, T_INT, T_INT, T_INT}, true},
+        {"compiler_function", "h_compiler_function", T_VOID, 7, {T_INT, T_INT, T_INT, T_INT, T_INT, T_INT, T_BOOL}, true},
         {"compiler_check_kind", "h_compiler_check_kind", T_STRING, 1, {T_INT}, true},
         {"compiler_check_child", "h_compiler_check_child", T_INT, 2, {T_INT, T_INT}, true},
         {"compiler_check_text", "h_compiler_check_text", T_STRING, 1, {T_INT}, true},
@@ -615,7 +618,18 @@ bool h_compiler_check_mutable(int64_t handle) {
 
 int64_t h_compiler_check_target(int64_t handle) {
     Node *node = check_record(handle, HANDLE_NODE);
-    node->function = find_function(current_check()->program, node->span);
+    Program *p = current_check()->program;
+    if (node->name.data) {
+        Module *module = find_module(p, node->name);
+        for (Function *candidate = p->functions; candidate; candidate = candidate->next)
+            if (candidate->module == module && same(candidate->name, node->span)) {
+                if (!candidate->public)
+                    error(p, node->span, "private member '%.*s'", (int)node->span.len, node->span.data);
+                node->function = candidate;
+                break;
+            }
+        if (!node->function) error(p, node->span, "unknown export '%.*s'", (int)node->span.len, node->span.data);
+    } else node->function = find_function(p, node->span);
     return host_handle(check_handles(), node->function, HANDLE_FUNCTION);
 }
 
@@ -890,7 +904,17 @@ static Type *memory_call(Check *ctx, Node *node, bool allocates) {
 
 static Type *call(Check *ctx, Node *node) {
     Program *p = ctx->program;
-    Function *target = find_function(p, node->span);
+    Function *target = NULL;
+    if (node->name.data) {
+        Module *module = find_module(p, node->name);
+        for (Function *candidate = p->functions; candidate; candidate = candidate->next)
+            if (candidate->module == module && same(candidate->name, node->span)) {
+                target = candidate;
+                if (!target->public) error(p, node->span, "private member '%.*s'", (int)node->span.len, node->span.data);
+                break;
+            }
+        if (!target) error(p, node->span, "unknown export '%.*s'", (int)node->span.len, node->span.data);
+    } else target = find_function(p, node->span);
     if (!target) error(p, node->span, "undefined function '%.*s'", (int)node->span.len, node->span.data);
     node->function = target;
     if (is(node->span, "alloc") || is(node->span, "slice"))
@@ -1303,6 +1327,8 @@ void check(Program *p) {
 
     // Validate defaults once in an empty scope before any body can use them.
     for (Function *function = p->functions; function; function = function->next) {
+        if (is(function->name, "main") && function->module && function->module != module_for_source(p, &p->input))
+            error(p, function->name, "imported modules may not define main");
         resolve_lifetimes(p, function);
         for (Field *field = function->params; field; field = field->next)
             field->param_index = function->param_count++;

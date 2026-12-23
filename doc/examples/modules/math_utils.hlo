@@ -1,0 +1,13 @@
+// Run: helio run doc/examples/modules/main.hlo
+// Expected stdout: 6
+// 42
+// Expected stderr: (empty)
+// Expected exit status: 0
+pub func gcd(a: int, b: int) -> int {
+    var left = a;
+    var right = b;
+    for right != 0 { val next = left % right; left = right; right = next; }
+    left;
+}
+
+pub struct Result { value: int }

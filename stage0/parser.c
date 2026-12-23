@@ -137,6 +137,7 @@ void h_compiler_declare_type(int64_t id, int64_t start, int64_t width) {
     type->declared = true;
     type->name = compiler_span(start, width);
 }
+void h_compiler_type_public(int64_t id, bool public) { ((Type *)record(id, HANDLE_TYPE))->public = public; }
 
 void h_compiler_type_fields(int64_t id, int64_t first) {
     Type *type = record(id, HANDLE_TYPE);
@@ -178,14 +179,20 @@ void h_compiler_require_new_function(int64_t start, int64_t width) {
 void h_compiler_import(int64_t start, int64_t width) {
     import_module(bridge->program, compiler_span(start, width));
 }
+void h_compiler_import_path(int64_t start, int64_t width) { import_path(bridge->program, compiler_span(start, width)); }
+int64_t h_compiler_module_type(int64_t ms, int64_t mw, int64_t ns, int64_t nw) {
+    return handle(module_type(bridge->program, compiler_span(ms, mw), compiler_span(ns, nw)), HANDLE_TYPE);
+}
 
-void h_compiler_function(int64_t start, int64_t width, int64_t params, int64_t result, int64_t lifetime, int64_t body) {
+void h_compiler_function(int64_t start, int64_t width, int64_t params, int64_t result, int64_t lifetime, int64_t body, bool public) {
     Function *function = allocate(sizeof(*function));
     function->name = compiler_span(start, width);
     function->params = record(params, HANDLE_FIELD);
     function->result = result ? record(result, HANDLE_TYPE) : primitive(bridge->program, T_VOID);
     if (lifetime) function->result_lifetime_name = compiler_span(lifetime >> 32, lifetime & 0xffffffffu);
     function->body = record(body, HANDLE_NODE);
+    function->public = public;
+    function->module = module_for_source(bridge->program, bridge->source);
     *bridge->function_tail = function;
     bridge->function_tail = &function->next;
 }

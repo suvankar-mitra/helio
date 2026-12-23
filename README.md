@@ -18,8 +18,9 @@ currently part of the compatibility commitment. Windows is not supported.
 
 Before using or contributing, read the [roadmap](ROADMAP.md),
 [contribution guide](CONTRIBUTING.md), and [feature checklist](doc/features.md).
-Current intentional limits include one user source file (plus `import math`),
-line-oriented streaming file reads, no garbage collector or exceptions, and
+Current intentional limits include file-relative source modules only (no package
+manager or dynamic loading), line-oriented streaming file reads, no garbage
+collector or exceptions, and
 remaining C-hosted compiler storage and OS services.
 
 Read [The Helio Book](doc/cookbook/README.md) for a guided path from a first
@@ -124,8 +125,11 @@ func main() {
   `file_read_line`, `file_write`, and `file_close` process them incrementally.
   `arg_count()` and `arg_at(i)` expose the built executable's arguments without
   its name. `exit_code(n)` exits immediately with status `n` modulo 256.
-- A program starts from one source file and can import the standard math
-  module. Identifiers use ASCII letters, digits, and underscores. Source
+- A program starts from one source file and can import `math` plus local,
+  file-relative `.hlo` modules. Local module exports are explicit (`pub func`
+  and `pub struct`) and are accessed through the imported file basename, such
+  as `import "./text_tools.hlo"; text_tools.trim(...)`. Identifiers use ASCII
+  letters, digits, and underscores. Source
   diagnostic columns count bytes. Array sizes and native object sizes are
   subject to the C toolchain's limits.
 

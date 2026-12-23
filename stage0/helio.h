@@ -29,6 +29,10 @@ typedef enum {
 typedef struct Type Type;
 typedef struct Field Field;
 typedef struct Node Node;
+typedef struct Module Module;
+typedef struct Import Import;
+struct Module { Source source; char *path; char *alias; int state; Module *next; };
+struct Import { const Source *owner; Span path; Module *module; Import *next; };
 struct Type {
     TypeKind kind;
     unsigned id;
@@ -39,6 +43,8 @@ struct Type {
     Type *next;
     int order;
     bool declared, scoped_payload, owned_payload;
+    bool public;
+    Module *module;
 #ifdef HELIO_HOSTED
     int64_t check_handle;
 #endif
@@ -105,6 +111,8 @@ struct Function {
     Node *body;
     const char *native;
     bool math_private;
+    bool public;
+    Module *module;
     /* The parameter named by a scoped result's `in` clause. */
     Span result_lifetime_name;
     Field *result_lifetime;
@@ -122,6 +130,8 @@ const char *node_kind_name(NodeKind kind);
 
 typedef struct {
     Source input, math;
+    Module *modules;
+    Import *imports;
     Span math_import;
     const Source *parsing;
     const char *cursor;
@@ -157,6 +167,11 @@ Function *find_function(Program *program, Span name);
 void install_builtins(Program *program);
 void install_math_builtins(Program *program);
 void import_module(Program *program, Span name);
+void import_path(Program *program, Span path);
+void load_import_module(Program *program, Import *entry);
+Module *module_for_source(Program *program, const Source *source);
+Module *find_module(Program *program, Span name);
+Type *module_type(Program *program, Span module, Span name);
 void require_new_function(Program *program, Span name);
 const char *math_constant(Program *program, Span name);
 void parse(Program *program, const Source *source);

@@ -18,6 +18,7 @@ standalone and is followed by its exact output; `make test` verifies them.
 | Memory | [05 · Arenas, ownership, and views](05-arenas-and-ownership.md) | Runtime-sized buffers, moves, slices, and lifetimes. |
 | Library | [06 · Math and algorithms](06-math-and-algorithms.md) | The math import, numeric rules, and worked algorithms. |
 | Tooling | [07 · C99, diagnostics, and bootstrap](07-c99-and-debugging.md) | Generated C, errors, sanitizers, and self-hosting verification. |
+| Organization | [08 · Local modules](08-local-modules.md) | Relative imports, public APIs, namespaces, and diagnostics. |
 
 ## Find an answer quickly
 

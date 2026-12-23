@@ -35,6 +35,8 @@ in suggested implementation order.
   whole-file I/O, and line-oriented streaming files.
 - [x] `import math;` with basic integer helpers, floating-point math, and the
   constants `PI` and `E`.
+- [x] File-relative user modules with `pub func`/`pub struct` exports and
+  qualified access.
 
 ## Compiler and tooling
 
@@ -59,9 +61,6 @@ in suggested implementation order.
   write stderr.
 - [x] **Streaming files.** Open binary files for line-by-line reads or
   incremental writes, then close them explicitly.
-- [ ] **User modules.** Import local source files, namespace their declarations,
-  and give modules an explicit public surface. Currently `math` is the only
-  supported import.
 - [ ] **Reusable mutable buffers.** Let a helper update caller-owned storage
   without consuming it, with the same bounds and scope checks. Provide a simple
   growable array for inputs whose size is unknown up front.

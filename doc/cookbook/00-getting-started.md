@@ -50,6 +50,21 @@ C. The Helio
 compiler locates its runtime and standard library through the checkout path
 embedded at build time, so rebuild after moving the checkout.
 
+## Split a program into local modules
+
+Keep `main` in the root file and put reusable declarations in neighbouring
+`.hlo` files. Declarations are private unless they begin with `pub`; consumers
+use the imported basename as a namespace:
+
+```sh
+./helio run doc/examples/modules/main.hlo
+```
+
+Imports must be at the top of a file, begin with `./` or `../`, end in `.hlo`,
+and resolve relative to the importing file. The compiler recursively checks the
+reachable graph once and emits one executable—there is no runtime loader. See
+[Chapter 08](08-local-modules.md) for the complete model.
+
 ## Verify the bootstrap
 
 ```sh

@@ -1,0 +1,12 @@
+// Run: helio run doc/examples/modules/main.hlo
+// Expected stdout: 6
+// 42
+// Expected stderr: (empty)
+// Expected exit status: 0
+import "./math_utils.hlo";
+
+func main() {
+    println(math_utils.gcd(12, 18));
+    val result = math_utils.Result { value: 42 };
+    println(result.value);
+}

@@ -25,7 +25,7 @@ echo 'Built Stage 2 with Stage 1'
 for stage in 0 1 2; do
     "$work/helio_stage$stage" emit-c "$bundle" --bootstrap-compiler > "$work/compiler.$stage.c"
     mkdir "$work/corpus.$stage"
-    sh tests/suite.sh "$work/helio_stage$stage" "$work/corpus.$stage" > "$work/suite.$stage"
+    HELIO_BOOTSTRAP_SEED=1 sh tests/suite.sh "$work/helio_stage$stage" "$work/corpus.$stage" > "$work/suite.$stage"
     printf 'Stage %s ' "$stage"
     tail -n 1 "$work/suite.$stage"
 done

@@ -552,6 +552,36 @@ PROGRAM
 positive math-names-opt-in "$suite/no-math-import.hlo" '9
 '
 
+if [ "${HELIO_BOOTSTRAP_SEED:-0}" != 1 ]; then
+mkdir -p "$suite/modules/nested"
+cat > "$suite/modules/nested/number.hlo" <<'PROGRAM'
+pub func twice(value: int) -> int { value * 2; }
+PROGRAM
+cat > "$suite/modules/util.hlo" <<'PROGRAM'
+import "./nested/number.hlo";
+pub struct Pair { value: int }
+pub func make(value: int) -> Pair { Pair { value: number.twice(value) }; }
+PROGRAM
+cat > "$suite/modules/main.hlo" <<'PROGRAM'
+import "./util.hlo";
+import math;
+func main() { val pair = util.make(3); println(pair.value + isqrt(9)); }
+PROGRAM
+positive local-modules "$suite/modules/main.hlo" '9
+'
+cat > "$suite/modules/private.hlo" <<'PROGRAM'
+func hidden() -> int { 1; }
+PROGRAM
+cat > "$suite/modules/private-main.hlo" <<'PROGRAM'
+import "./private.hlo";
+func main() { private.hidden(); }
+PROGRAM
+status_is 1 env CC="$suite/forbidden-cc" "$compiler" build "$suite/modules/private-main.hlo" -o "$suite/private-output"
+grep -F "private member 'hidden'" "$suite/stderr" >/dev/null || fail "module-private-access diagnostic"
+[ ! -e "$suite/cc-invoked" ] || fail "module-private-access reached native compilation"
+pass module-private-access
+fi
+
 negative unknown-module 'import extra; func main() {}' 1:8 \
     "unknown module 'extra'" 'import extra; func main() {}' '       ^^^^^'
 negative duplicate-math-import 'import math; import math; func main() {}' 1:21 \

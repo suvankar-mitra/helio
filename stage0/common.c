@@ -103,6 +103,11 @@ void init_program(Program *p) {
         p->primitives[i] = (Type){.kind = i, .name = {name, strlen(name), 0, 0, NULL}, .declared = true};
     }
     p->arena_type = (Type){.kind = T_ARENA, .name = {"arena", 5, 0, 0, NULL}, .declared = true};
+    Module *root = allocate(sizeof(*root));
+    root->source = p->input;
+    root->path = (char *)p->input.path;
+    root->alias = (char *)"root";
+    p->modules = root;
     install_builtins(p);
 }
 
@@ -110,10 +115,47 @@ Type *named_type(Program *p, Span name) {
     if (same(p->arena_type.name, name)) return &p->arena_type;
     for (int i = T_VOID; i <= T_STRING; i++)
         if (same(p->primitives[i].name, name)) return &p->primitives[i];
+    Module *module = module_for_source(p, name.source);
     for (Type *type = p->types; type; type = type->next)
-        if (type->kind == T_STRUCT && same(type->name, name)) return type;
+        if (type->kind == T_STRUCT && type->module == module && same(type->name, name)) return type;
     Type *type = allocate(sizeof(*type));
-    *type = (Type){.kind = T_STRUCT, .id = ++p->type_id, .name = name, .next = p->types};
+    *type = (Type){.kind = T_STRUCT, .id = ++p->type_id, .name = name, .module = module, .next = p->types};
+    p->types = type;
+    return type;
+}
+
+Module *module_for_source(Program *p, const Source *source) {
+    if (source == &p->input) {
+        for (Module *module = p->modules; module; module = module->next)
+            if (module->path == p->input.path || strcmp(module->path, p->input.path) == 0) return module;
+    }
+    for (Module *module = p->modules; module; module = module->next)
+        if (&module->source == source) return module;
+    return NULL;
+}
+
+Module *find_module(Program *p, Span name) {
+    Module *found = NULL;
+    for (Module *module = p->modules; module; module = module->next) {
+        if (module_for_source(p, &p->input) == module) continue;
+        Span alias = {.data = module->alias, .len = strlen(module->alias)};
+        if (!same(alias, name)) continue;
+        if (found) error(p, name, "ambiguous module name '%.*s'", (int)name.len, name.data);
+        found = module;
+    }
+    if (!found) error(p, name, "unknown module '%.*s'", (int)name.len, name.data);
+    return found;
+}
+
+Type *module_type(Program *p, Span module_name, Span name) {
+    Module *module = find_module(p, module_name);
+    for (Type *type = p->types; type; type = type->next)
+        if (type->kind == T_STRUCT && type->module == module && same(type->name, name)) {
+            if (!type->public) error(p, name, "private member '%.*s'", (int)name.len, name.data);
+            return type;
+        }
+    Type *type = allocate(sizeof(*type));
+    *type = (Type){.kind = T_STRUCT, .id = ++p->type_id, .name = name, .module = module, .next = p->types};
     p->types = type;
     return type;
 }
@@ -215,6 +257,17 @@ Function *find_function(Program *program, Span name) {
         if (same(function->name, name) && (!function->math_private || name.source == &program->math))
             return function;
     return NULL;
+}
+
+void import_path(Program *p, Span path) {
+    if (path.source != &p->input && !module_for_source(p, path.source))
+        error(p, path, "invalid import path");
+    Import *entry = allocate(sizeof(*entry));
+    entry->owner = path.source;
+    entry->path = path;
+    entry->next = p->imports;
+    p->imports = entry;
+    load_import_module(p, entry);
 }
 
 void import_module(Program *p, Span name) {

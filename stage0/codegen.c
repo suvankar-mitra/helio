@@ -59,6 +59,8 @@ static const char *c_type(Type *type) {
 
 static const char *function_name(Function *function) {
     if (function->native) return function->native;
+    if (function->module && function->module->next)
+        return format("h_m_%s_f_%.*s", function->module->alias, (int)function->name.len, function->name.data);
     return format("h_f_%.*s", (int)function->name.len, function->name.data);
 }
 

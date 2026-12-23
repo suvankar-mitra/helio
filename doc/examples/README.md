@@ -114,6 +114,13 @@ creates or truncates the output path. The last two commands print statuses
 | [float_math_and_constants.hlo](math/float_math_and_constants.hlo) | Every floating-point math function, including `clamp_float`, and the `PI` and `E` constants. |
 | [named_arguments_in_math.hlo](math/named_arguments_in_math.hlo) | Named arguments to math helpers, math constants as defaults, and formatted results. |
 
+## Modules
+
+| Program | Demonstrates |
+| --- | --- |
+| [main.hlo](modules/main.hlo) | A relative import, qualified `pub func` call, and construction of a qualified `pub struct`. |
+| [math_utils.hlo](modules/math_utils.hlo) | The exported function and value struct consumed by `main.hlo`. |
+
 ## Algorithms
 
 | Program | Demonstrates |

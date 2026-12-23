@@ -487,13 +487,25 @@ by a type name introduces a tagged value. Other uses follow identifier rules.
 
 ```text
 import module ";"
+import "./relative/file.hlo" ";"
 ```
 
-**Summary.** Loads the math module before top-level declarations.
+**Summary.** Loads `math`, or a file-relative source module, before top-level declarations.
 
 **Rules and constraints.** The parser recognizes `import` at the start of the source
-file. The only accepted module name is `math`, and it may be imported once. The
-semicolon is required.
+file. `import math;` remains the sole unqualified standard import. Local paths
+must begin with `./` or `../`, end in `.hlo`, and are resolved relative to the
+importing file. Their basename (without `.hlo`) is the namespace; it must be a
+valid Helio identifier. Imports are recursive, parsed/type-checked once, and
+may not form cycles. A file may not import the same module twice, and two
+reachable files may not have the same basename. The semicolon is required.
+
+Local declarations are private by default. Only `pub func` and `pub struct`
+are visible outside their file, and must be selected as `module.member`.
+Imported declarations are never injected into the importing file's unqualified
+scope. Only the root file may define `main`. The compiler emits one C99 unit
+and prefixes imported function symbols with the module basename; there is no
+runtime loader or module initialization protocol.
 
 **Minimal example**
 
@@ -508,6 +520,19 @@ func main() {
 **Edge cases and notes.** The functions and constants are unqualified. A function
 declaration colliding with an imported function is rejected. Local bindings can shadow
 `PI` and `E`.
+
+### `pub`
+
+**Syntax**
+
+```text
+pub func name(...) { ... }
+pub struct Name { ... }
+```
+
+**Summary.** Marks a function or value struct as part of a local source
+module's explicit API. `pub` is meaningful only on top-level `func` and
+`struct` declarations; unmarked declarations stay private.
 
 ### `owned`
 

@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <limits.h>
 
 #ifndef HELIO_ROOT
 #error HELIO_ROOT must be the absolute path to the Helio checkout
@@ -54,6 +55,83 @@ static HString source_text(const char *path) {
     return h_string(source.data ? source.data : "", source.len);
 }
 
+static bool valid_module_alias(const char *name) {
+    if (!((*name >= 'a' && *name <= 'z') || (*name >= 'A' && *name <= 'Z') || *name == '_')) return false;
+    for (const char *p = name + 1; *p; p++)
+        if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '_')) return false;
+    return true;
+}
+
+static char *module_path(Program *p, Import *entry) {
+    Span path = entry->path;
+    if (path.len < 7 || path.data[0] != '"' || path.data[path.len - 1] != '"') error(p, path, "invalid import path");
+    size_t len = path.len - 2;
+    char *relative = allocate(len + 1);
+    memcpy(relative, path.data + 1, len);
+    if (!((len >= 2 && relative[0] == '.' && relative[1] == '/') ||
+          (len >= 3 && relative[0] == '.' && relative[1] == '.' && relative[2] == '/')) ||
+        len < 5 || strcmp(relative + len - 4, ".hlo") != 0)
+        error(p, path, "module import must be a relative .hlo path");
+    const char *owner = entry->owner->path;
+    const char *slash = strrchr(owner, '/');
+    char *joined = slash ? format("%.*s/%s", (int)(slash - owner), owner, relative) : relative;
+    char resolved[PATH_MAX];
+    if (!realpath(joined, resolved)) error(p, path, "cannot open imported source file");
+    return format("%s", resolved);
+}
+
+static Module *load_module(Program *p, Import *entry) {
+    char *path = module_path(p, entry);
+    Module *owner = module_for_source(p, entry->owner);
+    for (Import *other = p->imports; other; other = other->next)
+        if (other != entry && other->owner == entry->owner && other->module && strcmp(other->module->path, path) == 0)
+            error(p, entry->path, "duplicate import");
+    for (Module *module = p->modules; module; module = module->next)
+        if (strcmp(module->path, path) == 0) return module;
+    const char *base = strrchr(path, '/'); base = base ? base + 1 : path;
+    size_t alias_len = strlen(base) - 4;
+    char *alias = allocate(alias_len + 1); memcpy(alias, base, alias_len);
+    if (!valid_module_alias(alias)) error(p, entry->path, "invalid module basename");
+    for (Module *module = p->modules; module; module = module->next) {
+        if (module_for_source(p, &p->input) == module) continue;
+        if (strcmp(module->alias, alias) == 0) error(p, entry->path, "ambiguous module name '%s'", alias);
+    }
+    Module *module = allocate(sizeof(*module));
+    module->path = path; module->alias = alias;
+    module->source = (Source){path, source_text(path)};
+    module->next = p->modules; p->modules = module;
+    (void)owner;
+    return module;
+}
+
+void load_import_module(Program *p, Import *entry) { entry->module = load_module(p, entry); }
+
+static void visit_imports(Program *p, Module *module) {
+    if (module->state == 1) return;
+    module->state = 1;
+    for (Import *entry = p->imports; entry; entry = entry->next) if (entry->owner == &module->source) {
+        if (entry->module->state == 1) error(p, entry->path, "import cycle detected");
+        visit_imports(p, entry->module);
+    }
+    module->state = 2;
+}
+
+static void parse_modules(Program *p) {
+    for (;;) {
+        Import *next = NULL;
+        for (Import *entry = p->imports; entry; entry = entry->next)
+            if (entry->module && entry->module->state == 0) { next = entry; break; }
+        if (!next) break;
+        Module *module = next->module;
+        module->state = -1;
+        parse(p, &module->source);
+    }
+    Module *root = module_for_source(p, &p->input);
+    root->state = 0;
+    for (Module *module = p->modules; module; module = module->next) if (module->state == -1) module->state = 0;
+    visit_imports(p, root);
+}
+
 HString h_compiler_emit(HString path, bool internal) {
     const char *filename = h_path(path);
     HString source = source_text(filename);
@@ -63,6 +141,7 @@ HString h_compiler_emit(HString path, bool internal) {
     Buffer output = {0};
     init_program(&program);
     parse(&program, &program.input);
+    parse_modules(&program);
     if (program.math_import.data) {
         const char *math_path = HELIO_ROOT "/stdlib/math.hlo";
         program.math = (Source){math_path, source_text(math_path)};

@@ -1,6 +1,6 @@
 // The bridge owns the C AST and four integer slots for the current token and depth.
 // Helio decides when to scan or consume a token and how to construct the tree.
-struct ParseNode { id: int, kind: string, start: int, width: int, has_else: bool }
+struct ParseNode { id: int, kind: string, start: int, width: int, has_else: bool, module_start: int, module_width: int }
 struct ParseList { first: int, last: int }
 
 func parse_set_token(token: LexToken) {
@@ -52,6 +52,10 @@ func parse_leave() { compiler_parse_set(3, compiler_parse_get(3) - 1); }
 
 func parse_named_type(token: LexToken) -> int {
     compiler_named_type(token.start, token.width);
+}
+
+func parse_module_type(module: LexToken, name: LexToken) -> int {
+    compiler_module_type(module.start, module.width, name.start, name.width);
 }
 
 // Accumulate negatively so both endpoints of the signed range are representable.
@@ -112,7 +116,7 @@ func parse_type(source: string) -> int {
 
 func parse_node(kind: string, token: LexToken) -> ParseNode {
     val id = compiler_node(kind, token.start, token.width);
-    ParseNode { id: id, kind: kind, start: token.start, width: token.width, has_else: false };
+    ParseNode { id: id, kind: kind, start: token.start, width: token.width, has_else: false, module_start: 0, module_width: 0 };
 }
 
 func parse_empty_list() -> ParseList { ParseList { first: 0, last: 0 }; }
@@ -256,6 +260,21 @@ func parse_prefix(source: string) -> ParseNode {
         if parse_at("identifier") && compiler_text_slice(source, token.start, token.start + token.width) == "tag" {
             return parse_tag_constructor(source);
         }
+        if parse_at(".") {
+            val qualified_member = parse_peek(source, parse_current());
+            if qualified_member.kind == lex_kind("identifier") &&
+                compiler_text_byte(source, qualified_member.start) >= 65 && compiler_text_byte(source, qualified_member.start) <= 90 &&
+                parse_peek(source, qualified_member).kind == lex_kind("{") {
+                parse_advance(source);
+                val member = parse_expect(source, "identifier");
+                parse_expect(source, "{");
+                val result = parse_node("struct", member);
+                val args = parse_arguments(source, "}", structure: true);
+                compiler_node_children(result.id, args, 0, 0);
+                compiler_node_detail(result.id, 0, parse_module_type(token, member), false);
+                return result;
+            }
+        }
         if !parse_starts_struct(source) { return parse_node("name", token); }
         parse_advance(source);
         val result = parse_node("struct", token);
@@ -292,7 +311,7 @@ func parse_prefix(source: string) -> ParseNode {
     }
     parse_error(token, "expected expression");
     // The diagnostic exits the compiler.
-    ParseNode { id: 0, kind: "", start: 0, width: 0, has_else: false };
+    ParseNode { id: 0, kind: "", start: 0, width: 0, has_else: false, module_start: 0, module_width: 0 };
 }
 
 func parse_precedence(kind: int) -> int {
@@ -319,8 +338,12 @@ func parse_expression(source: string, minimum: int) -> ParseNode {
         if chain > 256 { parse_error(parse_current(), "expression chain exceeds 256 operators"); }
         val op = parse_advance(source);
         if op.kind == lex_kind("(") {
-            if left.kind != "name" { parse_error(op, "expected function name"); }
+            if left.kind != "name" && left.kind != "field" { parse_error(op, "expected function name"); }
+            val qualified = left.kind == "field";
+            val module_start = left.module_start;
+            val module_width = left.module_width;
             left = parse_node("call", LexToken { kind: 0, start: left.start, width: left.width });
+            if qualified { compiler_node_name(left.id, module_start, module_width); }
             compiler_node_children(left.id, parse_arguments(source, ")"), 0, 0);
         } else if op.kind == lex_kind("[") {
             val result = parse_node("index", op);
@@ -328,8 +351,12 @@ func parse_expression(source: string, minimum: int) -> ParseNode {
             parse_expect(source, "]");
             left = result;
         } else if op.kind == lex_kind(".") {
-            val result = parse_node("field", parse_expect(source, "identifier"));
+            val module_start = left.start;
+            val module_width = left.width;
+            var result = parse_node("field", parse_expect(source, "identifier"));
             compiler_node_children(result.id, left.id, 0, 0);
+            result.module_start = module_start;
+            result.module_width = module_width;
             left = result;
         } else if op.kind == lex_kind("?") {
             val result = parse_node("try", op);
@@ -469,16 +496,22 @@ func parse_source(source: string) {
         val token = parse_current();
         if compiler_text_slice(source, token.start, token.start + token.width) != "import" { break; }
         parse_advance(source);
-        val module = parse_expect(source, "identifier");
+        val module = parse_current();
+        if module.kind == lex_kind("string") { parse_advance(source); }
+        else { parse_expect(source, "identifier"); }
         parse_expect(source, ";");
-        compiler_import(module.start, module.width);
+        if module.kind == lex_kind("string") { compiler_import_path(module.start, module.width); }
+        else { compiler_import(module.start, module.width); }
     }
     for !parse_at("end of file") {
+        val exported = if parse_at("identifier") && compiler_text_slice(source, parse_current().start,
+            parse_current().start + parse_current().width) == "pub" { parse_advance(source); true; } else { false; };
         if parse_accept(source, "struct") {
             val name = parse_expect(source, "identifier");
             val type_id = parse_named_type(name);
             if compiler_type_declared(type_id) { parse_error(name, "duplicate type"); }
             compiler_declare_type(type_id, name.start, name.width);
+            compiler_type_public(type_id, exported);
             parse_expect(source, "{");
             val fields = parse_fields(source, "}", true);
             if fields == 0 { parse_error(name, "struct must have at least one field"); }
@@ -498,7 +531,7 @@ func parse_source(source: string) {
             }
             val body = parse_block(source);
             compiler_function(name.start, name.width, params, result,
-                lifetime_start * 4294967296 + lifetime_width, body);
+                lifetime_start * 4294967296 + lifetime_width, body, exported);
         } else {
             parse_error(parse_current(), "expected func or struct declaration");
         }
