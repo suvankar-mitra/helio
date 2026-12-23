@@ -440,6 +440,27 @@ func check_value_type(node: int, context: CheckContext) -> int {
     }
     if kind == "call" { return check_call(node, context); }
     if kind == "tag" { return check_tag_constructor(node, context); }
+    if kind == "try" {
+        val wrapped = check_value(compiler_check_child(node, 0), context);
+        val wrapped_kind = compiler_check_type_kind(wrapped);
+        if !tagged_type(wrapped_kind) { compiler_check_error(node, "? requires an option or result"); }
+        val subject = compiler_check_child(node, 0);
+        check_move(subject, wrapped, context);
+        compiler_check_set_origin(node, compiler_check_origin(subject));
+        val fallback = compiler_check_child(node, 1);
+        if fallback != 0 {
+            check_escape(fallback, 0);
+            check_require_type(fallback, check_value(fallback, context), context.result);
+        } else {
+            val target = context.result;
+            if compiler_check_type_kind(target) != wrapped_kind ||
+                (wrapped_kind == 11 && compiler_check_failure(target) != compiler_check_failure(wrapped)) {
+                compiler_check_error(node, "? cannot propagate " + compiler_check_type_name(wrapped) +
+                    " from a function returning " + compiler_check_type_name(target));
+            }
+        }
+        return compiler_check_element(wrapped);
+    }
     if kind == "if_expr" || kind == "match_expr" { return check_conditional(node, true, context); }
     if kind == "array" { return check_array_literal(node, context); }
     if kind == "struct" { return check_struct_literal(node, context); }

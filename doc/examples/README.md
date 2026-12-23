@@ -68,6 +68,7 @@ rules and guided recipes, see the [keyword reference](../keywords-reference.md),
 | [option_value_or_absence.hlo](recoverable-errors/option_value_or_absence.hlo) | Safe lookup with `option[T]`, `some`, `none`, and a `match` statement. |
 | [result_success_and_error.hlo](recoverable-errors/result_success_and_error.hlo) | Returning `result[T, E]`, constructing `ok` and `err` with `tag`, and using `match` as an expression. |
 | [nested_tags_and_scoped_payloads.hlo](recoverable-errors/nested_tags_and_scoped_payloads.hlo) | Nested tags and matching an option that owns an arena-backed buffer. |
+| [fallible_early_return.hlo](recoverable-errors/fallible_early_return.hlo) | Postfix `?` propagation and `? else return` fallbacks. |
 
 ## Input, output, and process status
 

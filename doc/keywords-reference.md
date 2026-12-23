@@ -609,6 +609,37 @@ an owned handle is move-only regardless of its active variant. Use
 `option[T]` when the caller only needs to know whether a value exists, and
 `result[T, E]` when the caller needs to know why the operation failed.
 
+### Fallible propagation: `?`
+
+**Syntax**
+
+```text
+Expr "?" ["else" "return" Expr]
+```
+
+**Summary.** Postfix `?` unwraps the `some` or `ok` payload of an `option[T]`
+or `result[T, E]`. On `none` or `err`, it returns immediately from the current
+function. Without a fallback, an `option` function must return an `option`, and
+a `result` function must return a `result` with the same error type; the
+success payload types may differ. `? else return value` instead returns the
+explicit value, which must match the current function's result type.
+
+```helio
+func next(text: string) -> option[int] {
+    val value = parse_int(text)?;
+    tag option[int].some(value + 1);
+}
+
+func count_or_zero(text: string) -> int {
+    val value = parse_int(text)? else return 0;
+    value;
+}
+```
+
+**Rules and constraints.** The operand is evaluated once. Extracting a tag
+with an owned payload moves the tag. Arena teardown follows the same normal
+return path as `return`; no stack-unwinding exceptions are involved.
+
 ### Other special identifiers
 
 | Spelling | Meaning |

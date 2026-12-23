@@ -181,6 +181,11 @@ no reading
 sensor unavailable
 42
 '
+positive fallible-early-return "$examples/recoverable-errors/fallible_early_return.hlo" 'day: Tuesday
+no day
+12
+not an integer
+'
 positive printing-to-stdout "$examples/io/printing_to_stdout.hlo" 'Answer: 42
 2.5
 true
@@ -1159,6 +1164,19 @@ positive owned-order "$suite/owned-order.hlo" '1
 2
 order=1,13,7
 '
+
+negative fallible-non-tag 'func main() { val value = 1?; }' 1:28 \
+    '? requires an option or result' \
+    'func main() { val value = 1?; }' '                           ^'
+negative fallible-incompatible-option 'func main() -> int { val value = tag option[int].none()?; value; }' 1:56 \
+    '? cannot propagate option[int] from a function returning int' \
+    'func main() -> int { val value = tag option[int].none()?; value; }' '                                                       ^'
+negative fallible-incompatible-result 'func bad() -> result[int, int] { val value = tag result[int, string].err("x")?; tag result[int, int].ok(value); } func main() {}' 1:78 \
+    '? cannot propagate result[int, string] from a function returning result[int, int]' \
+    'func bad() -> result[int, int] { val value = tag result[int, string].err("x")?; tag result[int, int].ok(value); } func main() {}' '                                                                             ^'
+negative fallible-fallback-type 'func main() { val value = tag option[int].none()? else return 1; }' 1:63 \
+    'type mismatch: expected void, got int' \
+    'func main() { val value = tag option[int].none()? else return 1; }' '                                                              ^'
 
 negative match-missing 'func main() { match (tag option[int].none()) { some(n) { println(n); } } }' 1:15 \
     'match requires both some and none cases' \

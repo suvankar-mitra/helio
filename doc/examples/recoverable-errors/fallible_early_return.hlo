@@ -1,0 +1,36 @@
+func lookup(days: [string; 2], index: int) -> option[string] {
+    if index < 0 || index >= days.len { return tag option[string].none(); }
+    tag option[string].some(days[index]);
+}
+
+// `?` returns `none` from this function when lookup fails.
+func headline(days: [string; 2], index: int) -> option[string] {
+    val day = lookup(days, index)?;
+    tag option[string].some("day: $day");
+}
+
+func parse_positive(text: string) -> result[int, string] {
+    val number = parse_int(text)? else return tag result[int, string].err("not an integer");
+    if number < 0 { return tag result[int, string].err("negative"); }
+    tag result[int, string].ok(number);
+}
+
+func main() {
+    val days = ["Monday", "Tuesday"];
+    match headline(days, 1) {
+        some(text) { println(text); }
+        none { println("no day"); }
+    }
+    match headline(days, 3) {
+        some(text) { println(text); }
+        none { println("no day"); }
+    }
+    match parse_positive("12") {
+        ok(number) { println(number); }
+        err(message) { println(message); }
+    }
+    match parse_positive("no") {
+        ok(number) { println(number); }
+        err(message) { println(message); }
+    }
+}

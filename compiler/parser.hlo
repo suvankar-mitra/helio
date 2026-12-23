@@ -304,7 +304,7 @@ func parse_precedence(kind: int) -> int {
         kind == lex_kind("<=") || kind == lex_kind(">=") { return 5; }
     if kind == lex_kind("+") || kind == lex_kind("-") { return 6; }
     if kind == lex_kind("*") || kind == lex_kind("/") || kind == lex_kind("%") { return 7; }
-    if kind == lex_kind("(") || kind == lex_kind("[") || kind == lex_kind(".") { return 9; }
+    if kind == lex_kind("(") || kind == lex_kind("[") || kind == lex_kind(".") || kind == lex_kind("?") { return 9; }
     0;
 }
 
@@ -330,6 +330,15 @@ func parse_expression(source: string, minimum: int) -> ParseNode {
         } else if op.kind == lex_kind(".") {
             val result = parse_node("field", parse_expect(source, "identifier"));
             compiler_node_children(result.id, left.id, 0, 0);
+            left = result;
+        } else if op.kind == lex_kind("?") {
+            val result = parse_node("try", op);
+            var fallback = 0;
+            if parse_accept(source, "else") {
+                parse_expect(source, "return");
+                fallback = parse_expression(source, 1).id;
+            }
+            compiler_node_children(result.id, left.id, fallback, 0);
             left = result;
         } else {
             val result = parse_node(if binding == 1 { "assign"; } else { "binary"; }, op);

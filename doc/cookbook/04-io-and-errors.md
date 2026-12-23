@@ -37,6 +37,60 @@ and [result example](../examples/recoverable-errors/result_success_and_error.hlo
 are the best starting points. The [nested tag example](../examples/recoverable-errors/nested_tags_and_scoped_payloads.hlo)
 shows nested values and an arena-backed payload.
 
+## Return failures early with `?`
+
+When a helper only continues on success, postfix `?` unwraps `some` or `ok`.
+If the value is `none` or `err`, it returns immediately from the current
+function. An `option` helper can propagate into another `option` helper. A
+`result` helper can propagate into another `result` helper when their error
+payload types match; their success payload types may differ.
+
+Use `? else return value` when the caller wants to translate failure into an
+explicit result. The fallback is a normal return: it is type-checked against
+the enclosing function and performs the same arena cleanup as `return`.
+
+```helio
+func doubled(text: string) -> option[int] {
+    val number = parse_int(text)?;
+    tag option[int].some(number * 2);
+}
+
+func report(text: string) -> result[string, string] {
+    val number = parse_int(text)? else return tag result[string, string].err("not a number");
+    tag result[string, string].ok("count: $number");
+}
+
+func main() {
+    match doubled("5") {
+        some(value) { println(value); }
+        none { println("no number"); }
+    }
+    match doubled("five") {
+        some(value) { println(value); }
+        none { println("no number"); }
+    }
+    match report("3") {
+        ok(message) { println(message); }
+        err(message) { println(message); }
+    }
+    match report("three") {
+        ok(message) { println(message); }
+        err(message) { println(message); }
+    }
+}
+```
+
+```text
+10
+no number
+count: 3
+not a number
+```
+
+The operand is evaluated once. If it carries an owned payload, extracting it
+moves the tagged value; do not use that binding after `?`. This is structured
+return control flow, not an exception mechanism.
+
 ## Know the difference between errors and traps
 
 Type mistakes, unknown names, bad calls, invalid moves, and invalid syntax are

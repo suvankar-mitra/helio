@@ -51,6 +51,9 @@ in suggested implementation order.
   `match` for fallible operations.
 - [x] **Text and parsing.** Byte length, checked byte access and slicing, and
   fallible integer and float parsing through `option[T]` and exhaustive `match`.
+- [x] **Fallible early return.** Postfix `?` propagates `none` or a compatible
+  `err`; `? else return value` supplies an explicit failure return. This is
+  structured control flow, not stack-unwinding exceptions.
 - [ ] **Standard input and streaming files.** Read lines from stdin and read or
   write files incrementally. Programs currently use whole-file I/O.
 - [ ] **User modules.** Import local source files, namespace their declarations,

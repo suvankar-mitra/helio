@@ -43,7 +43,8 @@ const char *node_kind_name(NodeKind kind) {
         [N_UNARY] = "unary", [N_BINARY] = "binary", [N_ASSIGN] = "assign",
         [N_INDEX] = "index", [N_FIELD] = "field", [N_ARRAY] = "array",
         [N_STRUCT] = "struct", [N_INIT] = "init", [N_ARENA] = "arena",
-        [N_TAG] = "tag", [N_MATCH_EXPR] = "match_expr", [N_MATCH_STMT] = "match_stmt", [N_ARM] = "arm"
+        [N_TAG] = "tag", [N_MATCH_EXPR] = "match_expr", [N_MATCH_STMT] = "match_stmt", [N_ARM] = "arm",
+        [N_TRY] = "try"
     };
     return names[kind];
 }

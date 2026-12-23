@@ -124,7 +124,7 @@ func lex_next(source: string, offset: int) -> LexToken {
                 return LexToken { kind: pair, start: start, width: 2 };
             }
         }
-        if !lex_contains("(){}[]:;,.+-*/%!=<>", byte) {
+        if !lex_contains("(){}[]:;,.?+-*/%!=<>", byte) {
             compiler_parse_error(start, 1, "unexpected character");
         }
     }

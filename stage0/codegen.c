@@ -20,6 +20,7 @@ typedef struct {
     unsigned indent;
     Loop *loop;
     ArenaScope *arena;
+    Function *function;
 } Code;
 
 static void line(Code *code, const char *pattern, ...) {
@@ -122,6 +123,7 @@ static const char *string_literal(Span span, bool delimited) {
 
 static const char *expression(Code *code, Node *node);
 static void statement(Code *code, Node *node);
+static void teardown(Code *code, ArenaScope *boundary);
 
 static const char *freeze(Code *code, Node *node) {
     const char *result = expression(code, node);
@@ -386,6 +388,26 @@ static const char *expression(Code *code, Node *node) {
         return node->symbol ? symbol_name(node->symbol) : math_constant(code->program, node->span);
     case N_CALL: return call(code, node);
     case N_TAG: return tag_constructor(code, node);
+    case N_TRY: {
+        const char *wrapped = freeze(code, node->a);
+        line(code, "if (%s.tag != H_TAG_FIRST) {", wrapped);
+        code->indent++;
+        const char *failure;
+        if (node->b) failure = expression(code, node->b);
+        else {
+            Type *target = code->function->result;
+            failure = node->a->type->kind == T_OPTION ?
+                format("(%s){.tag = H_TAG_SECOND}", c_type(target)) :
+                format("(%s){.tag = H_TAG_SECOND, .payload = {.second = %s.payload.second}}",
+                       c_type(target), wrapped);
+        }
+        if (code->arena) failure = save(code, code->function->result, failure);
+        teardown(code, NULL);
+        line(code, "return %s;", failure);
+        code->indent--;
+        line(code, "}");
+        return format("%s.payload.first", wrapped);
+    }
     case N_UNARY: {
         const char *value = expression(code, node->a);
         if (node->op == '-' && node->type->kind == T_INT)
@@ -613,6 +635,7 @@ void generate(Program *program, Buffer *output) {
     Code code = {.program = program, .out = &functions, .indent = 1};
     for (Function *function = program->functions; function; function = function->next) {
         if (!function->body) continue;
+        code.function = function;
         signature(&declarations, function);
         append(&declarations, ";\n");
 

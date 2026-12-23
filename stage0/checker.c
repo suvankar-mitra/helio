@@ -1027,6 +1027,26 @@ static Type *value(Check *ctx, Node *node) {
         }
         break;
     }
+    case N_TRY: {
+        Type *wrapped = value(ctx, node->a);
+        if (wrapped->kind != T_OPTION && wrapped->kind != T_RESULT)
+            error(p, node->span, "? requires an option or result");
+        move_value(ctx, node->a, wrapped);
+        node->origin_depth = node->a->origin_depth;
+        if (node->b) {
+            Type *fallback = value(ctx, node->b);
+            check_escape(ctx, node->b, 0);
+            require_type(ctx, node->b->span, fallback, ctx->function->result);
+        } else {
+            Type *target = ctx->function->result;
+            if (target->kind != wrapped->kind ||
+                (wrapped->kind == T_RESULT && target->failure != wrapped->failure))
+                error(p, node->span, "? cannot propagate %s from a function returning %s",
+                      type_name(wrapped), type_name(target));
+        }
+        type = wrapped->element;
+        break;
+    }
     case N_IF_EXPR: case N_MATCH_EXPR:
         type = conditional_type(ctx, node, true);
         break;

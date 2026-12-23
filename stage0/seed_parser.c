@@ -106,7 +106,7 @@ static Token lex(Program *p) {
                 return (Token){pairs[i].kind, {span.data, 2, span.line, span.col, span.source}};
             }
         }
-        if (!strchr("(){}[]:;,.+-*/%!=<>", ch)) error(p, span, "unexpected character");
+        if (!strchr("(){}[]:;,.?+-*/%!=<>", ch)) error(p, span, "unexpected character");
     }
     span.len = (size_t)(p->cursor - span.data);
     return (Token){kind, span};
@@ -367,7 +367,7 @@ static int precedence(int kind) {
     case '<': case '>': case LE: case GE: return 5;
     case '+': case '-': return 6;
     case '*': case '/': case '%': return 7;
-    case '(': case '[': case '.': return 9;
+    case '(': case '[': case '.': case '?': return 9;
     default: return 0;
     }
 }
@@ -396,6 +396,14 @@ static Node *expression(Program *p, int minimum) {
         case '.':
             result = node(N_FIELD, expect(p, ID));
             result->a = left;
+            break;
+        case '?':
+            result = node(N_TRY, op.span);
+            result->a = left;
+            if (accept(p, ELSE)) {
+                expect(p, RETURN);
+                result->b = expression(p, 1);
+            }
             break;
         default:
             result = node(binding == 1 ? N_ASSIGN : N_BINARY, op.span);

@@ -139,6 +139,12 @@ with `match`. A `match` can run statements or produce a value. See the
 and [success and error](doc/examples/recoverable-errors/result_success_and_error.hlo)
 examples.
 
+Inside a function returning a compatible tagged type, postfix `?` unwraps the
+success payload and returns the active failure (`none`, or `err` with the same
+error type) immediately. Use `? else return value` when a caller chooses an
+explicit fallback return instead. See the [fallible early return
+example](doc/examples/recoverable-errors/fallible_early_return.hlo).
+
 ## Arenas and views
 
 ```kotlin

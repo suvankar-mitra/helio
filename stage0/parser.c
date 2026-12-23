@@ -57,7 +57,7 @@ bool h_compiler_valid_float(int64_t start, int64_t width) {
 
 int64_t h_compiler_node(HString tag, int64_t start, int64_t width) {
     Span name = {.data = tag.data, .len = tag.len};
-    for (int i = N_BLOCK; i <= N_ARM; i++) {
+    for (int i = N_BLOCK; i <= N_TRY; i++) {
         if (is(name, node_kind_name((NodeKind)i))) {
             Node *node = allocate(sizeof(*node));
             *node = (Node){.kind = (NodeKind)i, .span = compiler_span(start, width)};

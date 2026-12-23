@@ -14,7 +14,7 @@ standalone and is followed by its exact output; `make test` verifies them.
 | Core language | [01 · Values, text, and expressions](01-basics-and-ergonomics.md) | Types, bindings, scopes, operators, strings, and comments. |
 | Core language | [02 · Control flow](02-control-flow.md) | `if`, conditional and range loops, `break`, and `continue`. |
 | Core language | [03 · Functions and value data](03-functions-and-data.md) | Returns, defaults, named calls, arrays, and structs. |
-| Programs | [04 · I/O and recoverable errors](04-io-and-errors.md) | Output, arguments, files, exit status, `option`, and `result`. |
+| Programs | [04 · I/O and recoverable errors](04-io-and-errors.md) | Output, arguments, files, exit status, tagged outcomes, and `?` propagation. |
 | Memory | [05 · Arenas, ownership, and views](05-arenas-and-ownership.md) | Runtime-sized buffers, moves, slices, and lifetimes. |
 | Library | [06 · Math and algorithms](06-math-and-algorithms.md) | The math import, numeric rules, and worked algorithms. |
 | Tooling | [07 · C99, diagnostics, and bootstrap](07-c99-and-debugging.md) | Generated C, errors, sanitizers, and self-hosting verification. |
