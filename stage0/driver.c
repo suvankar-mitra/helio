@@ -1,3 +1,7 @@
+/* glibc declares realpath only with an X/Open feature level enabled. */
+#ifndef _XOPEN_SOURCE
+#define _XOPEN_SOURCE 700
+#endif
 #define _POSIX_C_SOURCE 200809L
 #ifdef __APPLE__
 // Darwin's headers expose POSIX mkdtemp through this feature macro.
