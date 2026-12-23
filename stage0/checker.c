@@ -107,6 +107,7 @@ void install_builtins(Program *p) {
         {"compiler_named_type", "h_compiler_named_type", T_INT, 2, {T_INT, T_INT}, true},
         {"compiler_array_type", "h_compiler_array_type", T_INT, 4, {T_INT, T_INT, T_INT, T_INT}, true},
         {"compiler_parse_is_scoped", "h_compiler_parse_is_scoped", T_BOOL, 1, {T_INT}, true},
+        {"compiler_parse_is_open_array", "h_compiler_parse_is_open_array", T_BOOL, 1, {T_INT}, true},
         {"compiler_parse_tagged_type", "h_compiler_parse_tagged_type", T_INT, 4, {T_INT, T_INT, T_INT, T_INT}, true},
         {"compiler_parse_buffer_type", "h_compiler_parse_buffer_type", T_INT, 2, {T_BOOL, T_INT}, true},
         {"compiler_module_type", "h_compiler_module_type", T_INT, 4, {T_INT, T_INT, T_INT, T_INT}, true},
@@ -151,6 +152,8 @@ void install_builtins(Program *p) {
         {"compiler_check_parameter_provenance", "h_compiler_check_parameter_provenance", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_check_mutable", "h_compiler_check_mutable", T_BOOL, 1, {T_INT}, true},
         {"compiler_check_target", "h_compiler_check_target", T_INT, 1, {T_INT}, true},
+        {"compiler_check_open_array_accepts", "h_compiler_check_open_array_accepts", T_BOOL, 2, {T_INT, T_INT}, true},
+        {"compiler_check_specialize_call", "h_compiler_check_specialize_call", T_INT, 1, {T_INT}, true},
         {"compiler_check_params", "h_compiler_check_params", T_INT, 1, {T_INT}, true},
         {"compiler_check_result", "h_compiler_check_result", T_INT, 1, {T_INT}, true},
         {"compiler_check_result_lifetime", "h_compiler_check_result_lifetime", T_INT, 1, {T_INT}, true},
@@ -315,6 +318,8 @@ static const char *rule(const char *operation, Type *lhs, Type *rhs, bool flag) 
 }
 
 static void require_type(Check *ctx, Span span, Type *actual, Type *expected) {
+    if (expected->kind == T_ARRAY && expected->length == 0 && actual->kind == T_ARRAY &&
+        actual->length > 0 && actual->element == expected->element) return;
     const char *reason = rule("type", actual, expected, actual == expected);
     if (*reason) error(ctx->program, span, "%s: expected %s, got %s",
                        reason, type_name(expected), type_name(actual));
@@ -436,6 +441,85 @@ static int64_t field_id(Field *field) {
 static void *check_record(int64_t handle, HandleKind kind) {
     if (!handle) h_fail("internal error: missing checker record");
     return host_record(check_handles(), handle, kind);
+}
+
+static bool open_array(Type *type) { return type && type->kind == T_ARRAY && type->length == 0; }
+
+static Node *copy_node(Node *node) {
+    if (!node) return NULL;
+    Node *copy = allocate(sizeof(*copy));
+    *copy = *node;
+    copy->a = copy_node(node->a); copy->b = copy_node(node->b);
+    copy->c = copy_node(node->c); copy->next = copy_node(node->next);
+    copy->type = NULL; copy->symbol = NULL; copy->function = NULL;
+    copy->arguments = NULL; copy->parameter = NULL; copy->arena = NULL;
+    copy->origin_depth = 0; copy->stops = false; copy->check_handle = 0;
+    return copy;
+}
+
+static Field *copy_params(Field *field, Node *call) {
+    Field *first = NULL, **tail = &first;
+    for (; field; field = field->next) {
+        Field *copy = allocate(sizeof(*copy));
+        *copy = *field;
+        copy->next = NULL; copy->check_handle = 0; copy->param_index = 0;
+        if (open_array(field->type)) {
+            Node *argument = call->arguments[field->param_index];
+            Node *expression = argument && argument->kind == N_NAMED_ARG ? argument->a : argument;
+            if (!expression || expression->type->kind != T_ARRAY || expression->type->length == 0 ||
+                expression->type->element != field->type->element)
+                error(current_check()->program, expression ? expression->span : call->span,
+                      "type mismatch: expected %s, got %s", type_name(field->type),
+                      expression ? type_name(expression->type) : "missing argument");
+            copy->type = expression->type;
+        }
+        *tail = copy; tail = &copy->next;
+    }
+    return first;
+}
+
+static bool same_concrete_signature(Function *function, Function *base, Field *params) {
+    if (function->template != base) return false;
+    Field *left = function->params;
+    for (Field *right = params; left && right; left = left->next, right = right->next)
+        if (left->type != right->type) return false;
+    return !left;
+}
+
+bool h_compiler_check_open_array_accepts(int64_t actual_id, int64_t expected_id) {
+    Type *actual = check_record(actual_id, HANDLE_TYPE);
+    Type *expected = check_record(expected_id, HANDLE_TYPE);
+    return open_array(expected) && actual->kind == T_ARRAY && actual->length > 0 &&
+           actual->element == expected->element;
+}
+
+int64_t h_compiler_check_specialize_call(int64_t call_id) {
+    Node *call = check_record(call_id, HANDLE_NODE);
+    Function *base = call->function;
+    bool needs = false;
+    for (Field *field = base->params; field; field = field->next) if (open_array(field->type)) needs = true;
+    if (!needs) return host_handle(check_handles(), base, HANDLE_FUNCTION);
+    Field *params = copy_params(base->params, call);
+    Program *p = current_check()->program;
+    for (Function *candidate = p->functions; candidate; candidate = candidate->next) {
+        if (same_concrete_signature(candidate, base, params)) {
+            call->function = candidate;
+            return host_handle(check_handles(), candidate, HANDLE_FUNCTION);
+        }
+    }
+    unsigned count = 0;
+    for (Function *candidate = p->functions; candidate; candidate = candidate->next)
+        if (candidate->template == base) count++;
+    if (count >= 128) error(p, call->span, "unbounded recursive array specialization");
+    Function *special = allocate(sizeof(*special));
+    *special = *base;
+    special->params = params; special->body = copy_node(base->body); special->symbols = NULL;
+    special->template = base; special->specialization_id = count + 1; special->next = NULL;
+    Function **tail = &p->functions;
+    while (*tail) tail = &(*tail)->next;
+    *tail = special;
+    call->function = special;
+    return host_handle(check_handles(), special, HANDLE_FUNCTION);
 }
 
 HString h_compiler_check_kind(int64_t handle) {
@@ -800,6 +884,59 @@ void h_compiler_check_set_stops(int64_t handle, bool stops) {
 #endif
 
 #ifndef HELIO_HOSTED
+static bool seed_open_array(Type *type) { return type && type->kind == T_ARRAY && type->length == 0; }
+
+static Node *seed_copy_node(Node *node) {
+    if (!node) return NULL;
+    Node *copy = allocate(sizeof(*copy));
+    *copy = *node;
+    copy->a = seed_copy_node(node->a); copy->b = seed_copy_node(node->b);
+    copy->c = seed_copy_node(node->c); copy->next = seed_copy_node(node->next);
+    copy->type = NULL; copy->symbol = NULL; copy->function = NULL;
+    copy->arguments = NULL; copy->parameter = NULL; copy->arena = NULL;
+    copy->origin_depth = 0; copy->stops = false;
+    return copy;
+}
+
+static Field *seed_copy_params(Field *field, Node *call) {
+    Field *first = NULL, **tail = &first;
+    for (; field; field = field->next) {
+        Field *copy = allocate(sizeof(*copy)); *copy = *field; copy->next = NULL; copy->param_index = 0;
+        if (seed_open_array(field->type)) {
+            Node *argument = call->arguments[field->param_index];
+            Node *expression = argument && argument->kind == N_NAMED_ARG ? argument->a : argument;
+            if (!expression || expression->type->kind != T_ARRAY || expression->type->length == 0 ||
+                expression->type->element != field->type->element)
+                h_fail("internal error: invalid array specialization");
+            copy->type = expression->type;
+        }
+        *tail = copy; tail = &copy->next;
+    }
+    return first;
+}
+
+static Function *seed_specialize(Check *ctx, Node *call, Function *base) {
+    bool needs = false;
+    for (Field *field = base->params; field; field = field->next) if (seed_open_array(field->type)) needs = true;
+    if (!needs) return base;
+    Field *params = seed_copy_params(base->params, call);
+    for (Function *candidate = ctx->program->functions; candidate; candidate = candidate->next) {
+        if (candidate->template != base) continue;
+        Field *a = candidate->params, *b = params;
+        while (a && b && a->type == b->type) { a = a->next; b = b->next; }
+        if (!a && !b) return candidate;
+    }
+    unsigned count = 0;
+    for (Function *candidate = ctx->program->functions; candidate; candidate = candidate->next)
+        if (candidate->template == base) count++;
+    if (count >= 128) error(ctx->program, call->span, "unbounded recursive array specialization");
+    Function *copy = allocate(sizeof(*copy)); *copy = *base;
+    copy->params = params; copy->body = seed_copy_node(base->body); copy->symbols = NULL;
+    copy->template = base; copy->specialization_id = count + 1; copy->next = NULL;
+    Function **tail = &ctx->program->functions; while (*tail) tail = &(*tail)->next; *tail = copy;
+    return copy;
+}
+
 static Type *tag_payload(Program *p, Node *node, Type *type) {
     if (type->kind == T_OPTION) {
         if (is(node->span, "some")) return type->element;
@@ -998,6 +1135,8 @@ static Type *call(Check *ctx, Node *node) {
             byte < 0 || byte > 255)
             error(p, node->arguments[1]->span, "buffer byte must be in 0..255");
     }
+    target = seed_specialize(ctx, node, target);
+    node->function = target;
     if (target->result_lifetime)
         node->arena = bound_argument(node, target->result_lifetime)->arena;
     if (is(node->span, "buffer_new") || is(node->span, "buffer_with_capacity"))
@@ -1384,6 +1523,10 @@ void check(Program *p) {
     }
     for (Function *function = p->functions; function; function = function->next) {
         if (!function->body) continue;
+        bool template = false;
+        for (Field *field = function->params; field; field = field->next)
+            if (field->type->kind == T_ARRAY && field->type->length == 0) template = true;
+        if (template) continue;
 #ifdef HELIO_HOSTED
         h_f_check_function(host_handle(check_handles(), function, HANDLE_FUNCTION));
 #else

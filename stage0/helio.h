@@ -116,6 +116,10 @@ struct Function {
     /* The parameter named by a scoped result's `in` clause. */
     Span result_lifetime_name;
     Field *result_lifetime;
+    /* A template has one or more `[T]` parameters.  Its concrete copies are
+       produced by the checker before C emission. */
+    Function *template;
+    unsigned specialization_id;
     Function *next;
 };
 

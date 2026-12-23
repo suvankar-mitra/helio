@@ -46,6 +46,7 @@ guided path, see the [cookbook](../cookbook/README.md).
 | Program | Demonstrates |
 | --- | --- |
 | [fixed_arrays_and_value_copies.hlo](aggregates/fixed_arrays_and_value_copies.hlo) | Fixed and nested arrays, checked indexing, `.len`, element updates, and copying arrays across a call. |
+| [length_independent_parameters.hlo](aggregates/length_independent_parameters.hlo) | Compile-time specialization of one array parameter for multiple fixed lengths. |
 | [struct_fields_and_value_copies.hlo](aggregates/struct_fields_and_value_copies.hlo) | Struct declarations, named field initialization, projection, mutation, and value copies. |
 | [array_of_structs.hlo](aggregates/array_of_structs.hlo) | Combining arrays and structs, updating a nested field, and iterating over the array. |
 

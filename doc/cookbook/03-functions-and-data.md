@@ -154,6 +154,41 @@ When the length is known only at runtime, use the arena-backed buffers and
 views introduced in [Chapter 05](05-arenas-and-ownership.md). A view is not
 an implicit conversion from a fixed array.
 
+## Accept several fixed lengths
+
+Most functions should name the exact array size they need. When the same
+algorithm works for any fixed length, write `[T]` in a function parameter.
+Helio creates a concrete version of that function for each array shape used by
+the program. This keeps `.len`, indexing, and ordinary array-copy behaviour
+just as predictable as `[T; N]`; it does not turn the parameter into a view or
+runtime-sized collection.
+
+```helio
+func show_total(values: [int]) -> int {
+    var total = 0;
+    for i in 0..values.len { total += values[i]; }
+    total;
+}
+
+func main() {
+    println(show_total([1, 2, 3]));
+    println(show_total([10, 20, 30, 40]));
+}
+```
+
+```text
+6
+100
+```
+
+Use `[T]` only for direct function parameters. Local bindings, struct fields,
+and return types still use a concrete `[T; N]`. A function called with many
+different shapes can add code to the executable, so use this form when its
+convenience is worth the extra specializations. The [array reference](../reference/types/arrays.md)
+defines the exact matching and specialization rules; run the complete
+[length-independent parameter example](../examples/aggregates/length_independent_parameters.hlo)
+to see it in practice.
+
 ## Use nested arrays
 
 Think of a two-dimensional array as an array whose elements are themselves

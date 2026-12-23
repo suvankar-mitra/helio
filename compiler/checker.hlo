@@ -64,7 +64,7 @@ func scope_index(names: string, wanted: string) -> int {
 }
 
 func check_require_type(node: int, actual: int, expected: int) {
-    if actual != expected {
+    if actual != expected && !compiler_check_open_array_accepts(actual, expected) {
         compiler_check_error(node, "type mismatch: expected " + compiler_check_type_name(expected) +
             ", got " + compiler_check_type_name(actual));
     }
@@ -205,11 +205,14 @@ func check_call(node: int, context: CheckContext) -> int {
         val handle = compiler_check_child(node, 0);
         if handle != 0 { check_buffer_byte_literal(compiler_check_child(handle, 3)); }
     }
+    // All arguments now have concrete types and named/default binding is resolved.
+    // The host interns a copy of an open-array template for this type tuple.
+    val specialized = compiler_check_specialize_call(node);
     compiler_check_call_provenance(node);
     if name == "buffer_new" || name == "buffer_with_capacity" {
         compiler_check_set_origin(node, compiler_check_origin(compiler_check_child(node, 0)));
     }
-    compiler_check_result(target);
+    compiler_check_result(specialized);
 }
 
 func check_interpolation(node: int, context: CheckContext) -> int {

@@ -103,6 +103,10 @@ func parse_type(source: string) -> int {
     val element = parse_type(source);
     if compiler_type_is_void(element) { parse_error(opener, "array element cannot be void"); }
     if compiler_parse_is_scoped(element) { parse_error(opener, "array element cannot be a scoped value"); }
+    if parse_accept(source, "]") {
+        parse_leave();
+        return compiler_array_type(element, 0, opener.start, opener.width);
+    }
     parse_expect(source, ";");
     val length_token = parse_expect(source, "integer");
     val length = -parse_integer(source, length_token, false);
@@ -391,6 +395,9 @@ func parse_statement(source: string) -> int {
         parse_advance(source);
         val result = parse_node("bind", parse_expect(source, "identifier"));
         val annotation = if parse_accept(source, ":") { parse_type(source); } else { 0; };
+        if annotation != 0 && compiler_parse_is_open_array(annotation) {
+            parse_error(start, "length-independent arrays are only allowed in function parameters");
+        }
         parse_expect(source, "=");
         val value = parse_expression(source, 1);
         compiler_node_children(result.id, value.id, 0, 0);
@@ -475,6 +482,9 @@ func parse_fields(source: string, closing: string, structure: bool) -> int {
         }
         parse_expect(source, ":");
         val field_type = parse_type(source);
+        if structure && compiler_parse_is_open_array(field_type) {
+            parse_error(name, "length-independent arrays are only allowed in function parameters");
+        }
         if compiler_type_is_void(field_type) { parse_error(name, label + " cannot be void"); }
         if structure && compiler_parse_is_scoped(field_type) {
             parse_error(name, "field cannot be a scoped value");
@@ -522,6 +532,9 @@ func parse_source(source: string) {
             parse_expect(source, "(");
             val params = parse_fields(source, ")", false);
             val result = if parse_accept(source, "->") { parse_type(source); } else { 0; };
+            if result != 0 && compiler_parse_is_open_array(result) {
+                parse_error(name, "length-independent arrays are only allowed in function parameters");
+            }
             var lifetime_start = 0;
             var lifetime_width = 0;
             if parse_accept(source, "in") {

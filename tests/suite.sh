@@ -97,6 +97,9 @@ positive fib "$examples/functions/recursive_fibonacci.hlo" '55
 '
 positive aggregates "$examples/aggregates/array_of_structs.hlo" '15
 '
+positive length-independent-arrays "$examples/aggregates/length_independent_parameters.hlo" '6
+150
+'
 positive primitive-values-and-scopes "$examples/basics/primitive_values_and_scopes.hlo" 'inner count: 1
 3 items at rate 12
 true

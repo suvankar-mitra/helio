@@ -28,6 +28,29 @@ value data). Parameters declare an ordinary array type, for example
 `[float; 3]` is a type mismatch. Parameters are immutable, so mutation
 requires a separate mutable local binding.
 
+### Length-independent parameters
+
+Function parameters may instead use `[T]`. This is not a runtime-sized
+array: it is a compile-time specialization marker. At each call, Helio
+requires a concrete `[T; N]`, checks the element type exactly, and creates
+or reuses a concrete function for the full tuple of argument types. Thus
+`.len` remains a compile-time-known fixed length and calls still copy array
+values. There is no pointer decay, hidden allocation, length metadata, or
+implicit conversion to [`view[T]`](scoped-handles.md).
+
+```helio
+func sum(values: [int]) -> int {
+    var total = 0;
+    for i in 0..values.len { total += values[i]; }
+    total;
+}
+```
+
+`[T]` is allowed only as a direct function parameter type. It is rejected in
+local annotations, fields, and return types. Each distinct concrete argument
+tuple can add generated C code; recursive calls are supported when they reuse
+an existing concrete signature, while runaway specialization is rejected.
+
 ```helio
 func changed(values: [int; 2]) -> [int; 2] {
     var copy = values;
@@ -55,3 +78,4 @@ and read it through a view. Fixed arrays cannot implicitly become views;
 
 - [Fixed arrays and value copies](../../examples/aggregates/fixed_arrays_and_value_copies.hlo)
 - [Array of structs](../../examples/aggregates/array_of_structs.hlo)
+- [Length-independent parameters](../../examples/aggregates/length_independent_parameters.hlo)

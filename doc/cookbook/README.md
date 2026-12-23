@@ -17,7 +17,7 @@ interactive examples link to complete runnable programs.
 | Start here | [00 · Getting started](00-getting-started.md) | Build, run, build executables, and understand `main`. |
 | Core language | [01 · Types, variables, and expressions](01-basics-and-ergonomics.md) | `int`, `float`, `bool`, `string`, `void`, bindings, scopes, operators, and comments. |
 | Core language | [02 · Control flow](02-control-flow.md) | `if`, conditional and range loops, `break`, and `continue`. |
-| Core language | [03 · Functions and value data](03-functions-and-data.md) | Parameters and returns, fixed-size and nested arrays, array copies, and structs. |
+| Core language | [03 · Functions and value data](03-functions-and-data.md) | Parameters and returns, fixed-size and nested arrays, length-independent array parameters, array copies, and structs. |
 | Programs | [04 · I/O and recoverable errors](04-io-and-errors.md) | Output, arguments, files, exit status, tagged outcomes, and `?` propagation. |
 | Memory | [05 · Arenas, ownership, and views](05-arenas-and-ownership.md) | Runtime-sized buffers, moves, slices, and lifetimes. |
 | Library | [06 · Math and algorithms](06-math-and-algorithms.md) | The math import, numeric rules, and worked algorithms. |
@@ -30,6 +30,7 @@ interactive examples link to complete runnable programs.
 | --- | --- | --- |
 | `int`, `float`, `bool`, `string`, `void` | [Primitive types](01-basics-and-ergonomics.md#meet-the-primitive-types) | [Primitive values](../reference/types/primitive-values.md) |
 | `[T; N]` | [Fixed-size arrays](03-functions-and-data.md#understand-fixed-size-arrays) | [Arrays](../reference/types/arrays.md) |
+| `[T]` parameter | [Accept several fixed lengths](03-functions-and-data.md#accept-several-fixed-lengths) | [Arrays](../reference/types/arrays.md) |
 | User-defined structs | [Model a value with a struct](03-functions-and-data.md#model-a-value-with-a-struct) | [Structs](../reference/types/structs.md) |
 | `option[T]`, `result[T, E]` | [Expected absence or failure](04-io-and-errors.md#represent-an-expected-absence-or-failure) | [Options and results](../reference/types/tagged-types.md) |
 | `arena`, `owned[T]`, `view[T]`, `owned[buffer]` | [Choose between an array, an owned handle, and a view](05-arenas-and-ownership.md#choose-between-an-array-an-owned-handle-and-a-view) | [Scoped handles](../reference/types/scoped-handles.md) |

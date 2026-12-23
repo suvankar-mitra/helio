@@ -1,0 +1,12 @@
+func sum(values: [int]) -> int {
+    var total = 0;
+    for i in 0..values.len {
+        total += values[i];
+    }
+    total;
+}
+
+func main() {
+    println(sum([1, 2, 3]));
+    println(sum([10, 20, 30, 40, 50]));
+}

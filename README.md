@@ -63,7 +63,8 @@ is captured at build time; rebuild if you move the checkout.
 
 - Immutable `val`, mutable `var`, local type inference and statically typed
   functions, with named arguments and defaults.
-- Value structs, fixed-size arrays, checked indexing and integer arithmetic.
+- Value structs, fixed-size arrays, checked indexing, integer arithmetic, and
+  compile-time specialization of length-independent array parameters.
 - Expression-oriented conditionals, range and condition loops, and recursion.
 - Strings, interpolation, and recoverable errors using `option`, `result`,
   `match`, and postfix `?`.

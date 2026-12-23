@@ -59,6 +59,13 @@ static const char *c_type(Type *type) {
 
 static const char *function_name(Function *function) {
     if (function->native) return function->native;
+    if (function->template) {
+        if (function->module && function->module->next)
+            return format("h_m_%s_f_%.*s__spec_%u", function->module->alias,
+                          (int)function->name.len, function->name.data, function->specialization_id);
+        return format("h_f_%.*s__spec_%u", (int)function->name.len, function->name.data,
+                      function->specialization_id);
+    }
     if (function->module && function->module->next)
         return format("h_m_%s_f_%.*s", function->module->alias, (int)function->name.len, function->name.data);
     return format("h_f_%.*s", (int)function->name.len, function->name.data);
@@ -610,6 +617,12 @@ static Symbol *parameter_symbol(Function *function, Span name) {
     return NULL;
 }
 
+static bool is_specialization_template(Function *function) {
+    for (Field *param = function->params; param; param = param->next)
+        if (param->type->kind == T_ARRAY && param->type->length == 0) return true;
+    return false;
+}
+
 static void signature(Buffer *out, Function *function) {
     append(out, "%s %s(", c_type(function->result), function_name(function));
     if (!function->params) append(out, "void");
@@ -628,6 +641,8 @@ void generate(Program *program, Buffer *output) {
     bool tag_enum = false;
     for (int i = 1; i <= program->order; i++) {
         Type *type = ordered[i];
+        /* `[T]` is a checker-only template marker, never a C type. */
+        if (type->kind == T_ARRAY && type->length == 0) continue;
         bool tagged = type->kind == T_OPTION || type->kind == T_RESULT;
         if (tagged && !tag_enum) {
             append(&types, "typedef enum { H_TAG_FIRST, H_TAG_SECOND } HTag;\n\n");
@@ -646,7 +661,7 @@ void generate(Program *program, Buffer *output) {
     }
     Code code = {.program = program, .out = &functions, .indent = 1};
     for (Function *function = program->functions; function; function = function->next) {
-        if (!function->body) continue;
+        if (!function->body || (!function->template && is_specialization_template(function))) continue;
         code.function = function;
         signature(&declarations, function);
         append(&declarations, ";\n");

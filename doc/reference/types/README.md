@@ -6,7 +6,7 @@ operation defines another rule; there are no implicit coercions.
 | Family | Types | Reference |
 | --- | --- | --- |
 | Primitives | `int`, `float`, `bool`, `string`, `void` | [Primitive values](primitive-values.md) |
-| Fixed-size sequence | `[T; N]` | [Arrays](arrays.md) |
+| Fixed-size sequence | `[T; N]`, plus parameter-only `[T]` specialization | [Arrays](arrays.md) |
 | Named value aggregate | User-defined `struct` | [Structs](structs.md) |
 | Tagged outcomes | `option[T]`, `result[T, E]` | [Options and results](tagged-types.md) |
 | Arena-backed storage | `owned[T]`, `view[T]`, `owned[buffer]`, `arena` (capability parameter) | [Scoped handles](scoped-handles.md) |

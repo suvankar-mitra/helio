@@ -115,6 +115,10 @@ bool h_compiler_type_is_void(int64_t id) {
 bool h_compiler_parse_is_scoped(int64_t id) {
     return type_is_scoped(record(id, HANDLE_TYPE));
 }
+bool h_compiler_parse_is_open_array(int64_t id) {
+    Type *type = record(id, HANDLE_TYPE);
+    return type->kind == T_ARRAY && type->length == 0;
+}
 
 int64_t h_compiler_parse_tagged_type(int64_t element, int64_t failure, int64_t start, int64_t width) {
     Type *type = tagged_type(bridge->program, record(element, HANDLE_TYPE),

@@ -20,7 +20,8 @@ in suggested implementation order.
 - [x] Functions with recursion, explicit and final-expression returns, named
   arguments, and constant defaults. Programs start at `main`.
 - [x] Value structs and fixed-size arrays with checked indexing and `.len` on
-  arrays.
+  arrays, plus compile-time-specialized `[T]` function parameters for calls
+  with different fixed lengths.
 - [x] String concatenation, comparison, and interpolation of primitive values.
 - [x] Line comments and multiline block comments.
 

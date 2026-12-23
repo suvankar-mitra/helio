@@ -176,6 +176,13 @@ static Type *parse_type(Program *p) {
     Type *element = parse_type(p);
     if (element->kind == T_VOID) error(p, opener, "array element cannot be void");
     if (type_is_scoped(element)) error(p, opener, "array element cannot be a scoped value");
+    /* A missing length denotes a parameter-only specialization slot. */
+    if (accept(p, ']')) {
+        p->depth--;
+        Type *type = array_type(p, element, 0);
+        if (!type->name.data) type->name = opener;
+        return type;
+    }
     expect(p, ';');
     Span length_span = expect(p, INTEGER);
     int64_t length = (int64_t)integer(p, length_span, INT64_MAX);
@@ -433,7 +440,11 @@ static Node *statement(Program *p) {
         advance(p);
         result = node(N_BIND, expect(p, ID));
         result->mutable = start.kind == VAR;
-        if (accept(p, ':')) result->annotation = parse_type(p);
+        if (accept(p, ':')) {
+            result->annotation = parse_type(p);
+            if (result->annotation->kind == T_ARRAY && result->annotation->length == 0)
+                error(p, result->span, "length-independent arrays are only allowed in function parameters");
+        }
         expect(p, '=');
         result->a = expression(p, 1);
         break;
@@ -512,6 +523,8 @@ static Field *fields(Program *p, int closing, bool structure) {
         expect(p, ':');
         Type *type = parse_type(p);
         if (type->kind == T_VOID) error(p, name, "%s cannot be void", structure ? "field" : "parameter");
+        if (structure && type->kind == T_ARRAY && type->length == 0)
+            error(p, name, "length-independent arrays are only allowed in function parameters");
         if (structure && type_is_scoped(type)) error(p, name, "field cannot be a scoped value");
         Field *field = allocate(sizeof(*field));
         *field = (Field){.name = name, .type = type};
@@ -555,6 +568,8 @@ void parse(Program *p, const Source *source) {
             expect(p, '(');
             function->params = fields(p, ')', false);
             function->result = accept(p, ARROW) ? parse_type(p) : primitive(p, T_VOID);
+            if (function->result->kind == T_ARRAY && function->result->length == 0)
+                error(p, function->name, "length-independent arrays are only allowed in function parameters");
             if (accept(p, IN)) function->result_lifetime_name = expect(p, ID);
             function->body = block(p);
             *tail = function;
