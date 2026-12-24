@@ -22,6 +22,7 @@ func check_operator(operation: string, kind: int) -> string {
     if operation == "unary +" || operation == "unary -" {
         return if numeric_type(kind) { ""; } else { "expected numeric operand"; };
     }
+    if operation == "unary ~" { return if kind == 1 { ""; } else { "bitwise complement requires an int operand"; }; }
     if operation == "+" && kind == 4 { return ""; }
     if operation == "&&" || operation == "||" {
         return if kind == 3 { ""; } else { "logical operator requires bool operands"; };
@@ -34,6 +35,9 @@ func check_operator(operation: string, kind: int) -> string {
     }
     if operation == "%" {
         return if kind == 1 { ""; } else { "remainder requires int operands"; };
+    }
+    if operation == "&" || operation == "|" || operation == "^" || operation == "<<" || operation == ">>" {
+        return if kind == 1 { ""; } else { "bitwise operators require int operands"; };
     }
     if numeric_type(kind) { ""; } else { "arithmetic requires numeric operands"; };
 }

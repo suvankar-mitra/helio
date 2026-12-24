@@ -319,6 +319,8 @@ const char *spelling(int kind) {
     case OR: return "||";
     case ADD_EQ: return "+=";
     case SUB_EQ: return "-=";
+    case SHL: return "<<";
+    case SHR: return ">>";
     case IN: return "in";
     default: return kind < 128 ? format("%c", kind) : "token";
     }

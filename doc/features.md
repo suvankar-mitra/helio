@@ -75,9 +75,9 @@ Work through these milestones in order, completing focused regression tests,
 documentation and bootstrap verification for each applicable change before
 moving on. Priorities may be revised when implementation dependencies emerge.
 
-- [ ] **1. Numeric utilities.** Add explicit `int`/`float` conversions with
-  defined range and rounding behavior, plus integer bitwise operations and
-  shifts with defined semantics. Preserve strict typing and checked arithmetic.
+- [x] **1. Numeric utilities.** Explicit `int`/`float` conversions define
+  range and rounding behavior; integer bitwise operations and shifts have
+  defined semantics while preserving strict typing and checked arithmetic.
 - [ ] **2. Scoped temporary text.** Provide a way to build text whose storage
   is reclaimed at scope exit. Concatenation and interpolation currently retain
   their allocations until the program exits, limiting long-running programs.

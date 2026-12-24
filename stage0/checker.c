@@ -75,6 +75,8 @@ void install_math_builtins(Program *p) {
 
 void install_builtins(Program *p) {
     static const Builtin builtins[] = {
+        {"int", "h_int_from_float", T_INT, 1, {T_FLOAT}, false},
+        {"float", "h_float_from_int", T_FLOAT, 1, {T_INT}, false},
         {"print", "print", T_VOID, 1, {T_VOID}, false},
         {"println", "println", T_VOID, 1, {T_VOID}, false},
         {"eprint", "eprint", T_VOID, 1, {T_VOID}, false},
@@ -298,6 +300,8 @@ static const char *seed_rule(const char *operation, int lhs, int rhs, bool flag)
     if (strcmp(operation, "unary !") == 0) return lhs == T_BOOL ? "" : "expected bool operand";
     if (strcmp(operation, "unary +") == 0 || strcmp(operation, "unary -") == 0)
         return lhs == T_INT || lhs == T_FLOAT ? "" : "expected numeric operand";
+    if (strcmp(operation, "unary ~") == 0)
+        return lhs == T_INT ? "" : "bitwise complement requires an int operand";
     if (!flag) return "type mismatch";
     bool numeric = lhs == T_INT || lhs == T_FLOAT;
     if (strcmp(operation, "+") == 0 && lhs == T_STRING) return "";
@@ -310,6 +314,9 @@ static const char *seed_rule(const char *operation, int lhs, int rhs, bool flag)
         return numeric || lhs == T_STRING ? "" : "ordering requires numbers or strings";
     if (strcmp(operation, "%") == 0)
         return rhs == T_INT ? "" : "remainder requires int operands";
+    if (strcmp(operation, "&") == 0 || strcmp(operation, "|") == 0 ||
+        strcmp(operation, "^") == 0 || strcmp(operation, "<<") == 0 || strcmp(operation, ">>") == 0)
+        return lhs == T_INT ? "" : "bitwise operators require int operands";
     return numeric ? "" : "arithmetic requires numeric operands";
 }
 
@@ -1324,7 +1331,7 @@ static Type *value(Check *ctx, Node *node) {
     }
     case N_UNARY: {
         type = value(ctx, node->a);
-        const char *reason = rule(format("unary %s", spelling(node->op)), type, NULL, false);
+        const char *reason = node->op == '~' ? (type->kind == T_INT ? "" : "bitwise complement requires an int operand") : rule(format("unary %s", spelling(node->op)), type, NULL, false);
         if (*reason) error(p, node->span, "%s", reason);
         break;
     }

@@ -6,6 +6,7 @@ positional arguments. Their signatures and edge cases below are canonical.
 ## Output and process
 
 [print](print.md), [println](println.md), [eprint](eprint.md), [eprintln](eprintln.md),
+[int](int.md), [float](float.md),
 [arg_count](arg-count.md), [arg_at](arg-at.md), [exit_code](exit-code.md).
 
 ## Input and files

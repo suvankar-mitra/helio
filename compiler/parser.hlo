@@ -306,7 +306,7 @@ func parse_prefix(source: string) -> ParseNode {
         compiler_node_detail(result.id, kind, 0, false);
         return result;
     }
-    if kind == lex_kind("-") || kind == lex_kind("!") || kind == lex_kind("+") {
+    if kind == lex_kind("-") || kind == lex_kind("!") || kind == lex_kind("+") || kind == lex_kind("~") {
         val result = parse_node("unary", token);
         val operand = parse_expression(source, 8);
         compiler_node_children(result.id, operand.id, 0, 0);
@@ -322,12 +322,16 @@ func parse_precedence(kind: int) -> int {
     if kind == lex_kind("=") || kind == lex_kind("+=") || kind == lex_kind("-=") { return 1; }
     if kind == lex_kind("||") { return 2; }
     if kind == lex_kind("&&") { return 3; }
-    if kind == lex_kind("==") || kind == lex_kind("!=") { return 4; }
+    if kind == lex_kind("|") { return 4; }
+    if kind == lex_kind("^") { return 5; }
+    if kind == lex_kind("&") { return 6; }
+    if kind == lex_kind("==") || kind == lex_kind("!=") { return 7; }
     if kind == lex_kind("<") || kind == lex_kind(">") ||
-        kind == lex_kind("<=") || kind == lex_kind(">=") { return 5; }
-    if kind == lex_kind("+") || kind == lex_kind("-") { return 6; }
-    if kind == lex_kind("*") || kind == lex_kind("/") || kind == lex_kind("%") { return 7; }
-    if kind == lex_kind("(") || kind == lex_kind("[") || kind == lex_kind(".") || kind == lex_kind("?") { return 9; }
+        kind == lex_kind("<=") || kind == lex_kind(">=") { return 8; }
+    if kind == lex_kind("<<") || kind == lex_kind(">>") { return 9; }
+    if kind == lex_kind("+") || kind == lex_kind("-") { return 10; }
+    if kind == lex_kind("*") || kind == lex_kind("/") || kind == lex_kind("%") { return 11; }
+    if kind == lex_kind("(") || kind == lex_kind("[") || kind == lex_kind(".") || kind == lex_kind("?") { return 13; }
     0;
 }
 

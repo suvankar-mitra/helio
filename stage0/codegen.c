@@ -230,6 +230,9 @@ HString h_f_emit_memory_call(HString name, HString first, HString second, HStrin
 static const char *binary(Code *code, Span span, int op, Type *type,
                           const char *left, const char *right) {
     bool arithmetic = op == '+' || op == '-' || op == '*' || op == '/' || op == '%';
+    if (type->kind == T_INT && (op == SHL || op == SHR))
+        return format("h_%s(%s, %s, %s)", op == SHL ? "shl" : "shr", left, right,
+                      trap(code, span, op == SHL ? "integer overflow or invalid shift count" : "invalid shift count"));
     const char *message = type->kind == T_INT && arithmetic ?
         trap(code, span, op == '/' || op == '%' ? "integer division by zero or overflow" : "integer overflow") : "";
     const char *operator = spelling(op);
@@ -438,6 +441,7 @@ static const char *expression(Code *code, Node *node) {
         const char *value = expression(code, node->a);
         if (node->op == '-' && node->type->kind == T_INT)
             return binary(code, node->span, '-', node->type, "INT64_C(0)", value);
+        if (node->op == '~') return format("(~%s)", value);
         return format("(%s(%s))", spelling(node->op), value);
     }
     case N_BINARY: {

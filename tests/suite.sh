@@ -114,6 +114,43 @@ true
 right operand evaluated
 true
 '
+cat > "$suite/numeric-utilities.hlo" <<'PROGRAM'
+func main() {
+    val whole = int(3.9);
+    val decimal = float(whole);
+    println("$whole / $decimal");
+    println(~0);
+    println((5 & 3) | (8 ^ 1));
+    println(1 << 4);
+    println(-16 >> 2);
+    println(1 + 2 << 3 == 24);
+}
+PROGRAM
+positive numeric-utilities "$suite/numeric-utilities.hlo" '3 / 3
+-1
+9
+16
+-4
+true
+'
+negative bitwise-float 'func main() { println(1.0 & 1.0); }' 1:27 \
+    'bitwise operators require int operands' 'func main() { println(1.0 & 1.0); }' '                          ^'
+negative integer-conversion-argument 'func main() { println(int(1)); }' 1:27 \
+    'type mismatch: expected float, got int' 'func main() { println(int(1)); }' '                          ^'
+cat > "$suite/invalid-shift.hlo" <<'PROGRAM'
+func main() { println(1 << 64); }
+PROGRAM
+status_is 0 "$compiler" build "$suite/invalid-shift.hlo" -o "$suite/invalid-shift"
+status_is 1 "$suite/invalid-shift"
+grep -F 'integer overflow or invalid shift count' "$suite/stderr" >/dev/null || fail 'invalid shift trap'
+pass invalid-shift-trap
+cat > "$suite/invalid-conversion.hlo" <<'PROGRAM'
+func main() { println(int(9223372036854775808.0)); }
+PROGRAM
+status_is 0 "$compiler" build "$suite/invalid-conversion.hlo" -o "$suite/invalid-conversion"
+status_is 1 "$suite/invalid-conversion"
+grep -F 'numeric conversion out of range' "$suite/stderr" >/dev/null || fail 'invalid conversion trap'
+pass invalid-conversion-trap
 positive line-and-block-comments "$examples/basics/line_and_block_comments.hlo" '4
 // and /* */ are ordinary text inside a string
 '

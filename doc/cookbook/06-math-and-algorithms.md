@@ -101,9 +101,12 @@ true
 Notice that rounding a negative number down is not the same as truncating
 toward zero. Floating-point arithmetic is approximate and can produce special
 values depending on the operation and platform. For a floating result,
-choose float operands (`2.0`, not `2`); direct numeric conversions and
-integer bitwise operators are planned but not currently available. Numeric
-text parsing in [Chapter 04](04-io-and-errors.md) is a different operation.
+choose float operands (`2.0`, not `2`) or explicitly convert an integer with
+`float(value)`. Use `int(value)` to truncate a float toward zero; it traps if
+the result cannot fit in `int`. Numeric text parsing in
+[Chapter 04](04-io-and-errors.md) is a different operation. Bitwise integer
+work uses `~`, `&`, `^`, `|`, `<<`, and `>>`; see the
+[operator reference](../reference/concepts/expressions-and-operators.md).
 
 ## Put the pieces together: test for primality
 

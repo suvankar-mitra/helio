@@ -2,6 +2,8 @@
 func emit_binary(operation: string, kind: int, left: string, right: string,
                  diagnostic: string) -> string {
     if kind == 1 && diagnostic != "" {
+        if operation == "<<" { return "h_shl(" + left + ", " + right + ", " + diagnostic + ")"; }
+        if operation == ">>" { return "h_shr(" + left + ", " + right + ", " + diagnostic + ")"; }
         val helper = if operation == "+" { "add"; }
             else if operation == "-" { "sub"; }
             else if operation == "*" { "mul"; }

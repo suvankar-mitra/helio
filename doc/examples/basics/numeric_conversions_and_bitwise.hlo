@@ -1,0 +1,13 @@
+// Execute: ./helio run doc/examples/basics/numeric_conversions_and_bitwise.hlo
+// Explicit numeric conversions and checked integer bitwise operations.
+// Expected output (exit: 0):
+// truncated: -7, half: -3.5
+// mask: 9, complement: -1
+// shifted: 16, signed: -4
+
+func main() {
+    val truncated = int(-7.9);
+    println("truncated: $truncated, half: ${float(truncated) / 2.0}");
+    println("mask: ${(5 & 3) | 8}, complement: ${~0}");
+    println("shifted: ${1 << 4}, signed: ${-16 >> 2}");
+}

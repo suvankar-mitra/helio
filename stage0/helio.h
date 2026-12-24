@@ -18,7 +18,8 @@ typedef struct {
 enum {
     END = 256, ID, INTEGER, REAL, STRING,
     VAL, VAR, FUNC, STRUCT, IF, ELSE, FOR, IN, BREAK, CONTINUE, RETURN,
-    TRUE, FALSE, ARROW, RANGE, EQ, NE, LE, GE, AND, OR, ADD_EQ, SUB_EQ, STRING_PART, ARENA, MATCH
+    TRUE, FALSE, ARROW, RANGE, EQ, NE, LE, GE, AND, OR, ADD_EQ, SUB_EQ, STRING_PART, ARENA, MATCH,
+    SHL, SHR
 };
 
 typedef struct { int kind; Span span; } Token;

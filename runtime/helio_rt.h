@@ -650,4 +650,26 @@ static inline int64_t h_mod(int64_t a, int64_t b, const char *message) {
     return a % b;
 }
 
+static inline double h_float_from_int(int64_t value) { return (double)value; }
+
+static inline int64_t h_int_from_float(double value) {
+    if (!isfinite(value) || value < (double)INT64_MIN || value >= 9223372036854775808.0)
+        h_fail("numeric conversion out of range");
+    return (int64_t)value;
+}
+
+static inline int64_t h_shl(int64_t value, int64_t count, const char *message) {
+    if (count < 0 || count >= 64) h_fail(message);
+    if (count != 0 && (value > (INT64_MAX >> count) || value < (INT64_MIN >> count))) h_fail(message);
+    return (int64_t)((uint64_t)value << count);
+}
+
+static inline int64_t h_shr(int64_t value, int64_t count, const char *message) {
+    if (count < 0 || count >= 64) h_fail(message);
+    if (count == 0) return value;
+    uint64_t bits = (uint64_t)value >> count;
+    if (value < 0) bits |= (~UINT64_C(0)) << (64 - count);
+    return (int64_t)bits;
+}
+
 #endif

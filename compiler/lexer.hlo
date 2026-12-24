@@ -6,7 +6,7 @@ func lex_kind(label: string) -> int {
     val labels = ["end of file", "identifier", "integer", "float", "string",
                   "val", "var", "func", "struct", "if", "else", "for", "in",
                   "break", "continue", "return", "true", "false", "->", "..",
-                  "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "string part", "arena", "match"];
+                  "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "string part", "arena", "match", "<<", ">>"];
     for i in 0..labels.len {
         if label == labels[i] { return 256 + i; }
     }
@@ -124,7 +124,7 @@ func lex_next(source: string, offset: int) -> LexToken {
                 return LexToken { kind: pair, start: start, width: 2 };
             }
         }
-        if !lex_contains("(){}[]:;,.?+-*/%!=<>", byte) {
+        if !lex_contains("(){}[]:;,.?+-*/%!=<>&|^~", byte) {
             compiler_parse_error(start, 1, "unexpected character");
         }
     }

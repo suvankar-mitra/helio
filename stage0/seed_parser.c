@@ -98,7 +98,7 @@ static Token lex(Program *p) {
         static const struct { char first, second; int kind; } pairs[] = {
             {'-', '>', ARROW}, {'.', '.', RANGE}, {'=', '=', EQ}, {'!', '=', NE},
             {'<', '=', LE}, {'>', '=', GE}, {'&', '&', AND}, {'|', '|', OR},
-            {'+', '=', ADD_EQ}, {'-', '=', SUB_EQ}
+            {'+', '=', ADD_EQ}, {'-', '=', SUB_EQ}, {'<', '<', SHL}, {'>', '>', SHR}
         };
         for (size_t i = 0; i < sizeof(pairs) / sizeof(pairs[0]); i++) {
             if (ch == pairs[i].first && *p->cursor == pairs[i].second) {
@@ -106,7 +106,7 @@ static Token lex(Program *p) {
                 return (Token){pairs[i].kind, {span.data, 2, span.line, span.col, span.source}};
             }
         }
-        if (!strchr("(){}[]:;,.?+-*/%!=<>", ch)) error(p, span, "unexpected character");
+        if (!strchr("(){}[]:;,.?+-*/%!=<>&|^~", ch)) error(p, span, "unexpected character");
     }
     span.len = (size_t)(p->cursor - span.data);
     return (Token){kind, span};
@@ -354,7 +354,7 @@ static Node *prefix(Program *p) {
             return result;
         }
         /* fall through */
-    case '!': case '+':
+    case '!': case '+': case '~':
         result = node(N_UNARY, token.span);
         result->op = token.kind;
         result->a = expression(p, 8);
@@ -370,11 +370,15 @@ static int precedence(int kind) {
     case '=': case ADD_EQ: case SUB_EQ: return 1;
     case OR: return 2;
     case AND: return 3;
-    case EQ: case NE: return 4;
-    case '<': case '>': case LE: case GE: return 5;
-    case '+': case '-': return 6;
-    case '*': case '/': case '%': return 7;
-    case '(': case '[': case '.': case '?': return 9;
+    case '|': return 4;
+    case '^': return 5;
+    case '&': return 6;
+    case EQ: case NE: return 7;
+    case '<': case '>': case LE: case GE: return 8;
+    case SHL: case SHR: return 9;
+    case '+': case '-': return 10;
+    case '*': case '/': case '%': return 11;
+    case '(': case '[': case '.': case '?': return 13;
     default: return 0;
     }
 }

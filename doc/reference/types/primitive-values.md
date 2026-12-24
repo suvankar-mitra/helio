@@ -16,6 +16,8 @@ C99 runtime behaviour. Decimal digit sequences are integer literals;
 floating-point literals include a decimal point with digits on both sides
 or an exponent (for example `1e3`). A leading minus is a unary operator.
 There are no implicit conversions, including between `int` and `float`.
+Use [`float`](../builtins/float.md) to convert an `int` to `float`, or
+[`int`](../builtins/int.md) to convert a `float` by truncating toward zero.
 Conditions and logical operators require `bool`, not integer truth values.
 
 ## Strings

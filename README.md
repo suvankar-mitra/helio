@@ -118,8 +118,8 @@ but is not implemented; **Partial** means a more restricted facility exists.
 | Value structs and fixed arrays | Yes | Yes | Yes | Yes |
 | Bounds-checked array indexing | Yes | No | Yes | Yes |
 | Length-independent fixed-array parameters | Yes (specialization) | No (pointer decay) | No (slices instead) | Yes (const generics) |
-| Explicit numeric conversions | Planned | Yes | Yes | Yes |
-| Integer bitwise operations and shifts | Planned | Yes | Yes | Yes |
+| Explicit numeric conversions | Yes (`int`, `float`) | Yes | Yes | Yes |
+| Integer bitwise operations and shifts | Yes (checked shifts) | Yes | Yes | Yes |
 | String interpolation / formatting | Yes | Formatting functions | Formatting functions | Formatting macros |
 | Tagged optional and result types | Yes | Manual | Error-return convention | Yes |
 | Exhaustive tagged-value matching | Yes | No | No | Yes |

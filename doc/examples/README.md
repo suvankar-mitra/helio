@@ -20,6 +20,7 @@ guided path, see the [cookbook](../cookbook/README.md).
 | --- | --- |
 | [hello_world.hlo](basics/hello_world.hlo) | The parameterless `main` entry point and `println`. |
 | [primitive_values_and_scopes.hlo](basics/primitive_values_and_scopes.hlo) | `int`, `float`, `bool`, `string`, and `void`, explicit types and inference, `val`, `var`, assignment, boolean literals, and block shadowing. |
+| [numeric_conversions_and_bitwise.hlo](basics/numeric_conversions_and_bitwise.hlo) | Explicit `int`/`float` conversions, bitwise operators, and checked shifts. |
 | [operators_and_short_circuiting.hlo](basics/operators_and_short_circuiting.hlo) | Arithmetic, precedence, parentheses, unary negation, remainder, comparisons, compound assignment, and short-circuit logic. |
 | [line_and_block_comments.hlo](basics/line_and_block_comments.hlo) | Line comments, multi-line block comments, inline block comments, and comment delimiters inside strings. |
 | [string_operations_and_interpolation.hlo](basics/string_operations_and_interpolation.hlo) | Concatenation, byte comparison, embedded NUL, escapes, and interpolation of all four primitive value types. |

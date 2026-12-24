@@ -162,9 +162,33 @@ operations even inside code that would not be executed at runtime.
 | `val fixed = 1; fixed = 2;` | An immutable binding cannot be updated. |
 | `val answer = println(42);` | Printing returns `void`, which cannot be stored. |
 
-Direct numeric casts (`int` to `float` and vice versa) and bitwise operators
-are not implemented yet. This is distinct from parsing numeric text, which
-you will learn in [Chapter 04](04-io-and-errors.md).
+When you intentionally need a different numeric type, use `float` or `int`.
+`float` may round a large integer because a floating value has limited
+precision. `int` discards the fractional part toward zero and traps when its
+argument is non-finite or outside the `int` range. These are conversions, not
+text parsing; Chapter 04 covers parsing numeric text.
+
+```helio
+func main() {
+    val count = int(7.9);
+    println(float(count) / 2.0);
+    println((5 & 3) | 8);
+    println(1 << 4);
+}
+```
+
+```text
+3.5
+9
+16
+```
+
+For integer flags and packed values, Helio also provides `~`, `&`, `^`, `|`,
+`<<`, and `>>`. They accept only `int`; shifts require a count from 0 through
+63, trap for an invalid count, and left shifts also trap on overflow. See the
+[operator reference](../reference/concepts/expressions-and-operators.md) and
+the [`int`](../reference/builtins/int.md) and [`float`](../reference/builtins/float.md)
+reference pages for the exact contract.
 
 ### Avoid unnecessary or unsafe evaluation with boolean logic
 
