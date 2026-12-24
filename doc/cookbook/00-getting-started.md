@@ -26,6 +26,36 @@ returned integer is reduced modulo 256. Read arguments with `arg_count()`
 and `arg_at(i)` from inside the program. The [process examples](../examples/README.md#input-output-and-process-status)
 show how to pass arguments and inspect the resulting exit status.
 
+### Write your first program
+
+Create a plain text file called `hello.hlo` and enter the following code.
+The word `func` introduces a function (a named piece of code), `main` names
+the starting point, and the braces enclose its body. `println` displays a
+value followed by a newline; the semicolon finishes the call.
+
+```helio
+func main() {
+    println("Hello, Helio!");
+}
+```
+
+```text
+Hello, Helio!
+```
+
+Run `./helio run hello.hlo` from the repository root. Try changing the text
+inside the double quotes. To keep a native executable instead of running a
+temporary one, use `./helio build hello.hlo -o ./hello` and then `./hello`.
+
+### What does native compilation mean?
+
+The computer does not execute the text in `hello.hlo` directly. Helio first
+checks your source, translates it to C99, and asks a C compiler to produce
+machine instructions for your system. The resulting executable can run
+without the Helio compiler or a virtual machine. You still need a C compiler
+to build a new Helio program, and native executables target their build
+platform. See [Chapter 07](07-c99-and-debugging.md) to inspect the translation.
+
 ## Build a standalone executable
 
 The [recursion example](../examples/functions/recursive_fibonacci.hlo) and

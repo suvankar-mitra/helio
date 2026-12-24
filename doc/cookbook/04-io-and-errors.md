@@ -17,6 +17,136 @@ need them. The [printing](../examples/io/printing_to_stdout.hlo) and
 [arguments](../examples/io/command_line_arguments.hlo) examples demonstrate
 both forms.
 
+### Standard output and standard error
+
+Think of a terminal program as having three streams: input (`stdin`), ordinary
+output (`stdout`), and diagnostics (`stderr`). The last two may appear in the
+same terminal, but they are independent: a shell can redirect them to different
+files. Use `print` when you want to keep writing on the same line and `println`
+when you want to finish it.
+
+```helio
+func main() {
+    print("Count: ");
+    println(3);
+    println("Done");
+}
+```
+
+```text
+Count: 3
+Done
+```
+
+### Read input one line at a time
+
+The result of `read_line()` is an `option[string]`. Use `match` to distinguish
+an actual line (including an empty one) from the end of input. This example
+echoes each line to stdout and sends a message separately to stderr. Save the
+following complete program as `echo.hlo` or use the equivalent
+[standard streams example](../examples/io/standard_streams.hlo).
+
+```
+func main() {
+    for true {
+        match read_line() {
+            some(line) {
+                println(line);
+                eprint("stderr: ");
+                eprintln(line);
+            }
+            none { break; }
+        }
+    }
+}
+```
+
+You can type into it interactively, ending input with Ctrl-D on a POSIX
+terminal, or supply a known input from the shell. The pipe below sends two
+lines to the program; stdout and stderr are displayed separately using
+temporary files.
+
+```sh
+(
+    set -eu
+    work=$(mktemp -d)
+    trap 'rm -rf -- "$work"' EXIT
+    printf 'hello\nworld\n' | ./helio run doc/examples/io/standard_streams.hlo \
+        > "$work/stdout" 2> "$work/stderr"
+    cat "$work/stdout"
+    cat "$work/stderr"
+)
+```
+
+```text
+hello
+world
+stderr: hello
+stderr: world
+```
+
+The shell uses `>` for stdout and `2>` for stderr. `read_line` removes the line
+ending newline, so `println` adds it back. An empty input line is still
+`some("")`; `none` means clean end of input. Read failure is a runtime trap,
+not clean EOF. The tagged-type lesson below explains `match` in detail.
+
+### Pass arguments and return process status
+
+Command-line arguments arrive as strings, even if they look like numbers.
+The following source is the core of the [arguments example](../examples/io/command_line_arguments.hlo).
+
+```helio
+func main() {
+    val count = arg_count();
+    println("arguments: $count");
+    for i in 0..count {
+        println("$i: [${arg_at(i)}]");
+    }
+}
+```
+
+```text
+arguments: 0
+```
+
+The recipe runs without arguments. Now build the executable and pass two
+arguments, one containing a space and one empty. Quotes are interpreted by the
+shell; the quotes themselves are not passed to Helio.
+
+```sh
+(
+    set -eu
+    work=$(mktemp -d)
+    trap 'rm -rf -- "$work"' EXIT
+    ./helio build doc/examples/io/command_line_arguments.hlo -o "$work/args"
+    "$work/args" "Helio world" ""
+)
+```
+
+```text
+arguments: 2
+0: [Helio world]
+1: []
+```
+
+An exit status is a small number reported to the calling shell, separate from
+stdout. Conventionally `0` means success; nonzero values mean some other
+outcome. Try the [process exit status example](../examples/io/process_exit_status.hlo):
+
+```sh
+./helio run doc/examples/io/process_exit_status.hlo; printf 'status: %s\n' "$?"
+```
+
+```text
+Returning status 3 from main.
+status: 3
+```
+
+Returning an integer from `main` finishes normally; `exit_code(n)` exits
+immediately. Validate argument counts before indexing; for example, a program
+requiring exactly one argument can print usage to stderr and return a nonzero
+status if `arg_count() != 1`.
+
 ## Read and write an entire file
 
 `read_file(path)` returns a byte string. `write_file(path, text)` creates or
@@ -26,6 +156,48 @@ Path errors, allocation failures, and I/O failures trap and exit with status
 
 Run [copy_whole_file.hlo](../examples/io/copy_whole_file.hlo) from a temporary
 directory; it shows argument validation and binary-safe copying.
+
+An entire-file read is simple when the contents are small enough to keep in
+memory. The following program shows the three steps: validate two paths,
+read the input bytes, and write them to the destination.
+
+```
+func main() {
+    if arg_count() != 2 {
+        println("Usage: copy-whole-file INPUT OUTPUT");
+        return;
+    }
+    val contents = read_file(arg_at(0));
+    write_file(arg_at(1), contents);
+    println("File copied.");
+}
+```
+
+Run this exact example safely on disposable files. `cmp` confirms that even
+the embedded zero byte is preserved.
+
+```sh
+(
+    set -eu
+    work=$(mktemp -d)
+    trap 'rm -rf -- "$work"' EXIT
+    printf 'hello\000Helio\n' > "$work/input"
+    ./helio build doc/examples/io/copy_whole_file.hlo -o "$work/copy"
+    "$work/copy" "$work/input" "$work/output"
+    cmp "$work/input" "$work/output"
+    printf 'Bytes are identical.\n'
+)
+```
+
+```text
+File copied.
+Bytes are identical.
+```
+
+`write_file` replaces the destination contents, so do not experiment with a
+path containing data you wish to keep. Missing files and other I/O failures
+currently trap; the standard library does not yet offer a general filesystem
+API for listing directories, deleting files, or checking whether paths exist.
 
 ## Stream a file incrementally
 
@@ -39,6 +211,76 @@ wrong direction, or encountering an I/O failure traps.
 
 Run [streaming_files.hlo](../examples/io/streaming_files.hlo) from a temporary
 directory to copy a text-like stream without reading the full file into memory.
+
+### Process lines and append output
+
+A stream identifier represents an open file. Keep track of it until you close
+it; it is not the file's contents. Open once, read a line, process it, repeat
+until end-of-file, and close. The existing streaming recipe does exactly that:
+
+```
+func main() {
+    if arg_count() != 2 {
+        eprintln("Usage: streaming-files INPUT OUTPUT");
+        exit_code(2);
+    }
+    val input = file_open_read(arg_at(0));
+    val output = file_open_write(arg_at(1));
+    for true {
+        match file_read_line(input) {
+            some(line) {
+                file_write(output, line);
+                file_write(output, "\n");
+            }
+            none { break; }
+        }
+    }
+    file_close(input);
+    file_close(output);
+}
+```
+
+```sh
+(
+    set -eu
+    work=$(mktemp -d)
+    trap 'rm -rf -- "$work"' EXIT
+    printf 'first\nsecond' > "$work/input"
+    ./helio build doc/examples/io/streaming_files.hlo -o "$work/copy"
+    "$work/copy" "$work/input" "$work/output"
+    cat "$work/output"
+)
+```
+
+```text
+first
+second
+```
+
+The final input line did not have a newline; the copy adds one because the
+program explicitly writes `"\n"` after every line. Unlike the whole-file
+example, this is not necessarily an exact binary copy. Streaming avoids
+reading the entire file at once, but returned line strings currently retain
+their allocation until process exit, so do not assume bounded memory for
+arbitrarily long input.
+
+To append instead of replacing a file, open it with `file_open_append`, write
+the new bytes, and close it. Save this independent program as `append.hlo`
+and build it to pass a destination argument:
+
+```
+func main() {
+    if arg_count() != 1 { exit_code(2); }
+    val file = file_open_append(arg_at(0));
+    file_write(file, "new entry\n");
+    file_close(file);
+}
+```
+
+For example, if the file initially holds `old entry` followed by a newline,
+it will hold both lines afterward. The stream routines do not automatically
+append newline characters; they write exactly the bytes you give them. For
+all modes and failures, consult the [file builtins](../reference/builtins/README.md).
 
 ## Represent an expected absence or failure
 
@@ -77,6 +319,88 @@ func main() {
 Grace
 ```
 
+### Choose `option` or `result`
+
+An option answers "is there a value?" A result answers "did this operation
+succeed, and if not, why?" Both are ordinary typed values. The *tag* is the
+variant name; the *payload* is the value carried by that variant. Neither is
+a thrown exception. `match` exposes the payload only in the applicable arm.
+
+The following function may divide two integers, or return a message explaining
+why it cannot. `match` can be an expression as well as a statement, just like
+the `if` expressions you learned in Chapter 02.
+
+```helio
+func divide(a: int, b: int) -> result[int, string] {
+    if b == 0 {
+        return tag result[int, string].err("division by zero");
+    }
+    tag result[int, string].ok(a / b);
+}
+
+func describe(value: result[int, string]) -> string {
+    match value {
+        ok(number) { "answer: $number"; }
+        err(reason) { "error: $reason"; }
+    };
+}
+
+func main() {
+    println(describe(divide(12, 3)));
+    println(describe(divide(12, 0)));
+}
+```
+
+```text
+answer: 4
+error: division by zero
+```
+
+The `match` is *exhaustive*: it handles every variant of the supplied type.
+The compiler rejects a missing `err` or `ok` arm, missing `some` or `none`,
+and wrong payload types. For a value-producing match, the arms that continue
+must produce the same type. This means a caller cannot accidentally read a
+success payload from an error or an absent option. The divide example handles
+zero explicitly; signed integer overflow remains a checked runtime trap.
+
+### Represent more than two possible states
+
+Sometimes a successful operation still might not yield data. A sensor query,
+for example, could succeed with a measurement, succeed with no reading, or fail
+because the sensor is unavailable. Use `result[option[int], string]`: the
+inner option describes the reading, while the outer result describes whether
+the query succeeded.
+
+```helio
+func show(reading: result[option[int], string]) {
+    match reading {
+        ok(optional) {
+            match optional {
+                some(value) { println("reading: $value"); }
+                none { println("no reading"); }
+            }
+        }
+        err(message) { println(message); }
+    }
+}
+
+func main() {
+    show(tag result[option[int], string].ok(tag option[int].some(7)));
+    show(tag result[option[int], string].ok(tag option[int].none()));
+    show(tag result[option[int], string].err("sensor unavailable"));
+}
+```
+
+```text
+reading: 7
+no reading
+sensor unavailable
+```
+
+The outer match checks success versus failure. Only the success arm has an
+option payload, so that is where the inner match belongs. The [nested tag example](../examples/recoverable-errors/nested_tags_and_scoped_payloads.hlo)
+also shows arena-backed payloads, which you will learn about in Chapter 05.
+
 ## Inspect and parse text
 
 `parse_int` and `parse_float` convert text to numeric values when possible.
@@ -106,6 +430,46 @@ and `text_slice(text, start, end)` returns `option[string]`. Unlike array
 indexing, these operations return `none` when their bounds are invalid.
 See [text inspection and parsing](../examples/basics/text_inspection_and_parsing.hlo)
 and the [tagged types reference](../reference/types/tagged-types.md).
+
+Scratch the surface of byte-oriented text by looking up one byte, extracting
+a half-open substring, and parsing a fractional number. A byte lookup returns
+its numeric byte value, not a one-character string. The slice includes its
+start and excludes its end.
+
+```helio
+func main() {
+    val text = "Helio";
+    println(text.len);
+    match text_byte(text, 0) {
+        some(byte) { println(byte); }
+        none { println("no byte"); }
+    }
+    match text_slice(text, 1, 4) {
+        some(part) { println(part); }
+        none { println("invalid slice"); }
+    }
+    match text_slice(text, 1, 9) {
+        some(part) { println(part); }
+        none { println("invalid slice"); }
+    }
+    match parse_float("2.5") {
+        some(value) { println(value * 2.0); }
+        none { println("not a number"); }
+    }
+}
+```
+
+```text
+5
+72
+eli
+invalid slice
+5
+```
+
+Helio strings hold bytes, including embedded NUL bytes. `text.len` counts
+bytes, not necessarily human-visible characters. A slice can split a Unicode
+encoding; there is no higher-level Unicode character operation here.
 
 The [optional lookup](../examples/recoverable-errors/option_value_or_absence.hlo)
 and [result example](../examples/recoverable-errors/result_success_and_error.hlo)
@@ -166,6 +530,47 @@ The operand is evaluated once. If it carries an owned payload, extracting it
 moves the tagged value; do not use that binding after `?`. This is structured
 return control flow, not an exception mechanism.
 
+### Propagate a result from one function to another
+
+When a helper calls another fallible operation, `?` lets the helper continue
+with the success payload or return the original error. A caller at the boundary
+of your program can then decide how to present the failure.
+
+```helio
+func read_count(text: string) -> result[int, string] {
+    val count = parse_int(text)? else return tag result[int, string].err("invalid count");
+    tag result[int, string].ok(count);
+}
+
+func count_message(text: string) -> result[string, string] {
+    val count = read_count(text)?;
+    tag result[string, string].ok("received $count");
+}
+
+func show(value: result[string, string]) {
+    match value {
+        ok(message) { println(message); }
+        err(reason) { println(reason); }
+    }
+}
+
+func main() {
+    show(count_message("12"));
+    show(count_message("twelve"));
+}
+```
+
+```text
+received 12
+invalid count
+```
+
+Notice that the successful payload changes from `int` to `string`, while the
+error payload is `string` in both functions. The unsuccessful path of
+`count_message` skips its final expression entirely. See
+[fallible propagation](../reference/concepts/fallible-propagation.md) for the
+complete rules.
+
 ## Know the difference between errors and traps
 
 Type mistakes, unknown names, bad calls, invalid moves, and invalid syntax are
@@ -174,4 +579,14 @@ division by zero, I/O failure, or allocation failure is a runtime trap. Use
 `option` and `result` for outcomes your program expects to handle. See
 [Chapter 07](07-c99-and-debugging.md) for diagnostics and the complete
 [builtin reference](../reference/builtins/README.md) for I/O behavior.
+
+## Practice
+
+- Build the arguments program and try zero, one, and several arguments.
+- Write a function returning `option[int]` for a checked array lookup.
+- Write a function returning `result[int, string]` for a parsed, nonnegative
+  count. Distinguish invalid text from a negative number and handle both with
+  exhaustive matching.
+- Adapt the streaming program to count lines, then close the file before
+  printing the count.
 

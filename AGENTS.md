@@ -109,7 +109,42 @@ Expected repository layout:
 
 - Treat `doc/reference/` as the authority for user-visible language and CLI semantics; source code and passing regression tests establish current implementation behavior. The cookbook teaches, examples demonstrate, `doc/internals/` explains implementation, and `doc/internals/decisions/` records durable architectural choices.
 - Start narrowly: read the relevant reference page, implementation entry point, focused tests, and linked internals page. Do not load the whole repository unless a cross-cutting change requires it.
+- Before undertaking new feature work, read the **Remaining work in priority order** section of `doc/features.md`. It is the authoritative feature backlog. When no specific feature is requested, begin with the highest-priority incomplete milestone; honor explicit user requests and revise the backlog order only when implementation dependencies or user direction warrant it.
+- For every feature implementation, keep the checklist in `doc/features.md` and the **Language capability comparison** matrix in `README.md` synchronized with verified behavior. Update or add affected matrix rows, distinguish implemented, partial, planned, and unsupported capabilities, and preserve accurate scope and limitations (including distinctions from other languages). Mark a checklist item complete only when its full stated scope is implemented and verified; if a milestone is only partially complete, document what remains. Check both documents before handing off any feature change.
 - Preserve these non-negotiable invariants: strict compile-time diagnostics before `cc`; no implicit coercions or GC; lexical arena escape/move enforcement; C99-clean output; a Stage 0 seed capable of building hosted stages; and Stage 0–2 parity for compiler changes.
 - Trace a language/compiler change through its applicable Stage 0 seed, hosted `compiler/*.hlo` pass, C bridge/runtime, and CLI. Keep the implementation split explicit: hosted policy may rely on C-owned storage, layout, lowering, and host services.
 - For every behavior change, update focused regression tests and the canonical reference. Also update the cookbook, feature checklist, runnable examples, internals, and editor syntax whenever their scope is affected; run bootstrap verification when compiler, runtime, bridge, or deterministic emission changes.
 - Write a new ADR for a significant cross-cutting architectural decision. When an accepted decision changes, add a superseding ADR instead of silently rewriting the original record.
+
+## Helio Book teaching and coverage requirements
+
+- The Helio Book (`doc/cookbook/`) must be self-contained as a learning path
+  for someone new to programming, not merely a syntax index or a guide for
+  experienced developers switching languages. Introduce prerequisites before
+  using them, explain unfamiliar terms, and progress from simple programs to
+  realistic usage. Do not sacrifice teaching quality to make chapters short.
+- Every implemented public capability, including language features, builtins,
+  memory management, standard-library facilities, and CLI commands, must be
+  taught in its relevant chapter. Explain why it is useful, how it behaves,
+  and when to use it. Include complete runnable programs, expected output,
+  step-by-step explanations where useful, idiomatic patterns, common mistakes,
+  and practice exercises. Links to examples and reference pages supplement
+  the lesson; they must not replace it.
+- Whenever adding, changing, or removing a capability, audit the README
+  comparison matrix and `doc/features.md` against the relevant book chapters.
+  Update the chapter text, examples, exercises, and capability-to-lesson index
+  in `doc/cookbook/README.md` so that the reader can learn the current feature
+  without leaving the book. Clearly distinguish partial implementations and
+  limitations from planned or unsupported functionality; never teach proposed
+  syntax as implemented. The canonical reference remains normative.
+- Preserve the executable recipe contract: each standalone `helio` fence in
+  a numbered chapter contains a complete program, immediately followed by a
+  `text` fence with exact stdout. For interactive, multi-file, or file-writing
+  examples, supply complete source, safe reproducible commands, and expected
+  output or observable results. Mark deliberately invalid examples as such
+  and explain their actual diagnostics.
+- Before considering a feature complete, verify the handbook coverage,
+  execute the relevant recipes through the regression suite (`make test`),
+  check interactive or multi-file demonstrations, and run `make docs-check`.
+  Follow the existing bootstrap requirements for compiler changes. Never
+  invent example output or document behavior that has not been verified.

@@ -31,6 +31,34 @@ The [function returns example](../examples/functions/explicit_and_final_expressi
 shows explicit returns and an early void return; [fibonacci](../examples/functions/recursive_fibonacci.hlo)
 shows recursion.
 
+### Reuse a function, including from itself
+
+A parameter is the input name declared in a function; an argument is the value
+you pass when calling it. Calls have their own local bindings. Recursion is a
+function calling itself, with a base case that eventually stops the calls.
+
+```helio
+func factorial(n: int) -> int {
+    if n <= 1 { return 1; }
+    n * factorial(n - 1);
+}
+
+func main() {
+    println(factorial(0));
+    println(factorial(5));
+}
+```
+
+```text
+1
+120
+```
+
+For a nonnegative input, `factorial(5)` waits for `factorial(4)`, and so on,
+until the base case returns `1`. Multiplications then finish as calls return.
+Large inputs may overflow or exhaust the native stack; this teaching example
+assumes small nonnegative integers.
+
 ## Supply named arguments and defaults
 
 Parameters may have constant defaults. At a call site, give positional
@@ -57,6 +85,34 @@ hello Helio (2)
 
 See the [named argument example](../examples/functions/named_and_default_arguments.hlo)
 for evaluation order. Builtins accept positional arguments only.
+
+### Make calls self-explanatory
+
+For a function with several parameters of the same type, named arguments can
+prevent confusion. A default is a fallback value used only if that argument
+is omitted. Positional and named arguments can also be combined.
+
+```helio
+func rectangle(width: int, height: int = 10) -> int {
+    width * height;
+}
+
+func main() {
+    println(rectangle(3));
+    println(rectangle(3, height: 4));
+    println(rectangle(height: 5, width: 2));
+}
+```
+
+```text
+30
+12
+10
+```
+
+Try omitting `width`, repeating `width`, or supplying an unknown name: the
+compiler rejects the call. Defaults are constant expressions, not a place to
+run setup code. See [functions and calls](../reference/concepts/functions-and-calls.md).
 
 ## Understand fixed-size arrays
 
@@ -108,6 +164,40 @@ An array declared with `val` cannot have its elements replaced. A `var`
 array allows element updates, but its length cannot change. The compiler
 rejects a literal with mixed element types or the wrong length. Arrays are
 not directly printable; print their elements or format them individually.
+
+### Bounds checking protects memory
+
+For three elements, `scores[3]` is outside the array, even though `3` is its
+length. A negative index is invalid too. Bounds checking occurs when you use
+an index: Helio stops with a runtime error rather than reading or overwriting
+unrelated memory. To handle a possibly invalid index without trapping, check
+it first.
+
+```helio
+func show_at(values: [int; 3], index: int) {
+    if index >= 0 && index < values.len {
+        println(values[index]);
+    } else {
+        println("outside array");
+    }
+}
+
+func main() {
+    val scores = [10, 20, 30];
+    show_at(scores, 2);
+    show_at(scores, 3);
+    show_at(scores, -1);
+}
+```
+
+```text
+30
+outside array
+outside array
+```
+
+If you remove the check, calling `show_at(scores, 3)` traps. In [Chapter 04](04-io-and-errors.md)
+you will learn to return `option[int]` instead of printing an error.
 
 ## Pass and return arrays in functions
 
@@ -189,6 +279,14 @@ defines the exact matching and specialization rules; run the complete
 [length-independent parameter example](../examples/aggregates/length_independent_parameters.hlo)
 to see it in practice.
 
+Think of `[int]` as telling the compiler: "the elements must be integers, but
+generate a function for each fixed length I actually pass." An invocation with
+`[1, 2, 3]` specializes for `[int; 3]` and an invocation with `[10, 20, 30, 40]`
+specializes for `[int; 4]`. Calls with the same shape reuse the specialization.
+An array of floats is not accepted, and there is no general-purpose generic
+type parameter or dynamic collection behind this syntax. The size is known
+when code is generated, not passed as an extra runtime length argument.
+
 ## Use nested arrays
 
 Think of a two-dimensional array as an array whose elements are themselves
@@ -246,6 +344,38 @@ Use the type name followed by named field initializers to construct a struct,
 and use `.` to access a field. Every declared field needs a value. As with
 arrays, `val` prevents field updates, and struct assignment and function calls
 copy the value.
+
+### Copies are independent values
+
+This is easy to miss if you come from a language where an assignment can
+copy a reference to an object. A struct assignment copies its fields. Changing
+one copy does not change the other.
+
+```helio
+struct Point { x: int, y: int }
+
+func shifted(point: Point) -> Point {
+    var copy = point;
+    copy.x += 10;
+    copy;
+}
+
+func main() {
+    val original = Point { x: 1, y: 2 };
+    val moved_point = shifted(original);
+    println(original.x);
+    println(moved_point.x);
+}
+```
+
+```text
+1
+11
+```
+
+No arena ownership moves occur here: these are ordinary values. Structs
+cannot directly contain scoped arena handles; see [Chapter 05](05-arenas-and-ownership.md)
+for the distinction between value data and dynamic storage.
 
 ## Combine arrays and structs
 

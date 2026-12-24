@@ -147,6 +147,52 @@ See [expressions and operators](../reference/concepts/expressions-and-operators.
 and the [operator example](../examples/basics/operators_and_short_circuiting.hlo)
 for precedence, evaluation order, and short-circuiting.
 
+### Static types and inference are not opposites
+
+The compiler can work out a type without requiring you to spell it out.
+`val total = 7;` is equivalent to `val total: int = 7;`, not a variable of
+unknown type. A function's parameter and return annotations also tell the
+compiler what is allowed at its call sites. The compiler detects incompatible
+operations even inside code that would not be executed at runtime.
+
+| Try this inside `main` | What goes wrong |
+| --- | --- |
+| `var count = 2; count = "two";` | The inferred type is `int`, not `string`. |
+| `val amount: float = 2;` | An integer is not implicitly converted to a float. Use `2.0`. |
+| `val fixed = 1; fixed = 2;` | An immutable binding cannot be updated. |
+| `val answer = println(42);` | Printing returns `void`, which cannot be stored. |
+
+Direct numeric casts (`int` to `float` and vice versa) and bitwise operators
+are not implemented yet. This is distinct from parsing numeric text, which
+you will learn in [Chapter 04](04-io-and-errors.md).
+
+### Avoid unnecessary or unsafe evaluation with boolean logic
+
+`&&` means both conditions must be true; `||` means at least one must be
+true. In either case the compiler evaluates the left operand first and only
+evaluates the right operand if needed. This is called *short-circuiting*.
+
+```helio
+func main() {
+    val divisor = 0;
+    val safe = divisor != 0 && 10 / divisor > 1;
+    println(safe);
+    println(divisor == 0 || 10 / divisor > 1);
+    println(!safe);
+}
+```
+
+```text
+false
+true
+true
+```
+
+The division never runs because the left operand already determines the
+answer. Without the guard, integer division by zero would trap. Integer
+overflow also traps rather than silently wrapping; see the numeric rules in
+[Chapter 06](06-math-and-algorithms.md).
+
 ## Create and format strings
 
 Strings hold text. Use double quotes to write a literal and `+` to join
@@ -182,6 +228,41 @@ escapes and formatting rules see
 [string interpolation](../reference/concepts/string-interpolation.md).
 For safe byte inspection and numeric parsing, see
 [Chapter 04](04-io-and-errors.md).
+
+### Format different kinds of values
+
+Interpolation can turn each of the four printable primitive types into text.
+Use `${...}` for arithmetic, comparisons, and other expressions (for example,
+`${count + 1}`). A backslash can escape the literal dollar sign or another
+backslash. Unlike a template engine, interpolation runs as part of the
+compiled program and uses the actual values of its bindings.
+
+```helio
+func main() {
+    val name = "Ada";
+    val count = 4;
+    val price = 1.5;
+    val ready = true;
+    println("$name: $count items at $price; ready=$ready");
+    println("Total: ${count == 4} / ${price * 4.0}");
+    println("Cost in dollars: \$6");
+    println("C:\\data");
+}
+```
+
+```text
+Ada: 4 items at 1.5; ready=true
+Total: true / 6
+Cost in dollars: $6
+C:\data
+```
+
+Arrays, structs, and arena handles are not automatically formatted; format
+their individual primitive elements or fields. String equality compares byte
+content (`"a" == "a"`), while ordering compares bytes (`"a" < "b"`).
+Concatenated and interpolated strings currently retain their allocations until
+the process exits. For repeated assembly of text, use a reusable byte buffer
+as described in [Chapter 05](05-arenas-and-ownership.md).
 
 ## Write comments
 

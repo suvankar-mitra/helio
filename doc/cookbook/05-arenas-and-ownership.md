@@ -2,6 +2,30 @@
 
 Fixed arrays have a source-known size. Use a lexical `arena` when a count is known only at runtime. The arena owns its allocations and frees them together when its block ends; Helio has neither a garbage collector nor manual `free`.
 
+## Understand an arena before using it
+
+Think of an arena as a workspace for a particular task. Instead of allocating
+several pieces of memory and remembering to free each one, you put them all in
+an arena. When the task finishes, the workspace is discarded as a group.
+
+```text
+arena scratch starts
+  scratch owns allocation A
+  scratch owns allocation B
+  owned handles and views access that storage
+arena scratch ends
+  A and B are reclaimed together
+```
+
+The `arena scratch { ... }` block establishes a *lexical lifetime*: the visible
+region of source code in which the workspace is active. The compiler helps
+prevent references from being used after its lifetime, and generated code
+performs teardown. A garbage-collected runtime would typically identify
+unreachable objects during execution; Helio instead releases the arena at
+the appropriate scope exit, so there is no need to trace reachable objects.
+Not every allocation is arena-managed: ordinary runtime-created strings
+currently remain allocated until program exit.
+
 ## Choose between an array, an owned handle, and a view
 
 These types solve different problems. In particular, a view is not an array
@@ -23,6 +47,47 @@ that storage without taking ownership or copying the elements.
 `alloc(arena_name, count, initial)` returns an `owned[T]` handle. Its initializer runs once, then is copied into each element. A `var` handle permits checked writes. Both owned handles and views have `.len` and checked reads. `slice(buffer, start, end)` creates a read-only `view[T]` over `[start, end)` without copying elements.
 
 Start with [allocation and moves](../examples/memory/arena_allocation_and_owned_moves.hlo) and [views and subslices](../examples/memory/read_only_views_and_subslices.hlo).
+
+### Allocate using a size decided at runtime
+
+Suppose you calculate how many readings you will need. A fixed array annotation
+cannot use an arbitrary variable as its length, but `alloc` can take a computed
+count. The initial value tells Helio what its element type is. Unlike growing a
+list, allocation sets the length once; there is no resizing operation for
+`owned[int]`.
+
+```helio
+func samples(count: int) {
+    arena scratch {
+        var readings = alloc(scratch, count, 0);
+        for i in 0..readings.len {
+            readings[i] = i * 10;
+        }
+        println("length: ${readings.len}");
+        for i in 0..readings.len { println(readings[i]); }
+    }
+}
+
+func main() {
+    samples(2);
+    samples(3);
+}
+```
+
+```text
+length: 2
+0
+10
+length: 3
+0
+10
+20
+```
+
+Each call creates its own arena and reclaims that arena when it returns.
+`owned[int]` is the type for both calls even though their lengths differ.
+The same bounds checks apply as for fixed arrays. A negative count or invalid
+index traps; an allocation of zero elements can be used but has no valid index.
 
 ## Read dynamic storage through a function
 
@@ -62,6 +127,39 @@ mutable owner. See [scoped handles](../reference/types/scoped-handles.md),
 [`alloc`](../reference/builtins/alloc.md), and
 [`slice`](../reference/builtins/slice.md) for the exact rules.
 
+### A view is a window, not a copy
+
+Imagine `numbers` holding four elements. A slice from index `1` up to (but
+not including) index `3` selects two elements, at positions 1 and 2. The
+slice's own first index is `0`. If the original owner updates an element,
+the view sees that change because they share the same backing allocation.
+
+```helio
+func main() {
+    arena memory {
+        var numbers = alloc(memory, 4, 0);
+        numbers[1] = 10;
+        numbers[2] = 20;
+        val middle = slice(numbers, 1, 3);
+        val second = slice(middle, 1, 2);
+        println(middle.len);
+        println(middle[0]);
+        numbers[2] = 99;
+        println(second[0]);
+    }
+}
+```
+
+```text
+2
+10
+99
+```
+
+A view is read-only even if its binding is mutable. A copied view is another
+read-only handle to the same underlying memory, not a copy of the data.
+Invalid slice bounds trap; an empty slice is valid but cannot be indexed.
+
 ## Build text incrementally
 
 Use `buffer_new(memory)` for an empty `owned[buffer]`, or
@@ -83,14 +181,305 @@ error for an empty buffer.
 It is valid after later buffer mutations and after the arena ends. See the
 [reusable buffers example](../examples/memory/reusable_buffers.hlo).
 
+### Reuse a growable buffer
+
+When building a message incrementally, repeatedly concatenating strings can
+retain many immutable strings until the program exits. A mutable byte buffer
+can instead be reused, growing its arena-backed storage when it needs more
+space. `buffer_push(buffer, byte)` takes a numeric byte, `buffer_append`
+appends a whole string, `buffer_len` gives used bytes, and `buffer_capacity`
+gives allocated capacity.
+
+```helio
+func main() {
+    arena memory {
+        val buffer = buffer_with_capacity(memory, 2);
+        buffer_push(buffer, 72);
+        buffer_append(buffer, "elio");
+        println(buffer_len(buffer));
+        println(buffer_capacity(buffer) >= buffer_len(buffer));
+        val saved = buffer_string(buffer);
+        println(buffer_pop(buffer));
+        println(buffer_string(buffer));
+        buffer_clear(buffer);
+        buffer_append(buffer, "reused");
+        println(buffer_string(buffer));
+        println(saved);
+    }
+}
+```
+
+```text
+5
+true
+111
+Heli
+reused
+Helio
+```
+
+The byte for `H` is 72, the byte for `o` is 111. Capacity may exceed length, so
+the program checks the relationship rather than assuming an exact growth
+strategy. `buffer_clear` removes the logical contents without discarding the
+current capacity. `buffer_string` copies the contents: `saved` stays `Helio`
+even after the buffer changes. Here the buffer binding is a `val` because
+the buffer builtins operate on its backing storage without replacing the
+handle. An immutable handle is not the same thing as immutable buffer bytes.
+
+This facility grows **bytes**, not arbitrary typed arrays. A growable typed
+collection is planned, but current `owned[T]` allocations have a fixed
+runtime-chosen length. Keeping buffers in short-lived arenas and reusing
+capacity is especially useful while scoped temporary strings remain planned.
+
 ## Follow ownership and lifetime rules
 
 Binding, assigning, or passing an owned handle transfers it. The source cannot then be read, including for `.len`. A view is copyable and can outlive a handle move because its arena owns the storage. A value backed by an inner arena cannot escape to an outer scope.
 
+### Moving a handle does not move the storage
+
+This is the central difference between owning a dynamic allocation and copying
+an ordinary array or struct. The arena owns the memory, while exactly one
+usable `owned[T]` handle gives owning access to that allocation. Assigning the
+handle to another binding moves that access. It does not copy the elements,
+free the allocation, or move its arena. A view made beforehand can remain
+valid for the arena's lifetime.
+
+```helio
+func take(values: owned[int]) -> int {
+    values[0];
+}
+
+func main() {
+    arena memory {
+        var original = alloc(memory, 2, 10);
+        val window = slice(original, 0, 1);
+        val renamed = original;
+        println(renamed[0]);
+        println(take(renamed));
+        println(window[0]);
+    }
+}
+```
+
+```text
+10
+10
+10
+```
+
+After `val renamed = original;`, `original` is moved. After `take(renamed)`,
+`renamed` is moved. If you try printing either moved handle's `.len`, the
+compiler rejects it. The view still works because `memory` is active; the
+function `take` consumed a handle, not the arena. Use a `view[T]` parameter
+instead when a function only needs to read a buffer and the caller should
+retain its owning handle.
+
+### Combine ownership with recoverable errors
+
+You learned `option[T]` and `result[T, E]` in Chapter 04. These types can carry
+arena-backed handles as payloads, for example `option[owned[int]]`. The outside
+tagged value must follow the ownership and lifetime rules of the handle it
+contains. Wrapping an owned handle in a tag moves it, and extracting the owned
+payload consumes the move-only tagged value.
+
+```helio
+func first(optional: option[owned[int]]) -> int {
+    match optional {
+        some(values) { values[0]; }
+        none { 0; }
+    };
+}
+
+func main() {
+    arena memory {
+        val data = alloc(memory, 1, 42);
+        val wrapped = tag option[owned[int]].some(data);
+        println(first(wrapped));
+        println(first(tag option[owned[int]].none()));
+    }
+}
+```
+
+```text
+42
+0
+```
+
+The original `data` has moved into `wrapped`, and `wrapped` has moved into
+`first`. Neither binding can be treated as an available owner afterward.
+Moving still does not release the allocation; the arena handles teardown.
+This example assumes that a present allocation contains at least one element.
+See the [tagged types reference](../reference/types/tagged-types.md) for details.
+
+### Let a function allocate in the caller's arena
+
+Creating an arena inside a helper and returning a handle to its memory would
+be unsafe: the arena would be destroyed as the helper returns. Instead, pass
+an existing arena as a capability (permission to allocate there) and specify
+which arena backs the returned handle with `in`.
+
+```helio
+func prepare(destination: arena, count: int) -> owned[int] in destination {
+    alloc(destination, count, 14);
+}
+
+func main() {
+    arena memory {
+        val values = prepare(memory, 3);
+        println(values.len);
+        println(values[2]);
+    }
+}
+```
+
+```text
+3
+14
+```
+
+Read `-> owned[int] in destination` as "returns an owning handle to integers
+whose storage belongs to the arena named by the `destination` parameter."
+The function receives permission to allocate there, not responsibility for
+destroying it. Its caller's `memory` arena survives the helper call, so the
+result is valid until `memory` ends. This is checked at compile time.
+
+The same capability can be forwarded through helper calls. If a function
+receives two arenas, its return must identify exactly one of them:
+
+```helio
+func build_result(scratch: arena, destination: arena) -> owned[int] in destination {
+    val temporary = alloc(scratch, 2, 7);
+    alloc(destination, temporary.len, temporary[0] * 3);
+}
+
+func main() {
+    arena retained {
+        arena temporary {
+            val numbers = build_result(temporary, retained);
+            println(numbers[1]);
+        }
+    }
+}
+```
+
+```text
+21
+```
+
+The two allocation lifetimes are independent. The result uses `retained`,
+not `temporary`, and `build_result` cannot silently return a handle backed
+by the wrong arena. An arena capability is not a first-class owner that can
+be stored and returned freely. See the [transitive allocation](../examples/memory/transitive-arena-allocation.hlo)
+and [multiple capabilities](../examples/memory/multiple-arena-capabilities.hlo)
+examples for additional patterns.
+
 Functions may receive `owned[T]` or `view[T]`. Returning caller-owned storage requires a provenance contract such as `func make(memory: arena) -> owned[int] in memory`. Read [associated returns](../examples/memory/arena-associated-returns.hlo), [associated parameters](../examples/memory/arena-associated-parameters.hlo), and [arena scope exits](../examples/memory/arena_lifetimes_and_scope_exits.hlo). Leaving through `return`, `break`, or `continue` tears down every arena crossed.
 
-When a scratch result should survive, promote the scratch arena before leaving
-it: `relocate(scratch, retained);` transfers its allocations to the immediately
-enclosing owner without copying. The scratch name is then consumed; see
-[the relocation example](../examples/memory/arena-relocation.hlo) and the
-[canonical contract](../reference/builtins/relocate.md).
+### Lifetime mistakes and scope exits
+
+Imagine storing an inner arena's allocation into an outer binding before the
+inner arena ends. The outer binding could then refer to dead storage. Helio
+rejects this escape unless you first relocate the inner arena, as shown below.
+It is safe to copy an ordinary integer out of the arena before it ends.
+
+```helio
+func read_sample() -> int {
+    arena scratch {
+        val samples = alloc(scratch, 1, 7);
+        return samples[0];
+    }
+}
+
+func main() {
+    println(read_sample());
+    for i in 0..3 {
+        arena iteration {
+            val values = alloc(iteration, 1, i);
+            if i == 1 { continue; }
+            println(values[0]);
+        }
+    }
+}
+```
+
+```text
+7
+0
+2
+```
+
+The integer returned by `read_sample` is a value copy, not a pointer into the
+destroyed arena. Each iteration gets a fresh arena; `continue` performs the
+necessary teardown just like a normal block exit. `break` and `return` also
+release arenas whose scopes they leave. Here are typical mistakes to avoid:
+
+| Mistake | Why it is rejected |
+| --- | --- |
+| Access an owned handle after passing it to an owning parameter | The old name has been moved. |
+| Write through `view[T]` | The view is read-only. |
+| Store a view of a short-lived inner allocation in an outer binding | Its lifetime would be too short. |
+| Return an owned handle tied to a function's local arena | That arena is reclaimed before the caller can use it. |
+| Store a scoped handle directly in a fixed array or struct field | Scoped handle aggregates are currently restricted. |
+
+## Promote a nested arena without copying
+
+Suppose an outer workspace should retain a successfully prepared result, but
+you want to allocate that result in a separate inner workspace while working
+on it. Without relocation you cannot retain the inner workspace's handles
+after it ends. You could alternatively allocate directly in the outer arena,
+but then temporary allocations would also remain there.
+
+With `relocate(scratch, retained)`, the existing allocations of an active
+inner arena are transferred to its immediately enclosing arena, without
+copying their contents. The inner arena's name is consumed: it cannot be used
+to allocate again. The enclosing arena now manages teardown for the promoted
+allocations. This lets existing owned handles and views survive the original
+inner block when transferred to an appropriate outer binding.
+
+```helio
+func main() {
+    arena retained {
+        var result = alloc(retained, 1, 0);
+        arena scratch {
+            val prepared = alloc(scratch, 3, 9);
+            relocate(scratch, retained);
+            result = prepared;
+        }
+        println(result.len);
+        println(result[2]);
+    }
+}
+```
+
+```text
+3
+9
+```
+
+Read this carefully in order:
+
+1. `retained` creates the long-lived workspace and an initial result handle.
+2. `scratch` creates a separate inner workspace holding three integers.
+3. `relocate` transfers **all** of `scratch`'s allocations into `retained`.
+   It does not copy the integers, and is not a selective single-buffer move.
+4. Assignment moves the promoted handle into the outer binding `result`.
+   This is safe because the backing allocation now belongs to `retained`.
+5. Leaving the inner block does not free the promoted allocation; leaving
+   `retained` releases it along with the outer arena's other allocations.
+
+Nested relocation is deliberately constrained to the direct enclosing lexical
+arena. Arbitrary sibling transfer, relocation through a borrowed capability,
+and first-class transferable arena owners are not available yet. Relocation
+also keeps existing views valid; growable buffers subsequently allocate in
+the destination arena. See [the relocation example](../examples/memory/arena-relocation.hlo)
+and the [canonical contract](../reference/builtins/relocate.md).
+
+## Practice
+
+- Allocate a runtime-sized array of integers and fill it with squares.
+- Pass only the first half to a function using a read-only view.
+- Try moving a handle and then accessing its old name. Read the diagnostic.
+- Rewrite the allocation as a helper receiving an arena capability and
+  returning its owned result with an `in` contract.
+- Remove `relocate` from the promotion example and see why the compiler
+  rejects the assignment. Restore it and verify the result survives the block.
