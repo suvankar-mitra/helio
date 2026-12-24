@@ -1,0 +1,18 @@
+# Architecture Decision Records
+
+These retrospective ADRs record durable decisions evidenced by the repository. They distinguish implementation evidence from historical motivation: absent a contemporaneous discussion, rationale is explicitly inferred. They are not language specifications or a roadmap.
+
+| ADR | Status | Summary |
+| --- | --- | --- |
+| [0001](0001-c99-compilation-target.md) | Accepted | Emit portable C99 and use the system C compiler. |
+| [0002](0002-progressive-self-hosting.md) | Accepted | Grow hosted passes while retaining a C seed. |
+| [0003](0003-static-typing-and-bindings.md) | Accepted | Use explicit static types with immutable-by-default bindings. |
+| [0004](0004-fixed-arrays-and-specialization.md) | Accepted | Keep arrays fixed-size and specialize open array parameters. |
+| [0005](0005-lexical-arenas-and-scoped-handles.md) | Accepted | Use lexical arenas, moves, and views instead of GC. |
+| [0006](0006-semicolons-and-tail-returns.md) | Accepted | Require statement terminators while allowing block tail values. |
+| [0007](0007-ergonomic-calls-and-strings.md) | Accepted | Support interpolation, named arguments, and constant defaults. |
+| [0008](0008-recoverable-errors.md) | Accepted | Model expected failures as tagged values and propagation. |
+| [0009](0009-bootstrap-parity.md) | Accepted | Treat Stage 0–2 parity as a compiler correctness invariant. |
+| [0010](0010-minimal-dependency-portability.md) | Accepted | Keep build/runtime dependencies small and target POSIX hosts. |
+
+When a decision materially changes, add a new ADR that supersedes the old one; do not rewrite accepted history.

@@ -104,3 +104,12 @@ Expected repository layout:
 - **No circular/vacuous tests:** Never weaken assertions, skip failing suites, or mark Helio "working" without executing the real binaries end-to-end.
 - **Iterate until green:** Run builds, tests, and bootstrap checks; fix failures autonomously; keep the repo clean (no stray binaries or temp `.c` files).
 - **Final handoff:** Summarize the final spec decisions you made, which compiler passes are self-hosted in `.hlo`, exact test/bootstrap results, and any known limitations.
+
+## Contributor navigation and documentation maintenance
+
+- Treat `doc/reference/` as the authority for user-visible language and CLI semantics; source code and passing regression tests establish current implementation behavior. The cookbook teaches, examples demonstrate, `doc/internals/` explains implementation, and `doc/internals/decisions/` records durable architectural choices.
+- Start narrowly: read the relevant reference page, implementation entry point, focused tests, and linked internals page. Do not load the whole repository unless a cross-cutting change requires it.
+- Preserve these non-negotiable invariants: strict compile-time diagnostics before `cc`; no implicit coercions or GC; lexical arena escape/move enforcement; C99-clean output; a Stage 0 seed capable of building hosted stages; and Stage 0–2 parity for compiler changes.
+- Trace a language/compiler change through its applicable Stage 0 seed, hosted `compiler/*.hlo` pass, C bridge/runtime, and CLI. Keep the implementation split explicit: hosted policy may rely on C-owned storage, layout, lowering, and host services.
+- For every behavior change, update focused regression tests and the canonical reference. Also update the cookbook, feature checklist, runnable examples, internals, and editor syntax whenever their scope is affected; run bootstrap verification when compiler, runtime, bridge, or deterministic emission changes.
+- Write a new ADR for a significant cross-cutting architectural decision. When an accepted decision changes, add a superseding ADR instead of silently rewriting the original record.

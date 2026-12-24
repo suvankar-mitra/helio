@@ -3,8 +3,6 @@
     <h1>The Helio Progamming Language</h1>
 </div>
 
----
-
 [![CI](https://github.com/suvankar-mitra/helio/actions/workflows/ci.yml/badge.svg)](https://github.com/suvankar-mitra/helio/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
@@ -107,6 +105,7 @@ for the rules and limitations.
 | Run complete programs | [Examples](doc/examples/README.md) |
 | Compare Helio with other languages | [Syntax comparison](doc/syntax-comparison.md) |
 | Understand the compiler | [Compiler architecture](doc/compiler.md) |
+| Work on compiler internals | [Internals guide](doc/internals/README.md) · [Architecture decisions](doc/internals/decisions/README.md) |
 | Set up syntax highlighting | [VS Code extension](editors/vscode-helio/README.md) |
 | See what is supported or planned | [Feature checklist](doc/features.md) · [Roadmap](ROADMAP.md) |
 

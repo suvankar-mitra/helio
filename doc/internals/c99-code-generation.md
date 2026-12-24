@@ -1,0 +1,15 @@
+# C99 code generation
+
+`stage0/codegen.c` performs the ordered AST traversal and emits declarations, aggregate layouts, statements, control flow, temporaries, arena cleanup, and call lowering. `compiler/codegen_c.hlo` owns selected policy/spelling helpers: primitive type names, binary/string operators, interpolation formatting/assembly, memory-call spelling, and translation-unit assembly. Generated programs include `helio_rt.h`; math users also include `helio_math.h`.
+
+Examples of deliberate lowering choices:
+
+- `int` arithmetic uses checked `h_add`, `h_sub`, `h_mul`, `h_div`, or `h_mod` where overflow/division diagnostics are needed.
+- String `+` becomes `h_concat`; string comparisons use `h_compare`.
+- Interpolation creates `HString` parts, formats primitives through runtime helpers, and calls `h_interpolate`.
+- Arrays and structs are concrete C values; array-parameter templates are emitted after specialization.
+- Arena blocks call initialization and deterministic destruction; views/owned handles lower to runtime view values.
+
+The entry wrapper invokes `h_start(argc, argv)`, calls `h_f_main`, and maps an integer result with `h_status`. C output is an implementation artifact, but it is tested under strict C99 warnings. Changes here must preserve deterministic output because bootstrap compares compiler-generated C byte-for-byte across stages. Run `./helio emit-c` for inspection, but test through `make test` and `make bootstrap-check`.
+
+Avoid pushing user language policy into incidental C behavior. Every emitted operation must already have passed semantic checking, and generated C must not depend on non-C99 compiler extensions.

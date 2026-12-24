@@ -1,5 +1,10 @@
 # Compiler architecture and bootstrap
 
+This is the short contributor overview. For component boundaries, internal
+representations, maintenance rules, and architectural history, see the
+[compiler internals guide](internals/README.md) and its
+[architecture decision records](internals/decisions/README.md).
+
 Use `make helio_stage0` to build just the C seed. `make test` and the benchmark
 runner use Stage 1 by default.
 
