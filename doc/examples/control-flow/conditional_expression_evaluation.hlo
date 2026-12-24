@@ -1,0 +1,42 @@
+// Execute: ./helio run doc/examples/control-flow/conditional_expression_evaluation.hlo
+// Expected output (exit 0):
+// first
+// second
+// selected second
+// 20
+// 0
+// 7
+
+func test(label: string, outcome: bool) -> bool {
+    println(label);
+    outcome;
+}
+
+func nonnegative(value: int) -> int {
+    val result = if value < 0 {
+        return 0;
+    } else {
+        value;
+    };
+    result;
+}
+
+func main() {
+    val selected = if test("first", false) {
+        println("selected first");
+        10;
+    } else if test("second", true) {
+        val base = 15;
+        println("selected second");
+        base + (if true { 5; } else { 0; });
+    } else if test("third", true) {
+        println("selected third");
+        30;
+    } else {
+        println("selected fallback");
+        40;
+    };
+    println(selected);
+    println(nonnegative(-5));
+    println(nonnegative(7));
+}

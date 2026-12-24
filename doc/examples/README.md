@@ -30,6 +30,7 @@ guided path, see the [cookbook](../cookbook/README.md).
 | Program | Demonstrates |
 | --- | --- |
 | [if_statements_and_expressions.hlo](control-flow/if_statements_and_expressions.hlo) | `if`, `else if`, and `else` statements, plus using an `if` result as a value. |
+| [conditional_expression_evaluation.hlo](control-flow/conditional_expression_evaluation.hlo) | Value-producing chains, nested expressions, multi-statement branches, evaluation order, skipped branches, and early function returns. |
 | [condition_loops_and_loop_control.hlo](control-flow/condition_loops_and_loop_control.hlo) | Condition-based `for`, `break`, and `continue`. |
 | [half_open_range_loops.hlo](control-flow/half_open_range_loops.hlo) | `for … in`, exclusive upper bounds, empty ranges, and capturing the bound once. |
 

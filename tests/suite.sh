@@ -137,6 +137,13 @@ positive if-statements-and-expressions "$examples/control-flow/if_statements_and
 bring a jacket
 nonzero reading
 '
+positive conditional-expression-evaluation "$examples/control-flow/conditional_expression_evaluation.hlo" 'first
+second
+selected second
+20
+0
+7
+'
 positive condition-loops-and-loop-control "$examples/control-flow/condition_loops_and_loop_control.hlo" '1
 3
 5
@@ -1087,6 +1094,14 @@ negative bad-index-type 'func main() { println([3][false]); }' 1:27 \
     'type mismatch: expected int, got bool' 'func main() { println([3][false]); }' '                          ^^^^^'
 negative bad-condition 'func main() { if 3 { println(1); } }' 1:18 \
     'type mismatch: expected bool, got int' 'func main() { if 3 { println(1); } }' '                 ^'
+negative if-expression-missing-else 'func main() { val n = if true { 1; }; }' 1:23 \
+    'if expression requires an else branch' 'func main() { val n = if true { 1; }; }' '                      ^^'
+negative if-chain-missing-else 'func main() { val n = if true { 1; } else if false { 2; }; }' 1:43 \
+    'if expression requires an else branch' 'func main() { val n = if true { 1; } else if false { 2; }; }' '                                          ^^'
+negative if-expression-branch-type 'func main() { val n = if true { 1; } else { "one"; }; }' 1:43 \
+    'type mismatch: expected int, got string' 'func main() { val n = if true { 1; } else { "one"; }; }' '                                          ^'
+negative if-expression-void-branch 'func main() { val n = if true { 1; } else { println(0); }; }' 1:43 \
+    'type mismatch: expected int, got void' 'func main() { val n = if true { 1; } else { println(0); }; }' '                                          ^'
 negative missing-return 'func main() -> int {}' 1:6 \
     'missing return value' 'func main() -> int {}' '     ^^^^'
 negative partial-return 'func main() -> int { if true { return 1; } }' 1:6 \
