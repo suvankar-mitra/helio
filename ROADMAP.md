@@ -9,14 +9,15 @@ implemented and the [release notes](CHANGELOG.md) for recent changes.
 
 The [prioritized feature checklist](doc/features.md#remaining-work-in-priority-order)
 sets the implementation order for remaining language and library work.
-After transferable arena owners and general-purpose generics, extension
-functions are priority #6, followed by maps and sets, controlled C
-interoperability, and standard library expansion.
+Numeric utilities, scoped temporary text, growable typed arrays and transferable
+arena owners are complete. General-purpose generics are next.
+Extension functions are priority #6, followed by maps and sets, controlled
+C interoperability, and standard library expansion.
 
 Preserve the existing structured error model, compile-time safety checks,
 and deterministic arena cleanup rather than introducing exceptions or garbage
-collection. Nested lexical arena relocation is already implemented; fully
-transferable arena owners remain planned work.
+collection. Lexical relocation and move-only structs carrying an arena with
+its associated data are supported.
 
 ## Bootstrap direction
 

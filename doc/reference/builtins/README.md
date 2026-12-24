@@ -23,6 +23,7 @@ positional arguments. Their signatures and edge cases below are canonical.
 
 ## Arena storage
 
+[arena_new](arena-new.md), [arena_destroy](arena-destroy.md),
 [array_push](array-push.md), [array_pop](array-pop.md), [array_capacity](array-capacity.md),
 [alloc](alloc.md), [slice](slice.md), [relocate](relocate.md), [buffer_new](buffer-new.md),
 [buffer_with_capacity](buffer-with-capacity.md), [buffer_len](buffer-len.md),

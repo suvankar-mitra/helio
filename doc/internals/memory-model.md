@@ -6,14 +6,18 @@ Helio uses lexical arenas, not a garbage collector. The normative rules are [are
 
 At runtime `HArena` owns linked allocation chunks. `h_arena_alloc` handles alignment and chunk growth; `h_arena_destroy` frees all chunks at block exit. `HView` carries base pointer, element count, element size, capacity and arena pointer. Runtime indexing/slicing checks bounds; C codegen uses the owning or read-only accessor according to the checked source operation.
 
-Important limits: only an active inner arena may be relocated into its direct
-enclosing owner with `relocate`; arbitrary, sibling, and first-class owner
-transfer are unsupported. Outside lexical arenas, concatenated and interpolated strings use
-process-lifetime allocations rather than arena-local text. There are no named
-unsafe domains or an unsafe escape hatch in the current grammar/runtime; do not
-document or implement one as if it already existed. Cross-function allocation
-is supported only through explicit caller-provided arena parameters and checked
-provenance.
+An `arena_owner` has an independent lifetime. A borrowing block binds a
+capability whose `borrow_source` points to the owner symbol. Lookup rejects
+access to that symbol while the capability remains in scope. Result contracts
+propagate both the caller’s arena identity and its origin depth. Only an
+owned lexical arena may be consumed by `relocate`. See [ADR 0012](decisions/0012-transferable-arena-owners.md).
+
+## Owner structs
+
+The seed and hosted parsers record `in` on fields. Both checkers move field
+initializers and use the same C validation of owner identity and projection
+contexts. The C emitter clears the source owner field and tracks the
+destination field for cleanup. See [ADR 0013](decisions/0013-owner-structs.md).
 
 ## Growable arrays
 

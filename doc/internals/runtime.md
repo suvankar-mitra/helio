@@ -5,7 +5,7 @@
 Key representations are `HString` (bytes plus length), `HView` (data, length, element size), `HArena`/chunks, `HByteBuffer`, tagged checked-result structs used by fallible builtins, and `HFileStream`. Runtime failure uses `h_fail` and terminates; compile-time errors must instead be diagnosed by the compiler.
 
 `h_allocate` deliberately retains ordinary text allocations until process exit.
-Arena allocations have lexical cleanup. `h_arena_relocate` can promote the
+Arenas are unlinked on lexical cleanup or owner destruction. `h_arena_relocate` can promote the
 active inner arena into its direct enclosing arena by linking chunk chains
 without copying. A consumed arena forwards later buffer growth to the
 destination; its record is reclaimed with that destination. `HView` bounds

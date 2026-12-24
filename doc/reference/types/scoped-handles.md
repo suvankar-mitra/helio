@@ -19,6 +19,9 @@ transferring its lifetime. A function can return scoped storage through
 an explicit `in arena_parameter` contract. See
 [arenas and lifetimes](../concepts/arenas-and-lifetimes.md) for details.
 
+[Owner structs](structs.md#move-only-owner-structs) can transfer an associated
+array, view or buffer together with its arena.
+
 ## Examples
 
 - [Arena allocation and owned moves](../../examples/memory/arena_allocation_and_owned_moves.hlo)

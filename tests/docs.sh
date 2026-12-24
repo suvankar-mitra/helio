@@ -21,14 +21,14 @@ done
 
 for name in print println eprint eprintln read-line read-file write-file \
     file-open-read file-open-write file-open-append file-read-line file-write file-close \
-    arg-count arg-at exit-code text-byte text-slice parse-int parse-float alloc slice array-push array-pop array-capacity \
+    arg-count arg-at exit-code text-byte text-slice parse-int parse-float arena-new arena-destroy alloc slice array-push array-pop array-capacity \
     buffer-new buffer-with-capacity buffer-len buffer-capacity buffer-clear buffer-pop \
     buffer-push buffer-append buffer-string sqrt floor ceil round sin cos pow fabs abs-int \
     min-int max-int clamp-int gcd lcm isqrt clamp-float; do
     require_page "builtins/$name.md"
 done
 
-for name in primitive-values arrays structs tagged-types scoped-handles; do
+for name in primitive-values arrays structs tagged-types arena-owner scoped-handles; do
     require_page "types/$name.md"
 done
 

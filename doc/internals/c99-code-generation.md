@@ -11,6 +11,10 @@ Examples of deliberate lowering choices:
 - Arena blocks call initialization and deterministic destruction; relocation
   suppresses the consumed source teardown and emits `h_arena_relocate`.
   Views/owned handles lower to runtime view values.
+- Owner variables and parameters lower to nullable `HArena *` slots.
+  `h_arena_take` clears the source on transfer. The cleanup stack also
+  covers owner arguments while later arguments are evaluated. Borrowed
+  capabilities participate in text allocation and skip destruction.
 
 The entry wrapper invokes `h_start(argc, argv)`, calls `h_f_main`, and maps an integer result with `h_status`. C output is an implementation artifact, but it is tested under strict C99 warnings. Changes here must preserve deterministic output because bootstrap compares compiler-generated C byte-for-byte across stages. Run `./helio emit-c` for inspection, but test through `make test` and `make bootstrap-check`.
 

@@ -16,5 +16,7 @@ These retrospective ADRs record durable decisions evidenced by the repository. T
 | [0009](0009-bootstrap-parity.md) | Accepted | Treat Stage 0–2 parity as a compiler correctness invariant. |
 | [0010](0010-minimal-dependency-portability.md) | Accepted | Keep build/runtime dependencies small and target POSIX hosts. |
 | [0011](0011-growable-owned-arrays.md) | Accepted | Grow owned arrays while preserving the storage captured by slices. |
+| [0012](0012-transferable-arena-owners.md) | Accepted | Separate movable arena ownership from scoped allocation access. |
+| [0013](0013-owner-structs.md) | Accepted | Check and move associated handles together with one arena owner. |
 
 When a decision materially changes, add a new ADR that supersedes the old one; do not rewrite accepted history.

@@ -86,11 +86,11 @@ moving on. Priorities may be revised when implementation dependencies emerge.
 - [x] **3. Growable typed arrays.** Arena-backed `owned[T]` supports checked
   indexing, push, pop and capacity queries without general generics. Slices
   retain their original storage across growth. See [array_push](reference/builtins/array-push.md).
-- [ ] **4. First-class transferable arena owners.** Permit an arena owner to
-  be stored, passed, and returned independently of a lexical arena block.
-  This requires a distinct owner-handle type and out-of-order-safe teardown.
-  Define how scoped handles may safely participate in aggregates and dynamic
-  data structures without weakening move or escape checks.
+- [x] **4. First-class transferable arena owners.** [Move-only owners](reference/types/arena-owner.md)
+  support bindings, assignment, calls, returns, exclusive scoped borrows and
+  out-of-order teardown. [Move-only structs](reference/types/structs.md#move-only-owner-structs)
+  transfer an owner with its associated arrays, views and buffers. Arrays
+  and tagged payloads cannot contain owners or owner structs.
 - [ ] **5. General-purpose generics.** Support reusable, type-safe functions
   and value types parameterized by types, building on existing compile-time
   array-length specialization. Define constraints and specialization limits

@@ -6,7 +6,7 @@
 | `result[T, E]` | `ok(T)` or `err(E)` | `tag result[int, string].ok(42)`, `tag result[int, string].err("invalid")` |
 
 The payload type `T` describes the success or present value, and `E` describes
-the error value. Payloads cannot have type `void`. Tagged types can contain
+the error value. Payloads exclude `void`, `arena` and [arena_owner](arena-owner.md). Tagged types also exclude [owner structs](structs.md#move-only-owner-structs). They can contain
 ordinary values or scoped types subject to ordinary ownership and lifetime
 checking; tagged types can also nest. They are not implicit nullable types.
 

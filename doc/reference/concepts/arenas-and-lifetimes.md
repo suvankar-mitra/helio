@@ -5,6 +5,9 @@ block. It frees them in bulk on fallthrough or when a `return`, `break`, or
 `continue` leaves the block. There is no garbage collector or manual
 per-allocation free.
 
+A separate [arena_owner](../types/arena-owner.md) can move between functions.
+Use `arena name in owner { ... }` to borrow it for a block.
+
 ## Passing an arena to a function
 
 A function can declare an immutable capability parameter of type `arena`.
@@ -46,7 +49,9 @@ an arena capability.
 
 The checker rejects a scoped value stored in a binding that might outlive
 its arena. For reassignment, the relevant scope is the binding's declaration
-scope. Scoped handles cannot be direct array elements or struct fields.
+scope. Scoped handles cannot be direct array elements or ordinary struct fields.
+[Owner structs](../types/structs.md#move-only-owner-structs) can carry
+associated handles with their arena.
 Moving an owned handle does not move or destroy its backing arena.
 
 ## Temporary text
@@ -97,6 +102,7 @@ responsibility.
 
 ## Examples
 
+- [Combining lexical scratch space with a transferable report](../../examples/memory/lexical-and-owned-arenas.hlo)
 - [Allocating into a caller's arena](../../examples/memory/arena-associated-returns.hlo)
 - [Allocating through another function](../../examples/memory/transitive-arena-allocation.hlo)
 - [Multiple arena capabilities](../../examples/memory/multiple-arena-capabilities.hlo)

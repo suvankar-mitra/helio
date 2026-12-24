@@ -125,10 +125,10 @@ but is not implemented; **Partial** means a more restricted facility exists.
 | Exhaustive tagged-value matching | Yes | No | No | Yes |
 | Structured failure propagation | Yes (`?`) | Manual | Manual | Yes (`?`) |
 | Garbage collector-free | Yes | Yes | No | Yes |
-| Compile-time ownership and move checks | Partial (scoped handles) | No | No | Yes |
+| Compile-time ownership and move checks | Partial (scoped handles, owners and owner structs) | No | No | Yes |
 | Built-in lexical arenas | Yes | No | No | No |
 | Zero-copy nested lexical arena relocation | Yes | No | No | No |
-| First-class transferable arena owners | Planned (nested relocation only today) | Manual allocation | No built-in arena owner | No built-in arena owner |
+| First-class transferable arena owners | [Move-only structs](doc/reference/types/structs.md#move-only-owner-structs) carry an owner and its data, with scoped borrows and automatic cleanup | Manual allocation | No built-in arena owner | No built-in arena owner |
 | Scoped temporary string storage | Yes (arena-local `+` and interpolation) | Manual storage | GC-managed | Yes (owned strings) |
 | Runtime-sized typed storage | Yes (arena allocation) | Yes | Yes | Yes |
 | Growable typed collections | Yes ([arena-backed owned arrays](doc/reference/builtins/array-push.md), push and pop) | Manual | Yes | Yes |
@@ -199,8 +199,8 @@ for that distinction. CI targets Ubuntu with GCC. macOS with Clang is tested loc
 Other POSIX systems are unverified, and native Windows is unsupported.
 
 Helio has no package manager, garbage collector, or stack-unwinding
-exceptions. Nested lexical arena relocation is supported, but first-class
-transferable arena owners are not yet supported. Concatenated and interpolated
+exceptions. Lexical arenas support nested relocation. Transferable arena
+owners can travel with their data in move-only structs. Concatenated and interpolated
 text built inside a lexical arena is reclaimed with that arena; outside one,
 ordinary generated text remains process-lifetime. The [feature checklist](doc/features.md)
 describes remaining work.

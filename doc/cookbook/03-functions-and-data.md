@@ -373,9 +373,8 @@ func main() {
 11
 ```
 
-No arena ownership moves occur here: these are ordinary values. Structs
-cannot directly contain scoped arena handles; see [Chapter 05](05-arenas-and-ownership.md)
-for the distinction between value data and dynamic storage.
+These ordinary structs copy their values. [Chapter 05](05-arenas-and-ownership.md#move-an-arena-with-its-data)
+introduces move-only structs for carrying dynamic storage and its owner.
 
 ## Combine arrays and structs
 

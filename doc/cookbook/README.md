@@ -34,6 +34,7 @@ interactive examples link to complete runnable programs.
 | User-defined structs | [Model a value with a struct](03-functions-and-data.md#model-a-value-with-a-struct) | [Structs](../reference/types/structs.md) |
 | `option[T]`, `result[T, E]` | [Expected absence or failure](04-io-and-errors.md#represent-an-expected-absence-or-failure) | [Options and results](../reference/types/tagged-types.md) |
 | `arena`, `owned[T]`, `view[T]`, `owned[buffer]` | [Choose between an array, an owned handle, and a view](05-arenas-and-ownership.md#choose-between-an-array-an-owned-handle-and-a-view) | [Scoped handles](../reference/types/scoped-handles.md) |
+| `arena_owner`, `arena_new`, `arena_destroy` | [Transfer an arena between functions](05-arenas-and-ownership.md#transfer-an-arena-between-functions) | [Arena owners](../reference/types/arena-owner.md) |
 
 ## Where to learn each capability
 
@@ -61,6 +62,8 @@ contracts; the book shows how to use them.
 | Garbage collector-free memory management and lexical arenas | [Understand an arena](05-arenas-and-ownership.md#understand-an-arena-before-using-it) |
 | Scoped ownership and move checking | [Moving a handle](05-arenas-and-ownership.md#moving-a-handle-does-not-move-the-storage), [lifetime mistakes](05-arenas-and-ownership.md#lifetime-mistakes-and-scope-exits) |
 | Zero-copy nested arena relocation | [Promote a nested arena](05-arenas-and-ownership.md#promote-a-nested-arena-without-copying) |
+| Move-only structs carrying arena-backed data | [Move an arena with its data](05-arenas-and-ownership.md#move-an-arena-with-its-data), [keep the totals and free the readings](05-arenas-and-ownership.md#keep-the-totals-and-free-the-readings) |
+| First-class transferable arena owners | [Transfer an arena](05-arenas-and-ownership.md#transfer-an-arena-between-functions) and [move its data](05-arenas-and-ownership.md#move-an-arena-with-its-data) |
 | Scoped temporary strings | [Build short-lived messages in an arena](05-arenas-and-ownership.md#build-short-lived-messages-in-an-arena) |
 | Runtime-sized typed storage | [Allocate using a runtime size](05-arenas-and-ownership.md#allocate-using-a-size-decided-at-runtime) |
 | Source modules and public exports | [Local modules](08-local-modules.md) |
@@ -81,7 +84,6 @@ their priorities; this book will teach them when implemented.
 
 | Missing capability | What you can use today |
 | --- | --- |
-| First-class transferable arena owners | [Caller-provided capabilities](05-arenas-and-ownership.md#let-a-function-allocate-in-the-callers-arena) and constrained nested relocation |
 | General type generics, maps and sets | [Fixed arrays](03-functions-and-data.md#understand-fixed-size-arrays) and runtime-sized arena allocations; implement small lookup algorithms yourself |
 | Expanded filesystem, time, networking and serialization APIs | [Existing file and stream operations](04-io-and-errors.md#read-and-write-an-entire-file) |
 | Public foreign C calls | [Generated C99](07-c99-and-debugging.md#look-behind-a-native-executable) for inspection only |

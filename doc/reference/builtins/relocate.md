@@ -9,7 +9,8 @@ arena; growable buffers also allocate future replacement backing storage there.
 
 Both arguments must be positional lexical arena names. `source` becomes moved
 and cannot be used after the call. The destination must be the source's direct
-enclosing arena, so cleanup remains deterministic and LIFO ordered.
+enclosing arena. A block borrowing an [arena owner](../types/arena-owner.md)
+can receive a relocation but cannot be its source.
 
 ```helio
 arena retained {
