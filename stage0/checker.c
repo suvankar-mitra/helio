@@ -91,6 +91,9 @@ void install_builtins(Program *p) {
         {"arg_count", "h_arg_count", T_INT, 0, {0}, false},
         {"arg_at", "h_arg_at", T_STRING, 1, {T_INT}, false},
         {"exit_code", "h_exit_code", T_VOID, 1, {T_INT}, false},
+        {"array_push", "h_array_push", T_VOID, 0, {0}, false},
+        {"array_pop", "h_array_pop", T_VOID, 0, {0}, false},
+        {"array_capacity", "h_array_capacity", T_VOID, 0, {0}, false},
         {"alloc", "h_arena_fill", T_VOID, 0, {0}, false},
         {"slice", "h_view_slice", T_VOID, 0, {0}, false},
         {"relocate", "h_arena_relocate", T_VOID, 0, {0}, false},
@@ -1074,6 +1077,25 @@ static Type *binary_type(Check *ctx, Span span, int op, Type *left, Type *right)
     }
 }
 
+static Type *array_call(Check *ctx, Node *node) {
+    Program *p = ctx->program;
+    Node *owner = node->a, *item = owner ? owner->next : NULL;
+    if (!owner || owner->kind == N_NAMED_ARG || is(node->span, "array_push") != (item != NULL) ||
+        (item && (item->kind == N_NAMED_ARG || item->next)))
+        error(p, node->span, "expected array_push(array, value), array_pop(array) or array_capacity(array)");
+    Type *type = value(ctx, owner);
+    if (type->kind != T_OWNED || type->element == p->buffer_type)
+        error(p, owner->span, "expected an owned typed array");
+    if (is(node->span, "array_capacity")) return primitive(p, T_INT);
+    if (owner->kind != N_NAME || !owner->symbol->mutable)
+        error(p, owner->span, "array mutation requires a var binding");
+    if (!item) return type->element;
+    require_type(ctx, item->span, value(ctx, item), type->element);
+    check_escape(ctx, item, 0);
+    if (owner->symbol->moved) error(p, owner->span, "array moved during push");
+    return primitive(p, T_VOID);
+}
+
 static Type *memory_call(Check *ctx, Node *node, bool allocates) {
     Program *p = ctx->program;
     Node *first = node->a, *second = first ? first->next : NULL, *third = second ? second->next : NULL;
@@ -1140,6 +1162,8 @@ static Type *call(Check *ctx, Node *node) {
     } else target = find_function(p, node->span);
     if (!target) error(p, node->span, "undefined function '%.*s'", (int)node->span.len, node->span.data);
     node->function = target;
+    if (target->native && (is(node->span, "array_push") || is(node->span, "array_pop") ||
+                           is(node->span, "array_capacity"))) return array_call(ctx, node);
     if (is(node->span, "alloc") || is(node->span, "slice"))
         return memory_call(ctx, node, is(node->span, "alloc"));
     if (is(node->span, "relocate")) return relocate_call(ctx, node);

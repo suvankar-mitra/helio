@@ -1578,6 +1578,70 @@ runtime_failure() {
     pass "$label"
 }
 
+positive growable-arrays "$examples/memory/growable_arrays.hlo" 'size 3, capacity 4
+30
+12
+2
+'
+cat > "$suite/array-growth.hlo" <<'PROGRAM'
+struct Row { cells: [int; 2] }
+func rows(a: arena) -> owned[Row] in a {
+    var data = alloc(a, 0, Row { cells: [0, 0] });
+    println(array_capacity(data));
+    for i in 0..4097 { array_push(data, Row { cells: [i, i + 1] }); }
+    data;
+}
+func main() {
+    arena outer {
+        var data = rows(outer);
+        println(data[4000].cells[1]);
+        val last = array_pop(data);
+        println(last.cells[0]);
+        println(array_capacity(data));
+        arena inner {
+            var x = alloc(inner, 1, 5);
+            val old = slice(x, 0, 1);
+            relocate(inner, outer);
+            array_push(x, x[0] + 1);
+            x[0] = 9;
+            println(old[0]);
+            val both = slice(x, 0, 2);
+            println(array_pop(x));
+            array_push(x, 8);
+            println(both[1]);
+            val moved = x;
+            println(array_capacity(moved));
+        }
+        var words = alloc(outer, 0, "");
+        array_push(words, "hello");
+        println(array_pop(words));
+    }
+}
+PROGRAM
+positive array-growth "$suite/array-growth.hlo" '0
+4001
+4096
+8192
+5
+6
+8
+2
+hello
+'
+source='func main() { arena a { var x = alloc(a, 0, 0); array_push(x, true); } }'
+negative array-element-type "$source" 1:63 'type mismatch: expected int, got bool' "$source" '                                                              ^^^^'
+source='func main() { arena a { val x = alloc(a, 0, 0); array_pop(x); } }'
+negative array-immutable "$source" 1:59 'array mutation requires a var binding' "$source" '                                                          ^'
+source='func main() { arena a { var x = buffer_new(a); array_pop(x); } }'
+negative array-opaque-buffer "$source" 1:58 'expected an owned typed array' "$source" '                                                         ^'
+source='func main() { arena a { var x = alloc(a, 0, 0); val y = x; array_pop(x); } }'
+negative array-moved "$source" 1:70 "use of moved owned handle 'x'" "$source" '                                                                     ^'
+source='func main() { arena a { var x = alloc(a, 0, ""); array_push(x, "a" + "b"); } }'
+negative array-temporary "$source" 1:68 'scoped value would escape its arena' "$source" '                                                                   ^'
+runtime_failure array-empty 'func main() { arena a { var x = alloc(a, 0, 0); array_pop(x); } }' 1:49 \
+    'cannot pop an empty array' '                                                ^^^^^^^^^'
+runtime_failure array-after-pop 'func main() { arena a { var x = alloc(a, 1, 0); array_pop(x); println(x[0]); } }' 1:72 \
+    'view index out of bounds' '                                                                       ^'
 runtime_failure upper-bound 'func main() { println([1][1]); }' 1:26 \
     'array index out of bounds' '                         ^'
 runtime_failure lower-bound 'func main() { println([1][-1]); }' 1:26 \

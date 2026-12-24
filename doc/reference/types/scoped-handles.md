@@ -2,7 +2,7 @@
 
 | Type | Construct using | Access and transfer |
 | --- | --- | --- |
-| `owned[T]` | [`alloc`](../builtins/alloc.md) | Checked indexing and `.len`; writes through a `var` root; move-only. |
+| `owned[T]` | [`alloc`](../builtins/alloc.md) | Grow with [array_push](../builtins/array-push.md) and shrink with [array_pop](../builtins/array-pop.md). Checked indexing and `.len`; writes through a `var` root; move-only. |
 | `view[T]` | [`slice`](../builtins/slice.md) | Checked read-only indexing and `.len`; copyable alias. |
 | `owned[buffer]` | [`buffer_new`](../builtins/buffer-new.md), [`buffer_with_capacity`](../builtins/buffer-with-capacity.md) | Move-only growable byte buffer accessed through buffer builtins. |
 | `arena` | Active lexical arena or forwarded capability parameter | Allocation access, without taking ownership of the arena. |

@@ -322,6 +322,21 @@ static const char *call(Code *code, Node *node) {
     }
     if (node->function->native && (strcmp(name, "h_arena_fill") == 0 || strcmp(name, "h_view_slice") == 0))
         return memory_call(code, node, name);
+    if (node->function->native && strcmp(name, "h_array_capacity") == 0)
+        return format("((int64_t)%s.capacity)", freeze(code, node->a));
+    if (node->function->native && strcmp(name, "h_array_push") == 0) {
+        const char *item = freeze(code, node->a->next);
+        line(code, "h_array_push(&%s, &%s, %s);", place(code, node->a), item,
+             trap(code, node->span, "array capacity overflow"));
+        return NULL;
+    }
+    if (node->function->native && strcmp(name, "h_array_pop") == 0) {
+        const char *result = temp(code);
+        line(code, "%s %s;", c_type(node->type), result);
+        line(code, "h_array_pop(&%s, &%s, %s);", place(code, node->a), result,
+             trap(code, node->span, "cannot pop an empty array"));
+        return result;
+    }
     if (node->function->native && strcmp(name, "h_arena_relocate") == 0) {
         const char *source = freeze(code, node->a);
         const char *destination = freeze(code, node->a->next);

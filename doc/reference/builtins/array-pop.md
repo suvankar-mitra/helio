@@ -1,0 +1,13 @@
+# `array_pop`
+
+`array_pop(array) -> T`
+
+Pass one positional argument naming a live `var` of type `owned[T]` from
+[alloc](alloc.md). A view, fixed array, byte buffer, temporary or immutable
+binding is a compile-time error. The operation borrows the owner, returns
+the last element by value and decreases `.len` by one in constant time.
+Popping an empty array traps at the call. Check `.len > 0` first.
+
+Capacity and existing slices are unchanged. The next
+[push](array-push.md) reuses the vacated slot, which can be visible to
+an existing slice. [Runnable example](../../examples/memory/growable_arrays.hlo).

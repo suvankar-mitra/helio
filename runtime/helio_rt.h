@@ -61,6 +61,8 @@ struct HArena {
 typedef struct {
     const unsigned char *data;
     size_t len, stride;
+    size_t capacity;
+    HArena *arena;
 } HView;
 
 typedef struct HFileStream {
@@ -181,11 +183,34 @@ static inline void *h_arena_alloc(HArena *arena, size_t size, size_t alignment) 
 static inline HView h_arena_fill(HArena *arena, int64_t count, const void *initial,
                                  size_t stride, const char *message) {
     if (count < 0 || !stride || (uint64_t)count > SIZE_MAX / stride) h_fail(message);
-    if (!count) return (HView){NULL, 0, stride};
+    if (!count) return (HView){NULL, 0, stride, 0, arena};
     // An element's size preserves its alignment, just as it does in an array.
     unsigned char *data = h_arena_alloc(arena, (size_t)count * stride, stride);
     for (size_t i = 0; i < (size_t)count; i++) memcpy(data + i * stride, initial, stride);
-    return (HView){data, (size_t)count, stride};
+    return (HView){data, (size_t)count, stride, (size_t)count, arena};
+}
+
+static inline void h_array_push(HView *array, const void *item, const char *message) {
+    if (array->len == array->capacity) {
+        size_t limit = SIZE_MAX / array->stride;
+        if (limit > INT64_MAX) limit = INT64_MAX;
+        if (array->len >= limit) h_fail(message);
+        size_t capacity = array->len ? array->len : 1;
+        if (array->len) capacity = capacity > limit / 2 ? limit : capacity * 2;
+        unsigned char *data = h_arena_alloc(array->arena, capacity * array->stride, array->stride);
+        // Existing slices retain their old allocation until arena teardown.
+        if (array->len) memcpy(data, array->data, array->len * array->stride);
+        array->data = data;
+        array->capacity = capacity;
+    }
+    memcpy((unsigned char *)array->data + array->len * array->stride, item, array->stride);
+    array->len++;
+}
+
+static inline void h_array_pop(HView *array, void *result, const char *message) {
+    if (!array->len) h_fail(message);
+    array->len--;
+    memcpy(result, array->data + array->len * array->stride, array->stride);
 }
 
 static inline HView h_view_slice(HView view, int64_t start, int64_t end, const char *message) {
@@ -397,7 +422,7 @@ static inline HView h_buffer_with_capacity(HArena *arena, int64_t capacity) {
         buffer->data = h_arena_alloc(arena, (size_t)capacity, 1);
         buffer->capacity = (size_t)capacity;
     }
-    return (HView){(const unsigned char *)buffer, 1, sizeof(*buffer)};
+    return (HView){.data = (const unsigned char *)buffer, .len = 1, .stride = sizeof(*buffer)};
 }
 
 static inline HView h_buffer_new(HArena *arena) { return h_buffer_with_capacity(arena, 0); }

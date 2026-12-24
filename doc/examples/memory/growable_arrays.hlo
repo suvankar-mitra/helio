@@ -1,0 +1,22 @@
+// Execute: ./helio run doc/examples/memory/growable_arrays.hlo
+// Behavior: Push three readings, pop the last and show that a slice sees a write to the first slot.
+// Expected output (exit 0):
+// size 3, capacity 4
+// 30
+// 12
+// 2
+
+func main() {
+    arena day {
+        var readings = alloc(day, 0, 0);
+        for i in 1..4 {
+            array_push(readings, i * 10);
+        }
+        println("size ${readings.len}, capacity ${array_capacity(readings)}");
+        val first = slice(readings, 0, 1);
+        println(array_pop(readings));
+        readings[0] = 12;
+        println(first[0]);
+        println(readings.len);
+    }
+}

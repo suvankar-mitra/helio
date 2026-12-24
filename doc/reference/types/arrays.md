@@ -17,7 +17,7 @@ or scoped values. Nested arrays and arrays of value structs are supported.
 Arrays have a static size available through `.len`. Index expressions
 must have type `int`. Indexing is zero-based and bounds-checked at runtime;
 negative indices and indices greater than or equal to the length trap.
-Replacing an element requires a `var` root. No operation resizes an array,
+Replacing an element requires a `var` root. No operation resizes a fixed array,
 and arrays have no equality operators.
 
 ## Parameters, returns, and value semantics
@@ -79,3 +79,5 @@ and read it through a view. Fixed arrays cannot implicitly become views;
 - [Fixed arrays and value copies](../../examples/aggregates/fixed_arrays_and_value_copies.hlo)
 - [Array of structs](../../examples/aggregates/array_of_structs.hlo)
 - [Length-independent parameters](../../examples/aggregates/length_independent_parameters.hlo)
+
+For runtime growth use [owned arrays](../builtins/array-push.md).

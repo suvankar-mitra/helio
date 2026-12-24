@@ -105,6 +105,30 @@ func check_escape(node: int, target_depth: int) {
     }
 }
 
+func check_array_call(node: int, name: string, context: CheckContext) -> int {
+    val owner = compiler_check_child(node, 0);
+    val item = if owner == 0 { 0; } else { compiler_check_child(owner, 3); };
+    if owner == 0 || compiler_check_kind(owner) == "named_arg" ||
+        (name == "array_push") != (item != 0) ||
+        (item != 0 && (compiler_check_kind(item) == "named_arg" || compiler_check_child(item, 3) != 0)) {
+        compiler_check_error(node, "expected array_push(array, value), array_pop(array) or array_capacity(array)");
+    }
+    val type = check_value(owner, context);
+    if compiler_check_type_kind(type) != 8 || compiler_check_type_name(type) == "owned[buffer]" {
+        compiler_check_error(owner, "expected an owned typed array");
+    }
+    if name == "array_capacity" { return compiler_check_primitive(1); }
+    if compiler_check_kind(owner) != "name" || !compiler_check_mutable(owner) {
+        compiler_check_error(owner, "array mutation requires a var binding");
+    }
+    val element = compiler_check_element(type);
+    if name == "array_pop" { return element; }
+    check_require_type(item, check_value(item, context), element);
+    check_escape(item, 0);
+    if compiler_check_moved(owner) { compiler_check_error(owner, "array moved during push"); }
+    compiler_check_primitive(0);
+}
+
 func check_memory_call(node: int, allocates: bool, context: CheckContext) -> int {
     val first = compiler_check_child(node, 0);
     if first == 0 { compiler_check_error(node, "expected three positional arguments"); }
@@ -181,6 +205,9 @@ func check_call(node: int, context: CheckContext) -> int {
         compiler_check_error(node, "undefined function '" + compiler_check_text(node) + "'");
     }
     val name = compiler_check_text(node);
+    if compiler_check_native(target) && (name == "array_push" || name == "array_pop" || name == "array_capacity") {
+        return check_array_call(node, name, context);
+    }
     if name == "alloc" || name == "slice" { return check_memory_call(node, name == "alloc", context); }
     if name == "relocate" { return check_relocate(node, context); }
     val first = compiler_check_params(target);

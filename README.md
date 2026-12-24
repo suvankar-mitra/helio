@@ -131,7 +131,7 @@ but is not implemented; **Partial** means a more restricted facility exists.
 | First-class transferable arena owners | Planned (nested relocation only today) | Manual allocation | No built-in arena owner | No built-in arena owner |
 | Scoped temporary string storage | Yes (arena-local `+` and interpolation) | Manual storage | GC-managed | Yes (owned strings) |
 | Runtime-sized typed storage | Yes (arena allocation) | Yes | Yes | Yes |
-| Growable typed collections | Planned (byte buffers only today) | Manual | Yes | Yes |
+| Growable typed collections | Yes ([arena-backed owned arrays](doc/reference/builtins/array-push.md), push and pop) | Manual | Yes | Yes |
 | General-purpose type generics | Planned | No | Yes | Yes |
 | Standard maps and sets | Planned | No | Maps; sets via maps | Yes |
 | Source modules and public exports | Yes (local files) | Headers and translation units | Yes | Yes |

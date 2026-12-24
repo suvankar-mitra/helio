@@ -83,10 +83,9 @@ moving on. Priorities may be revised when implementation dependencies emerge.
   tracks its provenance, rejects escapes, and permits an associated return
   only through the owning arena capability. Outside an arena, ordinary text
   remains process-lifetime.
-- [ ] **3. Growable typed arrays.** Introduce arena-backed, runtime-resizable
-  typed collections beyond the existing byte buffers and fixed-size arrays.
-  Define growth, ownership, bounds checks and view validity without requiring
-  general-purpose generics for the initial facility.
+- [x] **3. Growable typed arrays.** Arena-backed `owned[T]` supports checked
+  indexing, push, pop and capacity queries without general generics. Slices
+  retain their original storage across growth. See [array_push](reference/builtins/array-push.md).
 - [ ] **4. First-class transferable arena owners.** Permit an arena owner to
   be stored, passed, and returned independently of a lexical arena block.
   This requires a distinct owner-handle type and out-of-order-safe teardown.

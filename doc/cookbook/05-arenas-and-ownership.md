@@ -35,7 +35,7 @@ with its length omitted from the type declaration.
 | Type | Length | What happens when passed to a function? |
 | --- | --- | --- |
 | `[int; 3]` | Fixed at compile time | Copies all three values. |
-| `owned[int]` | Chosen at allocation time | Moves the handle; the original binding cannot be used afterward. |
+| `owned[int]` | Can grow and shrink | Moves the handle; the original binding cannot be used afterward. |
 | `view[int]` | Chosen when sliced | Copies only the read-only access handle; both views refer to the same storage. |
 | `arena` | Not a collection | Delegates access to allocate in the caller's arena. |
 
@@ -161,6 +161,56 @@ A view is read-only even if its binding is mutable. A copied view is another
 read-only handle to the same underlying memory, not a copy of the data.
 Invalid slice bounds trap; an empty slice is valid but cannot be indexed.
 
+## Grow a typed array
+
+Suppose a sensor reports readings until someone turns it off. You know
+each reading is an integer, but you cannot predict how many will arrive.
+Start with an empty array and push (add) each reading at the end. Here a
+loop stands in for the sensor.
+
+```helio
+func main() {
+    arena day {
+        var readings = alloc(day, 0, 0);
+        for i in 1..4 {
+            array_push(readings, i * 10);
+        }
+        println("size ${readings.len}, capacity ${array_capacity(readings)}");
+        val first = slice(readings, 0, 1);
+        println(array_pop(readings));
+        readings[0] = 12;
+        println(first[0]);
+        println(readings.len);
+    }
+}
+```
+
+```text
+size 3, capacity 4
+30
+12
+2
+```
+
+The first zero in `alloc(day, 0, 0)` asks for zero readings. The second
+sets the element type to `int`. The loop adds 10, 20 and 30. Capacity is
+the number of slots available before the next allocation. It grows from
+zero to one, two and then four. Only the first three slots contain readings.
+Index 3 would fail the bounds check even with room for four.
+
+Popping removes and returns the last reading, 30. Check `readings.len > 0`
+before popping if the input might be empty. Both push and pop need a
+`var` because they change the length. They leave you in charge of the same
+handle. Use a matching value type or the compiler will reject the push.
+For strings, use persistent values such as literals. Pushing temporary
+arena text directly is rejected.
+
+The view sees 12 because the write still uses the same storage. Try moving
+the slice up to just after the first push (split the loop into three
+pushes). The second push needs more space and copies the readings. The old
+view now prints 10. Take a fresh slice after growth to read current data.
+See [array growth and views](../reference/builtins/array-push.md).
+
 ## Build text incrementally
 
 Use `buffer_new(memory)` for an empty `owned[buffer]`, or
@@ -227,10 +277,8 @@ even after the buffer changes. Here the buffer binding is a `val` because
 the buffer builtins operate on its backing storage without replacing the
 handle. An immutable handle is not the same thing as immutable buffer bytes.
 
-This facility grows **bytes**, not arbitrary typed arrays. A growable typed
-collection is planned, but current `owned[T]` allocations have a fixed
-runtime-chosen length. Keeping buffers in short-lived arenas and reusing
-capacity is especially useful for larger incremental byte construction.
+Use byte buffers to assemble text and typed arrays to collect values such as
+measurements or records. Both can reuse capacity within a short-lived arena.
 
 ### Build short-lived messages in an arena
 
@@ -501,6 +549,9 @@ the destination arena. See [the relocation example](../examples/memory/arena-rel
 and the [canonical contract](../reference/builtins/relocate.md).
 
 ## Practice
+
+Collect even numbers from 1 through 10 in a growable array. Pop them until
+the array is empty. Predict their order and check whether capacity changes.
 
 - Allocate a runtime-sized array of integers and fill it with squares.
 - Pass only the first half to a function using a read-only view.

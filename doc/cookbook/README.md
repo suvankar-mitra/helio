@@ -19,7 +19,7 @@ interactive examples link to complete runnable programs.
 | Core language | [02 · Control flow](02-control-flow.md) | Statements, expression-oriented conditionals, conditional and range loops, `break`, and `continue`. |
 | Core language | [03 · Functions and value data](03-functions-and-data.md) | Calls, recursion, named/default arguments, bounds-checked arrays, length specialization, value copies, and structs. |
 | Programs | [04 · I/O and recoverable errors](04-io-and-errors.md) | Standard streams, arguments, files, exit status, text parsing, tagged outcomes, exhaustive matching, and `?` propagation. |
-| Memory | [05 · Arenas, ownership, and views](05-arenas-and-ownership.md) | Runtime-sized buffers, moves, slices, caller arenas, lifetime checks, reusable text buffers, and zero-copy relocation. |
+| Memory | [05 · Arenas, ownership, and views](05-arenas-and-ownership.md) | Growable typed arrays, moves, slices, caller arenas, lifetime checks, reusable text buffers, and zero-copy relocation. |
 | Library | [06 · Math and algorithms](06-math-and-algorithms.md) | The math import, numeric rules, and worked algorithms. |
 | Tooling | [07 · C99, diagnostics, and bootstrap](07-c99-and-debugging.md) | Generated C, errors, sanitizers, and self-hosting verification. |
 | Organization | [08 · Local modules](08-local-modules.md) | Relative imports, public APIs, namespaces, and diagnostics. |
@@ -65,7 +65,8 @@ contracts; the book shows how to use them.
 | Runtime-sized typed storage | [Allocate using a runtime size](05-arenas-and-ownership.md#allocate-using-a-size-decided-at-runtime) |
 | Source modules and public exports | [Local modules](08-local-modules.md) |
 | Standard streams and file I/O | [I/O and recoverable errors](04-io-and-errors.md) |
-| Growable byte buffers (not general typed collections) | [Reuse a growable buffer](05-arenas-and-ownership.md#reuse-a-growable-buffer) |
+| Growable typed arrays (`array_push`, `array_pop`, `array_capacity`) | [Grow a typed array](05-arenas-and-ownership.md#grow-a-typed-array) |
+| Growable byte buffers | [Reuse a growable buffer](05-arenas-and-ownership.md#reuse-a-growable-buffer) |
 
 The checklist also covers capabilities beyond the comparison matrix:
 ordinary and recursive calls, comments, scoping, short-circuit logic, byte
@@ -81,7 +82,7 @@ their priorities; this book will teach them when implemented.
 | Missing capability | What you can use today |
 | --- | --- |
 | First-class transferable arena owners | [Caller-provided capabilities](05-arenas-and-ownership.md#let-a-function-allocate-in-the-callers-arena) and constrained nested relocation |
-| Growable typed collections, general type generics, maps and sets | [Fixed arrays](03-functions-and-data.md#understand-fixed-size-arrays) and runtime-sized arena allocations; implement small lookup algorithms yourself |
+| General type generics, maps and sets | [Fixed arrays](03-functions-and-data.md#understand-fixed-size-arrays) and runtime-sized arena allocations; implement small lookup algorithms yourself |
 | Expanded filesystem, time, networking and serialization APIs | [Existing file and stream operations](04-io-and-errors.md#read-and-write-an-entire-file) |
 | Public foreign C calls | [Generated C99](07-c99-and-debugging.md#look-behind-a-native-executable) for inspection only |
 | Built-in concurrency or thread APIs | Sequential code and loops |
