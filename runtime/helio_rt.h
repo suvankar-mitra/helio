@@ -51,6 +51,7 @@ typedef struct HArenaChunk {
 
 struct HArena {
     struct HArena *outer;
+    struct HArena *newer;
     HArenaChunk *chunks;
     /* A consumed arena forwards future buffer growth to its new owner. */
     struct HArena *forward;
@@ -103,7 +104,8 @@ static inline void h_fail(const char *message) {
 static inline HArena *h_arena_init(void) {
     HArena *arena = malloc(sizeof(*arena));
     if (!arena) h_fail("out of memory");
-    *arena = (HArena){h_arenas, NULL, NULL, NULL};
+    *arena = (HArena){.outer = h_arenas};
+    if (h_arenas) h_arenas->newer = arena;
     h_arenas = arena;
     return arena;
 }
@@ -117,10 +119,24 @@ static inline void h_arena_reset(HArena *arena) {
     }
 }
 
+static inline HArena *h_arena_take(HArena **slot) {
+    HArena *owner = *slot;
+    *slot = NULL;
+    return owner;
+}
+
+/* Creation order is independent of lexical nesting and ownership transfers. */
+static inline void h_arena_unlink(HArena *arena) {
+    if (arena->newer) arena->newer->outer = arena->outer;
+    else h_arenas = arena->outer;
+    if (arena->outer) arena->outer->newer = arena->newer;
+    arena->outer = arena->newer = NULL;
+}
+
 static inline void h_arena_destroy(HArena *arena) {
-    if (arena != h_arenas) h_fail("internal error: arena teardown out of order");
+    if (!arena) return;
+    h_arena_unlink(arena);
     h_arena_reset(arena);
-    h_arenas = arena->outer;
     while (arena->relocated) {
         HArena *relocated = arena->relocated;
         arena->relocated = relocated->relocated;
@@ -132,8 +148,7 @@ static inline void h_arena_destroy(HArena *arena) {
 /* Promote an active inner arena into its enclosing owner. Chunks are linked,
    never copied, so existing owned handles and views keep stable addresses. */
 static inline void h_arena_relocate(HArena *source, HArena *destination) {
-    if (!source || !destination || source == destination || source != h_arenas ||
-        source->outer != destination)
+    if (!source || !destination || source == destination || source->forward || destination->forward)
         h_fail("invalid arena relocation");
     if (source->chunks) {
         HArenaChunk *tail = source->chunks;
@@ -147,7 +162,7 @@ static inline void h_arena_relocate(HArena *source, HArena *destination) {
     tail->relocated = destination->relocated;
     destination->relocated = source;
     source->forward = destination;
-    h_arenas = destination;
+    h_arena_unlink(source);
 }
 
 // malloc aligns the chunk base for C99 object types. alignment is an

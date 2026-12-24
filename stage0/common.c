@@ -103,6 +103,7 @@ void init_program(Program *p) {
         p->primitives[i] = (Type){.kind = i, .name = {name, strlen(name), 0, 0, NULL}, .declared = true};
     }
     p->arena_type = (Type){.kind = T_ARENA, .name = {"arena", 5, 0, 0, NULL}, .declared = true};
+    p->owner_type = (Type){.kind = T_OWNER, .name = {"arena_owner", 11, 0, 0, NULL}, .declared = true};
     /* `buffer` is an opaque builtin element type. Its owned handle is HView
        at the C boundary; mutable state itself lives in the arena. */
     Type *buffer = allocate(sizeof(*buffer));
@@ -122,6 +123,7 @@ void init_program(Program *p) {
 }
 
 Type *named_type(Program *p, Span name) {
+    if (same(p->owner_type.name, name)) return &p->owner_type;
     if (same(p->arena_type.name, name)) return &p->arena_type;
     for (int i = T_VOID; i <= T_STRING; i++)
         if (same(p->primitives[i].name, name)) return &p->primitives[i];
@@ -241,10 +243,18 @@ bool type_is_scoped(const Type *type) {
 }
 
 bool type_is_move_only(const Type *type) {
-    return type->kind == T_OWNED || type->owned_payload;
+    return type->owner_field || type->kind == T_OWNER || type->kind == T_OWNED || type->owned_payload;
+}
+
+bool type_forbids_copy(const Type *type) {
+    return type_is_scoped(type) || type->kind == T_OWNER || type->owner_field;
 }
 
 Type *tagged_type(Program *program, Type *element, Type *failure, Span span) {
+    if (element->kind == T_ARENA || (failure && failure->kind == T_ARENA))
+        error(program, span, "arena capability cannot be a tagged payload");
+    if (element->kind == T_OWNER || (failure && failure->kind == T_OWNER))
+        error(program, span, "arena owner cannot be a tagged payload");
     TypeKind kind = failure ? T_RESULT : T_OPTION;
     for (Type *type = program->types; type; type = type->next)
         if (type->kind == kind && type->element == element && type->failure == failure) return type;

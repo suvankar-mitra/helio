@@ -25,7 +25,7 @@ enum {
 typedef struct { int kind; Span span; } Token;
 
 typedef enum {
-    T_VOID, T_INT, T_FLOAT, T_BOOL, T_STRING, T_ARRAY, T_STRUCT, T_ARENA, T_OWNED, T_VIEW, T_OPTION, T_RESULT
+    T_VOID, T_INT, T_FLOAT, T_BOOL, T_STRING, T_ARRAY, T_STRUCT, T_ARENA, T_OWNED, T_VIEW, T_OPTION, T_RESULT, T_OWNER
 } TypeKind;
 typedef struct Type Type;
 typedef struct Field Field;
@@ -40,10 +40,10 @@ struct Type {
     Span name;
     Type *element, *failure;
     int64_t length;
-    Field *fields;
+    Field *fields, *owner_field;
     Type *next;
     int order;
-    bool declared, scoped_payload, owned_payload;
+    bool declared, scoped_payload, owned_payload, contains_text;
     bool public;
     Module *module;
 #ifdef HELIO_HOSTED
@@ -56,7 +56,7 @@ struct Field {
     Field *next;
     Node *default_value;
     size_t param_index;
-    /* Reserved for compiler-internal provenance relations. */
+    /* Arena parameter or owner field associated with this handle. */
     Span lifetime_name;
     Field *lifetime;
 #ifdef HELIO_HOSTED
@@ -75,7 +75,7 @@ typedef struct Function Function;
 struct Node {
     NodeKind kind;
     Span span;
-    Node *a, *b, *c, *next;
+    Node *a, *b, *c, *next, *parent;
     Type *type, *annotation;
     Symbol *symbol;
     Function *function;
@@ -99,6 +99,7 @@ struct Symbol {
     int64_t scope_depth, origin_depth;
     Symbol *arena;
     bool moved;
+    Symbol *borrow_source;
 #ifdef HELIO_HOSTED
     int64_t check_handle;
 #endif
@@ -142,7 +143,7 @@ typedef struct {
     const char *cursor;
     int line, col;
     Token current, previous;
-    Type primitives[5], arena_type, *buffer_type, *types;
+    Type primitives[5], arena_type, owner_type, *buffer_type, *types;
     Function *functions, *entry;
     unsigned type_id, symbol_id, temp_id;
     int order, depth;
@@ -166,6 +167,7 @@ Type *array_type(Program *program, Type *element, int64_t length);
 Type *scoped_type(Program *program, TypeKind kind, Type *element);
 Type *tagged_type(Program *program, Type *element, Type *failure, Span span);
 bool type_is_scoped(const Type *type);
+bool type_forbids_copy(const Type *type);
 bool type_is_move_only(const Type *type);
 Field *find_field(Type *type, Span name);
 Function *find_function(Program *program, Span name);

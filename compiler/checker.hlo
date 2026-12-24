@@ -156,7 +156,7 @@ func check_memory_call(node: int, allocates: bool, context: CheckContext) -> int
     compiler_check_set_origin(node, compiler_check_origin(first));
     if allocates {
         val element = compiler_check_type_kind(last);
-        if element == 0 || compiler_check_is_scoped(last) { compiler_check_error(third, "buffer element must be a value type"); }
+        if element == 0 || compiler_check_is_move_only(last) || compiler_check_is_scoped(last) { compiler_check_error(third, "buffer element must be a value type"); }
         return compiler_check_scoped_type(8, last);
     }
     check_require_type(third, last, integer);
@@ -242,7 +242,7 @@ func check_call(node: int, context: CheckContext) -> int {
             }
         } else {
             check_require_type(expression, actual, expected);
-            if !buffer_borrow(name) { check_move(expression, actual, context); }
+            if !compiler_check_native(target) || !buffer_borrow(name) { check_move(expression, actual, context); }
         }
         compiler_check_bind_argument(node, parameter, argument);
         argument = compiler_check_child(argument, 3);
@@ -268,9 +268,6 @@ func check_call(node: int, context: CheckContext) -> int {
     // The host interns a copy of an open-array template for this type tuple.
     val specialized = compiler_check_specialize_call(node);
     compiler_check_call_provenance(node);
-    if name == "buffer_new" || name == "buffer_with_capacity" {
-        compiler_check_set_origin(node, compiler_check_origin(compiler_check_child(node, 0)));
-    }
     if name == "text_slice" {
         val source = compiler_check_child(node, 0);
         compiler_check_set_provenance(node, source);
@@ -299,7 +296,7 @@ func check_array_literal(node: int, context: CheckContext) -> int {
     if compiler_check_type_kind(element) == 0 {
         compiler_check_error(first, "array element cannot be void");
     }
-    if compiler_check_is_scoped(element) {
+    if compiler_check_is_move_only(element) || compiler_check_is_scoped(element) {
         compiler_check_error(first, "array element cannot be a scoped value");
     }
     var length = 1;
@@ -337,6 +334,7 @@ func check_struct_literal(node: int, context: CheckContext) -> int {
         }
         val initializer = compiler_check_child(item, 0);
         check_require_type(initializer, check_value(initializer, context), compiler_check_field_type(field));
+        check_move(initializer, compiler_check_field_type(field), context);
         item = compiler_check_child(item, 3);
     }
     var field = compiler_check_fields(type);
@@ -381,7 +379,7 @@ func check_assignment(node: int, context: CheckContext) -> int {
     // Temporary strings share the same escape rule as scoped handles even
     // though their public type remains `string`.
     check_escape(right, compiler_check_binding_depth(root, false));
-    if compiler_check_is_scoped(target) {
+    if compiler_check_is_move_only(target) || compiler_check_is_scoped(target) {
         check_move(right, actual, context);
         if compiler_check_is_move_only(target) {
             if compiler_check_moved(root) { compiler_check_error(node, "cannot move an owned handle into itself"); }
@@ -524,8 +522,9 @@ func check_value_type(node: int, context: CheckContext) -> int {
         if type == 0 && compiler_check_math_constant(node) { return compiler_check_primitive(2); }
         if type == 0 { compiler_check_error(node, "undefined binding '" + compiler_check_text(node) + "'"); }
         if compiler_check_moved(node) {
-            val moved_kind = if compiler_check_type_kind(type) == 7 { "arena owner"; }
-                else if compiler_check_type_kind(type) == 8 { "owned handle"; } else { "tagged value"; };
+            val moved_kind = if compiler_check_type_kind(type) == 7 || compiler_check_type_kind(type) == 12 { "arena owner"; }
+                else if compiler_check_type_kind(type) == 8 { "owned handle"; }
+                else if compiler_check_type_kind(type) == 6 { "owner struct"; } else { "tagged value"; };
             compiler_check_error(node, "use of moved " + moved_kind + " '" + compiler_check_text(node) + "'");
         }
         compiler_check_set_origin(node, compiler_check_binding_depth(node, true));
@@ -679,6 +678,10 @@ func check_statement(node: int, context: CheckContext, boundary: int) {
     if kind == "block" {
         check_block(node, false, context);
     } else if kind == "arena" {
+        val owner = compiler_check_child(node, 1);
+        if owner != 0 && compiler_check_type_kind(check_value(owner, context)) != 12 {
+            compiler_check_error(owner, "expected arena_owner");
+        }
         val scope = compiler_check_scope();
         val inner = check_inner(context);
         check_declare(compiler_check_bind_span(node), compiler_check_scoped_type(7, 0), false, node, scope);

@@ -392,7 +392,8 @@ func parse_statement(source: string) -> int {
     if parse_at("{") { return parse_block(source); }
     if parse_accept(source, "arena") {
         val result = parse_node("arena", parse_expect(source, "identifier"));
-        compiler_node_children(result.id, parse_block(source), 0, 0);
+        val owner = if parse_accept(source, "in") { parse_node("name", parse_expect(source, "identifier")).id; } else { 0; };
+        compiler_node_children(result.id, parse_block(source), owner, 0);
         return result.id;
     }
     if parse_at("val") || parse_at("var") {
@@ -490,10 +491,11 @@ func parse_fields(source: string, closing: string, structure: bool) -> int {
             parse_error(name, "length-independent arrays are only allowed in function parameters");
         }
         if compiler_type_is_void(field_type) { parse_error(name, label + " cannot be void"); }
-        if structure && compiler_parse_is_scoped(field_type) {
-            parse_error(name, "field cannot be a scoped value");
-        }
         val field = compiler_field(name.start, name.width, field_type);
+        if structure && parse_accept(source, "in") {
+            val owner = parse_expect(source, "identifier");
+            compiler_field_lifetime(field, owner.start, owner.width);
+        }
         if !structure && parse_accept(source, "=") {
             compiler_field_default(field, parse_expression(source, 1).id);
         }

@@ -39,7 +39,7 @@ func emit_type(kind: int, name: string, id: int) -> string {
     if kind == 3 { return "bool"; }
     if kind == 4 { return "HString"; }
     if kind == 5 { return "h_array_" + compiler_int_text(id); }
-    if kind == 7 { return "HArena *"; }
+    if kind == 7 || kind == 12 { return "HArena *"; }
     if kind == 8 || kind == 9 { return "HView"; }
     if kind == 10 || kind == 11 { return "h_tagged_" + compiler_int_text(id); }
     "h_t_" + name + "_" + compiler_int_text(id);

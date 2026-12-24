@@ -57,7 +57,7 @@
     },
     {
       "name": "support.type.primitive.helio",
-      "match": "\\b(?:int|float|bool|string|void)\\b"
+      "match": "\\b(?:int|float|bool|string|void|arena_owner)\\b"
     },
     {
       "name": "support.type.buffer.helio",
@@ -78,7 +78,7 @@
     },
     {
       "name": "support.function.builtin.helio",
-      "match": "\\b(?:print|println|read_file|write_file|arg_count|arg_at|exit_code|alloc|slice|array_push|array_pop|array_capacity)\\b(?=[ \\t]*\\()"
+      "match": "\\b(?:print|println|read_file|write_file|arg_count|arg_at|exit_code|arena_new|arena_destroy|alloc|slice|array_push|array_pop|array_capacity)\\b(?=[ \\t]*\\()"
     },
     { "include": "#match-arm" },
     {

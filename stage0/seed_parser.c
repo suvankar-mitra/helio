@@ -163,7 +163,7 @@ static Type *parse_type(Program *p) {
         if (option || result) {
             if (element->kind == T_VOID || (failure && failure->kind == T_VOID))
                 error(p, name, "tagged payload cannot be void");
-        } else if (element->kind == T_VOID || type_is_scoped(element)) {
+        } else if (element->kind == T_VOID || type_forbids_copy(element)) {
             error(p, name, "buffer element must be a value type");
         }
         expect(p, ']');
@@ -175,7 +175,7 @@ static Type *parse_type(Program *p) {
     enter(p);
     Type *element = parse_type(p);
     if (element->kind == T_VOID) error(p, opener, "array element cannot be void");
-    if (type_is_scoped(element)) error(p, opener, "array element cannot be a scoped value");
+    if (type_forbids_copy(element)) error(p, opener, "array element cannot be a scoped value");
     /* A missing length denotes a parameter-only specialization slot. */
     if (accept(p, ']')) {
         p->depth--;
@@ -438,6 +438,7 @@ static Node *statement(Program *p) {
     case ARENA:
         advance(p);
         result = node(N_ARENA, expect(p, ID));
+        if (accept(p, IN)) result->b = node(N_NAME, expect(p, ID));
         result->a = block(p);
         return result;
     case VAL: case VAR:
@@ -529,9 +530,9 @@ static Field *fields(Program *p, int closing, bool structure) {
         if (type->kind == T_VOID) error(p, name, "%s cannot be void", structure ? "field" : "parameter");
         if (structure && type->kind == T_ARRAY && type->length == 0)
             error(p, name, "length-independent arrays are only allowed in function parameters");
-        if (structure && type_is_scoped(type)) error(p, name, "field cannot be a scoped value");
         Field *field = allocate(sizeof(*field));
         *field = (Field){.name = name, .type = type};
+        if (structure && accept(p, IN)) field->lifetime_name = expect(p, ID);
         if (!structure && accept(p, '=')) field->default_value = expression(p, 1);
         *tail = field;
         tail = &field->next;

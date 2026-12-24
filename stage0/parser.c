@@ -113,7 +113,7 @@ bool h_compiler_type_is_void(int64_t id) {
 }
 
 bool h_compiler_parse_is_scoped(int64_t id) {
-    return type_is_scoped(record(id, HANDLE_TYPE));
+    return type_forbids_copy(record(id, HANDLE_TYPE));
 }
 bool h_compiler_parse_is_open_array(int64_t id) {
     Type *type = record(id, HANDLE_TYPE);

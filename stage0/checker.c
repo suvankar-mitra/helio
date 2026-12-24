@@ -13,6 +13,121 @@ typedef struct {
     unsigned expression_depth;
 } Check;
 
+// Resolve owner fields before checking any uses, including forward references.
+static void resolve_owner_fields(Program *p) {
+    for (Type *t = p->types; t; t = t->next) {
+        for (Field *f = t->fields; f; f = f->next) {
+            if (f->type->kind != T_OWNER) continue;
+            if (t->owner_field) error(p, f->name, "struct can have only one arena owner");
+            t->owner_field = f;
+        }
+    }
+    for (Type *t = p->types; t; t = t->next) {
+        if ((t->element && t->element->owner_field) || (t->failure && t->failure->owner_field))
+            error(p, t->name.data ? t->name : t->element->name, "owner struct cannot be a container element");
+        for (Field *f = t->fields; f; f = f->next) {
+            if (f->type->owner_field) error(p, f->name, "owner structs cannot be nested");
+            if (!f->lifetime_name.data) {
+                if (type_is_scoped(f->type)) error(p, f->name, "field cannot be a scoped value");
+                continue;
+            }
+            if (f->type->kind != T_OWNED && f->type->kind != T_VIEW)
+                error(p, f->name, "only owned and view fields may use an in clause");
+            if (!t->owner_field || !same(f->lifetime_name, t->owner_field->name))
+                error(p, f->lifetime_name, "field association must name an arena_owner field");
+            f->lifetime = t->owner_field;
+        }
+    }
+}
+
+static void link_parents(Node *node, Node *parent) {
+    for (; node; node = node->next) {
+        node->parent = parent;
+        link_parents(node->a, node);
+        link_parents(node->b, node);
+        link_parents(node->c, node);
+    }
+}
+
+// The direct return consumes the owner and ends the borrow atomically.
+static bool returning_owner(Node *name) {
+    Node *init = name->parent;
+    if (!init || init->kind != N_INIT) return false;
+    Node *literal = init->parent;
+    return literal && literal->kind == N_STRUCT && literal->annotation->owner_field &&
+           same(init->span, literal->annotation->owner_field->name) &&
+           literal->parent && literal->parent->kind == N_RETURN;
+}
+
+static void check_owner_literal(Program *p, Node *node, Type *type) {
+    Node *owner = NULL;
+    for (Node *item = node->a; item; item = item->next)
+        if (same(item->span, type->owner_field->name)) owner = item->a;
+    for (Node *item = node->a; item; item = item->next) {
+        Field *field = find_field(type, item->span);
+        Node *value = item->a;
+        if (field->lifetime) {
+            if (!owner || owner->kind != N_NAME || !value->arena ||
+                value->arena->borrow_source != owner->symbol)
+                error(p, value->span, "field does not belong to the supplied arena owner");
+        } else if (value->origin_depth) {
+            error(p, value->span, "scoped value would escape its arena");
+        }
+    }
+}
+
+static void check_owner_projection(Program *p, Node *field, Type *type) {
+    if (field->a->kind != N_NAME)
+        error(p, field->span, "bind the owner struct before accessing its fields");
+    if (type->kind == T_OWNER)
+        error(p, field->span, "cannot extract an arena owner from its struct");
+    if (!type_is_scoped(type)) return;
+    Node *use = field->parent;
+    if (use && use->a == field) {
+        if (type->element != p->buffer_type &&
+            (use->kind == N_INDEX || (use->kind == N_FIELD && is(use->span, "len")))) return;
+        if (use->kind == N_CALL && use->function && use->function->native &&
+            (is(use->span, "array_capacity") || is(use->span, "buffer_len") ||
+             is(use->span, "buffer_capacity") || is(use->span, "buffer_string"))) return;
+    }
+    error(p, field->span, "cannot extract an arena-backed field from its owner struct");
+}
+
+static void finish_value(Program *p, Node *node, Type *type) {
+    node->type = type;
+    if (node->kind == N_STRUCT && type->owner_field) check_owner_literal(p, node, type);
+    if (node->kind == N_FIELD && node->a->type->owner_field)
+        check_owner_projection(p, node, type);
+    if (node->kind == N_ASSIGN) {
+        Node *root = node->a;
+        while (root->kind == N_INDEX || root->kind == N_FIELD) root = root->a;
+        if (root->type->owner_field && root != node->a)
+            error(p, node->span, "replace the whole owner struct instead of a field");
+        // A mutable handle may have different origins on different paths.
+        if (root == node->a && type_is_scoped(root->type) && root->symbol->arena != node->b->arena)
+            root->symbol->arena = NULL;
+    }
+    // Index evaluation runs after the handle was read. It must not transfer
+    // or replace the struct that keeps that storage alive.
+    if (node->kind == N_NAME && type->owner_field &&
+        (!node->parent || node->parent->kind != N_FIELD)) {
+        for (Node *child = node; child->parent; child = child->parent) {
+            Node *index = child->parent;
+            if (index->kind == N_INDEX && index->b == child && index->a->kind == N_FIELD &&
+                index->a->a->symbol == node->symbol)
+                error(p, node->span, "cannot move an owner struct during indexing");
+        }
+    }
+}
+
+
+static void check_owner_access(Check *ctx, Node *node) {
+    if (!node->symbol || node->symbol->type->kind != T_OWNER) return;
+    for (Symbol *s = ctx->scope; s; s = s->next)
+        if (s->borrow_source == node->symbol && !returning_owner(node))
+            error(ctx->program, node->span, "arena owner is borrowed");
+}
+
 typedef struct {
     const char *name, *native;
     TypeKind result;
@@ -213,6 +328,8 @@ void install_builtins(Program *p) {
     Type *integer = primitive(p, T_INT);
     Type *string = primitive(p, T_STRING);
     Type *arena = &p->arena_type;
+    install_typed_builtin(p, "arena_new", "h_arena_init", &p->owner_type, 0, NULL);
+    install_typed_builtin(p, "arena_destroy", "h_arena_destroy", primitive(p, T_VOID), 1, (Type *[]){&p->owner_type});
     Type *owned_buffer = scoped_type(p, T_OWNED, p->buffer_type);
     Type *floating = primitive(p, T_FLOAT);
     Type *option_int = tagged_type(p, integer, NULL, (Span){.data = "text_byte", .len = 9});
@@ -590,7 +707,7 @@ int64_t h_compiler_check_type(int64_t handle, bool annotation) {
 
 void h_compiler_check_set_type(int64_t handle, int64_t type) {
     Node *node = check_record(handle, HANDLE_NODE);
-    node->type = check_record(type, HANDLE_TYPE);
+    finish_value(current_check()->program, node, check_record(type, HANDLE_TYPE));
 }
 
 int64_t h_compiler_check_type_kind(int64_t handle) {
@@ -675,6 +792,7 @@ void h_compiler_check_restore_moves(HString bits, bool merge) {
 int64_t h_compiler_check_binding(int64_t handle) {
     Node *node = check_record(handle, HANDLE_NODE);
     node->symbol = lookup(current_check()->scope, NULL, node->span);
+    check_owner_access(current_check(), node);
     if (node->symbol) node->arena = node->symbol->arena;
     return node->symbol ? type_id(node->symbol->type) : 0;
 }
@@ -709,6 +827,7 @@ void h_compiler_check_relocate(int64_t source_handle, int64_t destination_handle
     Node *source = check_record(source_handle, HANDLE_NODE);
     Node *destination = check_record(destination_handle, HANDLE_NODE);
     Symbol *from = source->symbol, *to = destination->symbol;
+    if (from->borrow_source) error(current_check()->program, source->span, "cannot relocate a borrowed arena");
     if (from == to || from->scope_depth != to->scope_depth + 1)
         error(current_check()->program, source->span, "relocation destination must be the enclosing arena");
     for (Symbol *symbol = current_check()->scope; symbol; symbol = symbol->next) {
@@ -734,12 +853,13 @@ void h_compiler_check_call_provenance(int64_t call_handle) {
     Node *argument = bound_argument(call, call->function->result_lifetime);
     if (!argument) h_fail("internal error: missing arena argument");
     call->arena = argument->arena;
+    call->origin_depth = argument->origin_depth;
 }
 void h_compiler_check_return_arena(int64_t expression_handle, int64_t function_handle) {
     Node *expression = check_record(expression_handle, HANDLE_NODE);
     Function *function = check_record(function_handle, HANDLE_FUNCTION);
     Symbol *wanted = function->result_lifetime ?
-        lookup(current_check()->scope, NULL, function->result_lifetime->name) : NULL;
+        lookup(function->symbols, NULL, function->result_lifetime->name) : NULL;
     if (!wanted || expression->arena != wanted->arena)
         error(current_check()->program, expression->span,
               "returned value is not valid for the declared arena '%.*s'",
@@ -894,6 +1014,7 @@ void h_compiler_check_declare(int64_t handle, int64_t type, bool mutable, int64_
     ctx->scope = symbol;
     if (owner) {
         Node *node = check_record(owner, HANDLE_NODE);
+        if (node->kind == N_ARENA && node->b) symbol->borrow_source = node->b->symbol;
         node->symbol = symbol;
     }
 }
@@ -1115,7 +1236,7 @@ static Type *memory_call(Check *ctx, Node *node, bool allocates) {
     node->origin_depth = first->origin_depth;
     node->arena = first->arena;
     if (allocates) {
-        if (last->kind == T_VOID || type_is_scoped(last))
+        if (last->kind == T_VOID || type_forbids_copy(last))
             error(p, third->span, "buffer element must be a value type");
         return scoped_type(p, T_OWNED, last);
     }
@@ -1135,6 +1256,7 @@ static Type *relocate_call(Check *ctx, Node *node) {
         source->kind != N_NAME || destination->kind != N_NAME)
         error(p, node->span, "relocate expects two lexical arena names");
     Symbol *from = source->symbol, *to = destination->symbol;
+    if (from->borrow_source) error(p, source->span, "cannot relocate a borrowed arena");
     if (from == to || from->scope_depth != to->scope_depth + 1)
         error(p, node->span, "relocation destination must be the enclosing arena");
     for (Symbol *symbol = ctx->scope; symbol; symbol = symbol->next) {
@@ -1230,10 +1352,11 @@ static Type *call(Check *ctx, Node *node) {
     }
     target = seed_specialize(ctx, node, target);
     node->function = target;
-    if (target->result_lifetime)
-        node->arena = bound_argument(node, target->result_lifetime)->arena;
-    if (is(node->span, "buffer_new") || is(node->span, "buffer_with_capacity"))
-        node->origin_depth = bound_argument(node, target->result_lifetime)->origin_depth;
+    if (target->result_lifetime) {
+        Node *arena = bound_argument(node, target->result_lifetime);
+        node->arena = arena->arena;
+        node->origin_depth = arena->origin_depth;
+    }
     if (is(node->span, "text_slice")) {
         node->arena = node->arguments[0]->arena;
         node->origin_depth = node->arguments[0]->origin_depth;
@@ -1247,7 +1370,7 @@ static Type *aggregate(Check *ctx, Node *node) {
         if (!node->a) error(p, node->span, "empty array literals are unsupported");
         Type *element = value(ctx, node->a);
         if (element->kind == T_VOID) error(p, node->a->span, "array element cannot be void");
-        if (type_is_scoped(element)) error(p, node->a->span, "array element cannot be a scoped value");
+        if (type_forbids_copy(element)) error(p, node->a->span, "array element cannot be a scoped value");
         int64_t length = 1;
         for (Node *item = node->a->next; item; item = item->next) {
             require_type(ctx, item->span, value(ctx, item), element);
@@ -1265,6 +1388,7 @@ static Type *aggregate(Check *ctx, Node *node) {
         for (Node *previous = node->a; previous != item; previous = previous->next)
             if (same(previous->span, item->span)) error(p, item->span, "duplicate field initializer");
         require_type(ctx, item->a->span, value(ctx, item->a), field->type);
+        move_value(ctx, item->a, field->type);
     }
     for (Field *field = type->fields; field; field = field->next) {
         bool found = false;
@@ -1302,6 +1426,7 @@ static Type *value(Check *ctx, Node *node) {
         break;
     case N_NAME:
         node->symbol = lookup(ctx->scope, NULL, node->span);
+        check_owner_access(ctx, node);
         if (!node->symbol && math_constant(p, node->span)) {
             type = primitive(p, T_FLOAT);
             break;
@@ -1310,7 +1435,8 @@ static Type *value(Check *ctx, Node *node) {
             error(p, node->span, "undefined binding '%.*s'", (int)node->span.len, node->span.data);
         if (node->symbol->moved)
             error(p, node->span, "use of moved %s '%.*s'",
-                  node->symbol->type->kind == T_ARENA ? "arena owner" :
+                  (node->symbol->type->kind == T_ARENA || node->symbol->type->kind == T_OWNER) ? "arena owner" :
+                  node->symbol->type->owner_field ? "owner struct" :
                   node->symbol->type->kind == T_OWNED ? "owned handle" : "tagged value",
                   (int)node->span.len, node->span.data);
         node->origin_depth = node->symbol->origin_depth;
@@ -1403,7 +1529,7 @@ static Type *value(Check *ctx, Node *node) {
         require_type(ctx, node->span, actual, target);
         check_escape(ctx, node->b, root->scope_depth);
         type = target;
-        if (type_is_scoped(target)) {
+        if (type_forbids_copy(target)) {
             move_value(ctx, node->b, actual);
             if (type_is_move_only(target)) {
                 if (root->moved) error(p, node->span, "cannot move an owned handle into itself");
@@ -1418,7 +1544,8 @@ static Type *value(Check *ctx, Node *node) {
         h_fail("internal error: expected value");
     }
     ctx->expression_depth--;
-    return node->type = type;
+    finish_value(p, node, type);
+    return type;
 }
 
 static void statement(Check *ctx, Node *node) {
@@ -1439,7 +1566,10 @@ static void statement(Check *ctx, Node *node) {
         Check inner = *ctx;
         inner.scope_depth++;
         inner.boundary = inner.scope;
+        if (node->b && value(ctx, node->b)->kind != T_OWNER)
+            error(p, node->b->span, "expected arena_owner");
         node->symbol = bind(&inner, node->span, &p->arena_type, false);
+        if (node->b) node->symbol->borrow_source = node->b->symbol;
         node->symbol->origin_depth = inner.scope_depth;
         block_type(&inner, node->a, true, false);
         node->stops = node->a->stops;
@@ -1487,7 +1617,7 @@ static void statement(Check *ctx, Node *node) {
         Type *actual = node->a ? value(ctx, node->a) : primitive(p, T_VOID);
         if (node->a) {
             if (ctx->function->result_lifetime) {
-                Symbol *wanted = lookup(ctx->scope, NULL, ctx->function->result_lifetime->name);
+                Symbol *wanted = lookup(ctx->function->symbols, NULL, ctx->function->result_lifetime->name);
                 if (node->a->arena != wanted->arena)
                     error(p, node->a->span, "returned value is not valid for the declared arena '%.*s'",
                           (int)ctx->function->result_lifetime->name.len,
@@ -1516,6 +1646,10 @@ static void order_type(Program *p, Type *type, unsigned depth) {
         if (type->failure) order_type(p, type->failure, depth + 1);
     }
     else for (Field *field = type->fields; field; field = field->next) order_type(p, field->type, depth + 1);
+    if (type->element) type->contains_text = type->element->contains_text;
+    if (type->failure) type->contains_text |= type->failure->contains_text;
+    for (Field *field = type->fields; field; field = field->next)
+        type->contains_text |= field->type->contains_text;
     type->order = ++p->order;
 }
 
@@ -1599,6 +1733,7 @@ void check(Program *p) {
     for (Type *type = p->types; type; type = type->next)
         if (!type->declared) error(p, type->name, "undefined type '%.*s'", (int)type->name.len, type->name.data);
 
+    resolve_owner_fields(p);
     // Validate defaults once in an empty scope before any body can use them.
     for (Function *function = p->functions; function; function = function->next) {
         if (is(function->name, "main") && function->module && function->module != module_for_source(p, &p->input))
@@ -1627,6 +1762,7 @@ void check(Program *p) {
         for (Field *field = function->params; field; field = field->next)
             if (field->type->kind == T_ARRAY && field->type->length == 0) template = true;
         if (template) continue;
+        link_parents(function->body, NULL);
 #ifdef HELIO_HOSTED
         h_f_check_function(host_handle(check_handles(), function, HANDLE_FUNCTION));
 #else
@@ -1653,7 +1789,15 @@ void check(Program *p) {
         }
 #endif
     }
+    primitive(p, T_STRING)->contains_text = true;
     for (Type *type = p->types; type; type = type->next) order_type(p, type, 0);
+    // Reading a text element would copy a pointer that could outlive the owner.
+    for (Type *type = p->types; type; type = type->next) {
+        if (!type->owner_field) continue;
+        for (Field *field = type->fields; field; field = field->next)
+            if (field->lifetime && field->type->element->contains_text)
+                error(p, field->name, "arena-backed field elements cannot contain strings");
+    }
 #ifdef HELIO_HOSTED
     active_check = outer;
 #endif

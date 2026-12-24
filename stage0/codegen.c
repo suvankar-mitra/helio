@@ -51,7 +51,7 @@ static const char *c_type(Type *type) {
     if (type->kind < T_ARRAY) return names[type->kind];
     if (type->kind == T_STRUCT)
         return format("h_t_%.*s_%u", (int)type->name.len, type->name.data, type->id);
-    if (type->kind == T_ARENA) return "HArena *";
+    if (type->kind == T_ARENA || type->kind == T_OWNER) return "HArena *";
     if (type->kind == T_OWNED || type->kind == T_VIEW) return "HView";
     if (type->kind == T_OPTION || type->kind == T_RESULT) return format("h_tagged_%u", type->id);
     return format("h_array_%u", type->id);
@@ -79,7 +79,8 @@ static const char *symbol_name(Symbol *symbol) {
 /* A lexical arena wins.  Otherwise the checker associates temporary text in a
    capability-taking function with the innermost visible arena parameter. */
 static const char *text_arena(Code *code) {
-    if (code->arena) return code->arena->name;
+    for (ArenaScope *a = code->arena; a; a = a->outer)
+        if (a->symbol && a->symbol->type->kind == T_ARENA) return a->name;
     for (Symbol *symbol = code->function->symbols; symbol; symbol = symbol->next)
         if (symbol->type->kind == T_ARENA) return symbol_name(symbol);
     return NULL;
@@ -149,24 +150,52 @@ static const char *freeze(Code *code, Node *node) {
     return save(code, node->type, result);
 }
 
+static bool owns_arena(Type *type) {
+    return type->kind == T_OWNER || type->owner_field;
+}
+
+static const char *owner_slot(Type *type, const char *value) {
+    return type->owner_field ? format("(%s).%s", value, field_name(type->owner_field->name)) : value;
+}
+
 static void discard(Code *code, Node *node) {
+    if (node->type && owns_arena(node->type)) {
+        if (node->kind != N_NAME) line(code, "h_arena_destroy(%s);", owner_slot(node->type, expression(code, node)));
+        return;
+    }
     const char *result = expression(code, node);
     if (result) line(code, "(void)(%s);", result);
 }
 
+static void track_owner(Code *code, const char *name, Symbol *symbol) {
+    ArenaScope *scope = allocate(sizeof(*scope));
+    *scope = (ArenaScope){name, symbol, code->arena};
+    code->arena = scope;
+}
+
 static void block(Code *code, Node *node, const char *result, bool returns) {
+    ArenaScope *boundary = node == code->function->body ? NULL : code->arena;
     for (Node *item = node->a; item; item = item->next) {
         statement(code, item);
-        if (item->stops) return;
+        if (item->stops) {
+            code->arena = boundary;
+            return;
+        }
     }
-    if (!node->b) return;
-    if (node->b->stops || (!result && !returns)) {
-        discard(code, node->b);
-    } else {
-        const char *value = expression(code, node->b);
-        if (returns) line(code, "return %s;", value);
-        else line(code, "%s = %s;", result, value);
+    if (node->b) {
+        if (node->b->stops || (!result && !returns)) {
+            discard(code, node->b);
+        } else {
+            const char *value = expression(code, node->b);
+            if (returns) {
+                if (code->arena) value = save(code, node->b->type, value);
+                teardown(code, NULL);
+                line(code, "return %s;", value);
+            } else line(code, "%s = %s;", result, value);
+        }
     }
+    if (!returns && !node->stops) teardown(code, boundary);
+    code->arena = boundary;
 }
 
 static void conditional(Code *code, Node *node, const char *result) {
@@ -385,14 +414,19 @@ static const char *call(Code *code, Node *node) {
     }
     size_t count = node->function->param_count;
     const char **values = count ? allocate(count * sizeof(*values)) : NULL;
+    ArenaScope *boundary = code->arena;
     for (Node *arg = node->a; arg; arg = arg->next) {
         size_t index = arg->parameter->param_index;
         values[index] = freeze(code, node->arguments[index]);
+        // A later argument may return early before the callee takes ownership.
+        Type *type = node->arguments[index]->type;
+        if (owns_arena(type)) track_owner(code, owner_slot(type, values[index]), NULL);
     }
     for (size_t i = 0; i < count; i++) {
         const char *value = values[i] ? values[i] : freeze(code, node->arguments[i]);
         append(&args, "%s%s", args.len ? ", " : "", value);
     }
+    code->arena = boundary;
     const char *invocation = format("%s(%s)", name, args.data ? args.data : "");
     if (node->type->kind != T_VOID) return save(code, node->type, invocation);
     line(code, "%s;", invocation);
@@ -445,6 +479,13 @@ static const char *expression(Code *code, Node *node) {
     case N_STRING: case N_TEXT: return string_literal(node->span, node->kind == N_STRING);
     case N_INTERPOLATION: return interpolation(code, node);
     case N_NAME:
+        if (node->type->owner_field) {
+            const char *source = symbol_name(node->symbol);
+            const char *moved = save(code, node->type, source);
+            line(code, "%s = NULL;", owner_slot(node->type, source));
+            return moved;
+        }
+        if (node->type->kind == T_OWNER) return format("h_arena_take(&%s)", symbol_name(node->symbol));
         return node->symbol ? symbol_name(node->symbol) : math_constant(code->program, node->span);
     case N_CALL: return call(code, node);
     case N_TAG: return tag_constructor(code, node);
@@ -496,13 +537,19 @@ static const char *expression(Code *code, Node *node) {
         const char *old = NULL;
         if (node->op != '=') old = save(code, node->type, format("*%s", address));
         const char *value = expression(code, node->b);
+        if (owns_arena(node->a->type)) {
+            value = save(code, node->a->type, value);
+            line(code, "h_arena_destroy(%s);", owner_slot(node->a->type, format("*%s", address)));
+        }
         if (old) value = binary(code, node->span, node->op == ADD_EQ ? '+' : '-', node->type, old, value);
         line(code, "*%s = %s;", address, value);
         if (node->type->kind == T_VOID) return NULL;
         return format("*%s", address);
     }
     case N_ARRAY: case N_STRUCT: {
+        ArenaScope *boundary = code->arena;
         const char *result = save(code, node->type, "{0}");
+        if (node->type->owner_field) track_owner(code, owner_slot(node->type, result), NULL);
         unsigned index = 0;
         for (Node *item = node->a; item; item = item->next) {
             if (node->kind == N_ARRAY) {
@@ -513,6 +560,7 @@ static const char *expression(Code *code, Node *node) {
                 line(code, "%s.%s = %s;", result, field_name(item->span), value);
             }
         }
+        code->arena = boundary;
         return result;
     }
     case N_INDEX: {
@@ -526,6 +574,7 @@ static const char *expression(Code *code, Node *node) {
         return result;
     }
     case N_FIELD:
+        if (node->a->type->owner_field) return place(code, node);
         if (node->a->type->kind == T_ARRAY) {
             discard(code, node->a);
             return format("INT64_C(%" PRId64 ")", node->a->type->length);
@@ -564,7 +613,8 @@ static Loop loop_labels(Code *code) {
 
 static void teardown(Code *code, ArenaScope *boundary) {
     for (ArenaScope *arena = code->arena; arena != boundary; arena = arena->outer)
-        if (!arena->symbol->moved) line(code, "h_arena_destroy(%s);", arena->name);
+        if (!arena->symbol || owns_arena(arena->symbol->type) || (!arena->symbol->borrow_source && !arena->symbol->moved))
+            line(code, "h_arena_destroy(%s);", arena->name);
 }
 
 static void loop_body(Code *code, Node *body, Loop *loop) {
@@ -583,7 +633,9 @@ static void statement(Code *code, Node *node) {
     case N_BIND: {
         const char *initial = expression(code, node->a);
         const char *name = symbol_name(node->symbol);
-        line(code, "%s%s %s = %s;", node->mutable ? "" : "const ", c_type(node->symbol->type), name, initial);
+        bool owner = owns_arena(node->symbol->type);
+        if (owner) track_owner(code, owner_slot(node->symbol->type, name), node->symbol);
+        line(code, "%s%s %s = %s;", node->mutable || owner ? "" : "const ", c_type(node->symbol->type), name, initial);
         line(code, "(void)%s;", name);
         break;
     }
@@ -601,7 +653,10 @@ static void statement(Code *code, Node *node) {
         ArenaScope arena = {.name = symbol_name(node->symbol), .symbol = node->symbol, .outer = code->arena};
         line(code, "{");
         code->indent++;
-        line(code, "HArena *%s = h_arena_init();", arena.name);
+        if (node->b) {
+            line(code, "HArena *%s = %s;", arena.name, symbol_name(node->b->symbol));
+            line(code, "(void)%s;", arena.name);
+        } else line(code, "HArena *%s = h_arena_init();", arena.name);
         code->arena = &arena;
         block(code, node->a, NULL, false);
         if (!node->stops) teardown(code, arena.outer);
@@ -712,6 +767,9 @@ void generate(Program *program, Buffer *output) {
         append(&functions, " {\n");
         for (Symbol *symbol = function->symbols; symbol; symbol = symbol->next)
             line(&code, "(void)%s;", symbol_name(symbol));
+        for (Symbol *symbol = function->symbols; symbol; symbol = symbol->next)
+            if (owns_arena(symbol->type))
+                track_owner(&code, owner_slot(symbol->type, symbol_name(symbol)), symbol);
         block(&code, function->body, NULL, function->result->kind != T_VOID);
         append(&functions, "}\n\n");
     }
