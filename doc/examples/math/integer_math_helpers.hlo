@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/math/integer_math_helpers.hlo
+// Behavior: Compute integer bounds, common factors and multiples, and a whole-number square root.
 // Expected output (exit 0):
 // abs: 7
 // min: -4, max: 7

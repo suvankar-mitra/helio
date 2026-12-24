@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/control-flow/half_open_range_loops.hlo
+// Behavior: Print the range from two up to but excluding five, then finish.
 // Expected output (exit 0):
 // 2
 // 3

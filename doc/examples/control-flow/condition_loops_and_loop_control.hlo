@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/control-flow/condition_loops_and_loop_control.hlo
+// Behavior: Skip even numbers and stop the loop when the counter reaches seven.
 // Expected output (exit 0):
 // 1
 // 3

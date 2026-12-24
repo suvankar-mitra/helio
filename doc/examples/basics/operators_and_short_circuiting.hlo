@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/basics/operators_and_short_circuiting.hlo
+// Behavior: Evaluate arithmetic and comparisons, then trace when a logical operator needs its right operand.
 // Expected output (exit 0):
 // total: 17, quotient: 3, remainder: 2
 // float arithmetic: -0.5

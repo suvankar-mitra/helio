@@ -1,8 +1,9 @@
 // Execute: ./helio run doc/examples/memory/arena-relocation.hlo
-// Promote allocations from a completed inner arena into its enclosing owner.
+// Behavior: Promote the inner allocations, extend the buffer and read the retained array.
 // Expected output (exit 0):
 // kept!
 // 9
+
 func main() {
     arena retained {
         var values: owned[int] = alloc(retained, 1, 1);

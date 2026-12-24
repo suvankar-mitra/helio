@@ -1,8 +1,11 @@
-// Run: helio run doc/examples/modules/main.hlo
-// Expected stdout: 6
+// Execute: ./helio run doc/examples/modules/main.hlo
+// Behavior: Run the importing main program to exercise this module's public gcd function and Result struct.
+// Expected stdout:
+// 6
 // 42
 // Expected stderr: (empty)
 // Expected exit status: 0
+
 pub func gcd(a: int, b: int) -> int {
     var left = a;
     var right = b;

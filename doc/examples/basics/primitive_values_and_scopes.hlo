@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/basics/primitive_values_and_scopes.hlo
+// Behavior: Print a shadowed count inside a block and use the original count outside it.
 // Expected output (exit 0):
 // inner count: 1
 // 3 items at rate 12

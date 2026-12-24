@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/functions/explicit_and_final_expression_returns.hlo
+// Behavior: Suppress the zero result for a negative input and print twice the positive input.
 // Expected output (exit 0):
 // 6
 

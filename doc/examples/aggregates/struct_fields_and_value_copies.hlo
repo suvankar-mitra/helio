@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/aggregates/struct_fields_and_value_copies.hlo
+// Behavior: Change one coordinate in a copy and show that the original point stays unchanged.
 // Expected output (exit 0):
 // before: (1, 2)
 // after: (6, 2)

@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/basics/line_and_block_comments.hlo
+// Behavior: Ignore comments in code and print comment markers inside a string literally.
 // Expected output (exit 0):
 // 4
 // // and /* */ are ordinary text inside a string

@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/recoverable-errors/fallible_early_return.hlo
+// Behavior: Propagate missing days and invalid integers early while printing successful values.
 // Expected output (exit 0):
 // day: Tuesday
 // no day

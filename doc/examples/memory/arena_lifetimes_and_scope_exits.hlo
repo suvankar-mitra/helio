@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/memory/arena_lifetimes_and_scope_exits.hlo
+// Behavior: Leave arena scopes through control flow and print the surviving integer results.
 // Expected output (exit 0):
 // 7
 // 2

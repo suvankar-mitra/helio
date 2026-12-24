@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/control-flow/if_statements_and_expressions.hlo
+// Behavior: Classify a temperature and choose advice based on the reading.
 // Expected output (exit 0):
 // cool
 // bring a jacket

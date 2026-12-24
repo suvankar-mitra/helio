@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/math/named_arguments_in_math.hlo
+// Behavior: Call math functions by parameter name and print each result.
 // Expected output (exit 0):
 // gcd(42, 18) = 6
 // lcm(42, 18) = 126

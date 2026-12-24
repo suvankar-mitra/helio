@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/functions/named_and_default_arguments.hlo
+// Behavior: Use default values and trace how named arguments evaluate in source order.
 // Expected output (exit 0):
 // world (3)
 // Helio (2)

@@ -1,4 +1,5 @@
 // Execute without arguments: ./helio run doc/examples/io/streaming_files.hlo
+// Behavior: Report missing paths or copy input line by line, adding a final newline if needed.
 // Expected stderr: Usage: streaming-files INPUT OUTPUT
 // Expected exit status: 2 (intentional failure).
 //

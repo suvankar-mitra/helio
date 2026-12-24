@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/memory/reusable_buffers.hlo
+// Behavior: Build a word, remove its last byte, then clear and reuse the buffer.
 // Expected output (exit 0):
 // Helio
 // 111

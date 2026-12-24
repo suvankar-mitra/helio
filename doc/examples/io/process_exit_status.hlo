@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/io/process_exit_status.hlo
+// Behavior: Return a nonzero status from main or exit immediately when given an argument.
 // Expected stdout:
 // Returning status 3 from main.
 // Expected exit status: 3 (intentional non-zero result).

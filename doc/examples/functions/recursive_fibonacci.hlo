@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/functions/recursive_fibonacci.hlo
+// Behavior: Compute the tenth Fibonacci number through recursive calls.
 // Expected output (exit 0):
 // 55
 

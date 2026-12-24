@@ -1,6 +1,8 @@
 # Helio examples
 
-Run these standalone programs from the repository root after building Helio.
+Run these programs from the repository root after building Helio. Each source
+file starts with a command, a description of the behavior and the expected
+output. For a helper module, the command runs its importing program.
 
 ```sh
 make

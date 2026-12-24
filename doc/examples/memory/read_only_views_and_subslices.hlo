@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/memory/read_only_views_and_subslices.hlo
+// Behavior: Read nested and empty slices and keep reading a view after moving its owner.
 // Expected output (exit 0):
 // middle length: 2
 // last value: 8

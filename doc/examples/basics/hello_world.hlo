@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/basics/hello_world.hlo
+// Behavior: Print a greeting followed by a newline.
 // Expected output (exit 0):
 // Hello, Helio!
 

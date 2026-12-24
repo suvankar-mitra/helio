@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/memory/arena-associated-returns.hlo
+// Behavior: Allocate in the caller's arena and read the third element after the function returns.
 // Expected output (exit 0):
 // 14
 

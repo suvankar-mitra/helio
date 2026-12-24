@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/aggregates/fixed_arrays_and_value_copies.hlo
+// Behavior: Change an array copy and compare its elements with the original.
 // Expected output (exit 0):
 // before: 4, after: 9, length: 3
 // 10

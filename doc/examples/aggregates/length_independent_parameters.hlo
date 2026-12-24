@@ -1,3 +1,9 @@
+// Execute: ./helio run doc/examples/aggregates/length_independent_parameters.hlo
+// Behavior: Sum arrays of three and five integers with the same function.
+// Expected output (exit 0):
+// 6
+// 150
+
 func sum(values: [int]) -> int {
     var total = 0;
     for i in 0..values.len {

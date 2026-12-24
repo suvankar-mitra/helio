@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/memory/arena_allocation_and_owned_moves.hlo
+// Behavior: Evaluate the initializer once, then transfer ownership and update an element.
 // Expected output (exit 0):
 // initializer evaluated
 // length: 3, last: 7

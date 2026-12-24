@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/control-flow/conditional_expression_evaluation.hlo
+// Behavior: Trace which conditions run and which branch supplies the result.
 // Expected output (exit 0):
 // first
 // second

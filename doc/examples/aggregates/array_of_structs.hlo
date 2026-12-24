@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/aggregates/array_of_structs.hlo
+// Behavior: Update the second point and sum both coordinates of every point.
 // Expected output (exit 0):
 // 15
 

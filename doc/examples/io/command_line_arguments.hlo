@@ -1,4 +1,5 @@
 // Execute without arguments: ./helio run doc/examples/io/command_line_arguments.hlo
+// Behavior: Count and list user arguments, preserving spaces and empty strings.
 // Expected output (exit 0):
 // arguments: 0
 //

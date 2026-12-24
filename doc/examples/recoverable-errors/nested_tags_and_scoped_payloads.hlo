@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/recoverable-errors/nested_tags_and_scoped_payloads.hlo
+// Behavior: Distinguish a reading, a missing reading and a sensor error, then access an arena-backed value.
 // Expected output (exit 0):
 // reading: 7
 // no reading

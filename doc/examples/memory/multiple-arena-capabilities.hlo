@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/memory/multiple-arena-capabilities.hlo
+// Behavior: Use separate arenas for scratch space and the two returned values.
 // Expected output (exit 0):
 // 21
 // 21

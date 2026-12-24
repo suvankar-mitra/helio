@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/memory/multiple-arena-aliases.hlo
+// Behavior: Pass the same arena twice and print the returned array's length and last element.
 // Expected output (exit 0):
 // 3
 // 5

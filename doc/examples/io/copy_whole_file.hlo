@@ -1,4 +1,5 @@
 // Execute without arguments: ./helio run doc/examples/io/copy_whole_file.hlo
+// Behavior: Show usage without paths or copy every byte from the input path to the output path.
 // Expected output (exit 0):
 // Usage: copy-whole-file INPUT OUTPUT
 //

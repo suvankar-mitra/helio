@@ -1,4 +1,5 @@
 // Execute: printf 'hello\n' | ./helio run doc/examples/io/standard_streams.hlo
+// Behavior: Echo each input line to stdout and prefix its copy on stderr until input ends.
 // Expected stdout (exit 0):
 // hello
 // Expected stderr:

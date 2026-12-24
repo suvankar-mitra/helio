@@ -99,3 +99,21 @@ printf 'ok - %s canonical reference pages present\n' "$count"
     done
 )
 printf 'ok - relative Markdown links resolve\n'
+
+for example in "$root"/doc/examples/*/*.hlo; do
+    entry=${example#"$root"/}
+    case "$entry" in
+        doc/examples/modules/math_utils.hlo) entry=doc/examples/modules/main.hlo ;;
+    esac
+    if ! awk -v command="./helio run $entry" '
+        !/^\/\// { exit }
+        /^\/\/ Execute/ && index($0, command) { run = 1 }
+        /^\/\/ Behavior: .+/ { behavior = 1 }
+        /^\/\/ Expected (output|stdout|stderr)/ { output = 1 }
+        END { exit !(run && behavior && output) }
+    ' "$example"; then
+        printf "Missing run command, behavior or expected output in %s\n" "$example" >&2
+        exit 1
+    fi
+done
+printf 'ok - example headers document execution, behavior and output\n'

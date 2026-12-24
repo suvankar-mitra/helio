@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/memory/arena-associated-parameters.hlo
+// Behavior: Pass a read-only slice to a function that returns its second element.
 // Expected output (exit 0):
 // 9
 

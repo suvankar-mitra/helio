@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/basics/string_operations_and_interpolation.hlo
+// Behavior: Format an order, compare strings by byte and print escaped characters.
 // Expected output (exit 0):
 // Order: notebook
 // 3 copies of "notebook" at $2.5 each. In stock: true

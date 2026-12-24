@@ -1,4 +1,5 @@
 // Execute: ./helio run doc/examples/math/float_math_and_constants.hlo
+// Behavior: Round and clamp numbers, evaluate powers and trigonometric functions, and check constants.
 // Expected output (exit 0):
 // abs: 2.5, clamp: 1
 // floor: -3, ceiling: -2, round: -3
