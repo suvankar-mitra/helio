@@ -95,14 +95,18 @@ moving on. Priorities may be revised when implementation dependencies emerge.
   and value types parameterized by types, building on existing compile-time
   array-length specialization. Define constraints and specialization limits
   while preserving deterministic C99 emission and ownership rules.
-- [ ] **6. Maps and sets.** Add practical typed associative and membership
+- [ ] **6. Extension functions.** Allow functions declared outside a type to
+  be called with receiver syntax such as `value.transform()`. Support generic
+  receivers and resolve calls at compile time. Define how imports and name
+  conflicts interact with module-qualified calls.
+- [ ] **7. Maps and sets.** Add practical typed associative and membership
   collections, preferably implemented in Helio using the preceding collection
   and generic facilities. Define key equality, hashing, and memory ownership.
-- [ ] **7. Controlled C interoperability.** Design explicit, checked foreign
+- [ ] **8. Controlled C interoperability.** Design explicit, checked foreign
   declarations and C ABI bindings, including clear boundaries for operations
   whose memory safety cannot be verified. Keep C99 portability and avoid
   introducing external dependencies into the core compiler or runtime.
-- [ ] **8. Expanded standard library.** Incrementally supplement existing
+- [ ] **9. Expanded standard library.** Incrementally supplement existing
   math, text, and file I/O with filesystem operations, time, networking, and
   serialization. Prefer Helio implementations where practical, use thin host
   bridges where needed, and preserve structured recoverable errors.

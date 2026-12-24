@@ -8,10 +8,10 @@ implemented and the [release notes](CHANGELOG.md) for recent changes.
 ## Language and standard library direction
 
 The [prioritized feature checklist](doc/features.md#remaining-work-in-priority-order)
-owns the implementation order for remaining language and library work. The
-immediate focus is numeric utilities, scoped temporary text, and practical
-typed collections, followed by more flexible arena ownership, generics,
-associative collections, C interoperability, and library expansion.
+sets the implementation order for remaining language and library work.
+After transferable arena owners and general-purpose generics, extension
+functions are priority #6, followed by maps and sets, controlled C
+interoperability, and standard library expansion.
 
 Preserve the existing structured error model, compile-time safety checks,
 and deterministic arena cleanup rather than introducing exceptions or garbage
