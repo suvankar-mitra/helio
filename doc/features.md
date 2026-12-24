@@ -64,8 +64,13 @@ in suggested implementation order.
   write stderr.
 - [x] **Streaming files.** Open binary files for line-by-line reads or
   incremental writes, then close them explicitly.
-- [ ] **Arena relocation and transferable arena owners.** These require a distinct
-  owner handle and out-of-order-safe teardown; neither is accepted yet.
+- [x] **Nested arena relocation.** `relocate(inner, outer)` promotes an active
+  inner lexical arena into its direct enclosing owner without copying;
+  existing handles, views, and growable buffers remain valid. The source arena
+  is consumed and its teardown responsibility transfers to the destination.
+- [ ] **First-class transferable arena owners.** Permit an arena owner to be
+  stored, passed, and returned independently of a lexical arena block. This
+  still requires a distinct owner-handle type and out-of-order-safe teardown.
 - [ ] **Scoped temporary text.** Provide a way to build text whose storage is
   reclaimed at scope exit. Concatenation and interpolation currently retain
   their allocations until the program exits.

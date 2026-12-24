@@ -4,6 +4,12 @@
 
 Key representations are `HString` (bytes plus length), `HView` (data, length, element size), `HArena`/chunks, `HByteBuffer`, tagged checked-result structs used by fallible builtins, and `HFileStream`. Runtime failure uses `h_fail` and terminates; compile-time errors must instead be diagnosed by the compiler.
 
-`h_allocate` deliberately retains ordinary text allocations until process exit. Arena allocations have lexical cleanup. `HView` bounds checks are a runtime defense in addition to checker rules. Buffers are arena-backed, grow by obtaining arena allocation, and are intentionally not general heap objects.
+`h_allocate` deliberately retains ordinary text allocations until process exit.
+Arena allocations have lexical cleanup. `h_arena_relocate` can promote the
+active inner arena into its direct enclosing arena by linking chunk chains
+without copying. A consumed arena forwards later buffer growth to the
+destination; its record is reclaimed with that destination. `HView` bounds
+checks are a runtime defense in addition to checker rules. Buffers are
+arena-backed and intentionally not general heap objects.
 
 The runtime is a thin implementation boundary, not an independent standard library specification. Public names, types, and failure behavior are documented in [builtins](../reference/builtins/README.md). Keep it C99, dependency-free apart from the C/POSIX facilities already used by the project, and compatible with `-Wall -Wextra -Werror -pedantic`.

@@ -8,7 +8,9 @@ Examples of deliberate lowering choices:
 - String `+` becomes `h_concat`; string comparisons use `h_compare`.
 - Interpolation creates `HString` parts, formats primitives through runtime helpers, and calls `h_interpolate`.
 - Arrays and structs are concrete C values; array-parameter templates are emitted after specialization.
-- Arena blocks call initialization and deterministic destruction; views/owned handles lower to runtime view values.
+- Arena blocks call initialization and deterministic destruction; relocation
+  suppresses the consumed source teardown and emits `h_arena_relocate`.
+  Views/owned handles lower to runtime view values.
 
 The entry wrapper invokes `h_start(argc, argv)`, calls `h_f_main`, and maps an integer result with `h_status`. C output is an implementation artifact, but it is tested under strict C99 warnings. Changes here must preserve deterministic output because bootstrap compares compiler-generated C byte-for-byte across stages. Run `./helio emit-c` for inspection, but test through `make test` and `make bootstrap-check`.
 

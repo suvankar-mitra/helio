@@ -16,5 +16,8 @@ The checker resolves names in lexical scope, creates/checks bindings, tracks mut
 - `break` and `continue` require loop context; function returns must agree with the declared result.
 - A moved `owned[T]` cannot be read again. Views are read-only aliases.
 - Scoped data cannot escape to a shallower target; a scoped function result must name an appropriate `in` arena parameter.
+- `relocate(inner, outer)` consumes an active inner arena capability, re-homes
+  scoped provenance to its direct enclosing owner, and rejects subsequent
+  source use before C emission.
 
 Semantic errors are reported through the common diagnostic route and must prevent `cc` invocation. Add both a positive behavior case and the smallest span-checked rejection to `tests/suite.sh` when changing a checker rule. Consult the user-facing [concept reference](../reference/concepts/README.md) for contracts; do not let this implementation page become a competing specification.
