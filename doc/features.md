@@ -5,8 +5,8 @@ programs and learning how compilers work. A good test of that scope is a
 multi-file program that reads input, validates it, processes it in bounded
 memory, and reports results or errors.
 
-Checked items are implemented. Unchecked items describe the remaining scope
-in suggested implementation order.
+Checked items are implemented. The remaining work is listed separately in
+priority order, with the highest-priority feature first.
 
 ## Language core
 
@@ -50,7 +50,7 @@ in suggested implementation order.
   C emission, and OS services.
 - [x] Runnable examples, a regression suite, and VS Code syntax highlighting.
 
-## Additional features and planned work
+## Additional implemented features
 
 - [x] **Recoverable errors.** Use `option[T]` and `result[T, E]` with exhaustive
   `match` for fallible operations.
@@ -68,14 +68,46 @@ in suggested implementation order.
   inner lexical arena into its direct enclosing owner without copying;
   existing handles, views, and growable buffers remain valid. The source arena
   is consumed and its teardown responsibility transfers to the destination.
-- [ ] **First-class transferable arena owners.** Permit an arena owner to be
-  stored, passed, and returned independently of a lexical arena block. This
-  still requires a distinct owner-handle type and out-of-order-safe teardown.
-- [ ] **Scoped temporary text.** Provide a way to build text whose storage is
-  reclaimed at scope exit. Concatenation and interpolation currently retain
-  their allocations until the program exits.
-- [ ] **Numeric utilities.** Add explicit `int`/`float` conversions with documented
-  range and rounding behavior, plus bitwise operations and shifts on integers.
+
+## Remaining work in priority order
+
+Work through these milestones in order, completing focused regression tests,
+documentation and bootstrap verification for each applicable change before
+moving on. Priorities may be revised when implementation dependencies emerge.
+
+- [ ] **1. Numeric utilities.** Add explicit `int`/`float` conversions with
+  defined range and rounding behavior, plus integer bitwise operations and
+  shifts with defined semantics. Preserve strict typing and checked arithmetic.
+- [ ] **2. Scoped temporary text.** Provide a way to build text whose storage
+  is reclaimed at scope exit. Concatenation and interpolation currently retain
+  their allocations until the program exits, limiting long-running programs.
+- [ ] **3. Growable typed arrays.** Introduce arena-backed, runtime-resizable
+  typed collections beyond the existing byte buffers and fixed-size arrays.
+  Define growth, ownership, bounds checks and view validity without requiring
+  general-purpose generics for the initial facility.
+- [ ] **4. First-class transferable arena owners.** Permit an arena owner to
+  be stored, passed, and returned independently of a lexical arena block.
+  This requires a distinct owner-handle type and out-of-order-safe teardown.
+  Define how scoped handles may safely participate in aggregates and dynamic
+  data structures without weakening move or escape checks.
+- [ ] **5. General-purpose generics.** Support reusable, type-safe functions
+  and value types parameterized by types, building on existing compile-time
+  array-length specialization. Define constraints and specialization limits
+  while preserving deterministic C99 emission and ownership rules.
+- [ ] **6. Maps and sets.** Add practical typed associative and membership
+  collections, preferably implemented in Helio using the preceding collection
+  and generic facilities. Define key equality, hashing, and memory ownership.
+- [ ] **7. Controlled C interoperability.** Design explicit, checked foreign
+  declarations and C ABI bindings, including clear boundaries for operations
+  whose memory safety cannot be verified. Keep C99 portability and avoid
+  introducing external dependencies into the core compiler or runtime.
+- [ ] **8. Expanded standard library.** Incrementally supplement existing
+  math, text, and file I/O with filesystem operations, time, networking, and
+  serialization. Prefer Helio implementations where practical, use thin host
+  bridges where needed, and preserve structured recoverable errors.
+
+Keep the language small: classes, inheritance, concurrency, asynchronous
+programming, and metaprogramming are not part of this prioritized backlog.
 
 See the canonical [language reference](reference/README.md),
 [cookbook](cookbook/README.md), and [example index](examples/README.md)

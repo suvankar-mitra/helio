@@ -5,19 +5,18 @@ and building command-line programs. This roadmap records ideas, not release
 commitments. See the [feature checklist](doc/features.md) for what is already
 implemented and the [release notes](CHANGELOG.md) for recent changes.
 
-## Near term
+## Language and standard library direction
 
-- Explicit numeric conversions with defined range and rounding behavior.
-- Integer bitwise operations and shifts.
-- Explore a small growable typed-array facility, beyond existing byte buffers.
+The [prioritized feature checklist](doc/features.md#remaining-work-in-priority-order)
+owns the implementation order for remaining language and library work. The
+immediate focus is numeric utilities, scoped temporary text, and practical
+typed collections, followed by more flexible arena ownership, generics,
+associative collections, C interoperability, and library expansion.
 
-## Memory-model work
-
-- Scoped temporary text reclaimed with lexical arenas.
-- Transferable arena owners and arena relocation, after defining
-  out-of-order-safe teardown.
-- Preserve the existing structured error model and deterministic arena cleanup
-  rather than introducing exceptions or garbage collection.
+Preserve the existing structured error model, compile-time safety checks,
+and deterministic arena cleanup rather than introducing exceptions or garbage
+collection. Nested lexical arena relocation is already implemented; fully
+transferable arena owners remain planned work.
 
 ## Bootstrap direction
 
