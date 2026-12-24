@@ -1,0 +1,22 @@
+// Execute: ./helio run doc/examples/memory/arena-owner.hlo
+// Behavior: Transfer ownership and release the older arena first.
+// Expected output (exit 0):
+// 42
+// still alive
+
+func prepare(pool: arena_owner) -> arena_owner {
+    arena work in pool {
+        val values = alloc(work, 2, 21);
+        println(values[0] + values[1]);
+    }
+    pool;
+}
+
+func main() {
+    val first = prepare(arena_new());
+    val second = arena_new();
+    arena_destroy(first);
+    arena work in second {
+        println("still alive");
+    }
+}

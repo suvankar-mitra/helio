@@ -207,6 +207,131 @@ positive fixed-arrays-and-value-copies "$examples/aggregates/fixed_arrays_and_va
 positive struct-fields-and-value-copies "$examples/aggregates/struct_fields_and_value_copies.hlo" 'before: (1, 2)
 after: (6, 2)
 '
+positive lexical-and-owned-arenas "$examples/memory/lexical-and-owned-arenas.hlo" 'Day 1: 12
+Day 2: 30
+'
+positive arena-owner-struct "$examples/memory/arena-owner-struct.hlo" '42
+7
+3
+'
+cat > "$suite/owner-struct-exits.hlo" <<'PROGRAM'
+struct Batch { values: owned[int] in store, store: arena_owner, label: owned[buffer] in store }
+func fill(m: arena, n: int) -> owned[int] in m { alloc(m, 2, n); }
+func make(n: int) -> Batch {
+    val pool = arena_new();
+    arena m in pool {
+        var name = buffer_new(m);
+        buffer_append(name, "batch");
+        return Batch { store: pool, values: fill(m, n), label: name };
+    }
+}
+func consume(b: Batch, n: int) -> int { b.values[0] + n; }
+func early() -> int {
+    consume(make(0), tag option[int].none()? else return 17);
+}
+func main() {
+    var current = make(3);
+    val later = make(4);
+    current = make(5);
+    println(buffer_string(later.label));
+    println(later.values[1]);
+    val moved = if true { current; } else { make(6); };
+    println(consume(moved, 4));
+    println(early());
+    make(7);
+}
+PROGRAM
+positive owner-struct-exits "$suite/owner-struct-exits.hlo" 'batch
+4
+9
+17
+'
+# Check before atexit can hide a missed scope teardown.
+sed '/^    h_f_main();/a\
+    if (h_arenas) return 125;
+' "$suite/emitted.c" > "$suite/check-owner-cleanup.c"
+grep -q "if (h_arenas) return 125;" "$suite/check-owner-cleanup.c" || fail "missing owner cleanup assertion"
+status_is 0 "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -I"$root/runtime" \
+    "$suite/check-owner-cleanup.c" -o "$suite/check-owner-cleanup" -lm
+status_is 0 "$suite/check-owner-cleanup"
+pass owner-struct-cleanup
+
+dataset='struct D { p: arena_owner, a: owned[int] in p }'
+source='struct D { p: arena_owner, a: owned[int] in q } func main() {}'
+negative owner-struct-invalid-link "$source" 1:45 'field association must name an arena_owner field' "$source" '                                            ^'
+source="$dataset func f() -> D { val p = arena_new(); arena m in p { arena n { return D { p: p, a: alloc(n, 1, 0) }; } } } func main() {}"
+negative owner-struct-wrong-arena "$source" 1:131 'field does not belong to the supplied arena owner' "$source" '                                                                                                                                  ^^^^^'
+source="$dataset func f(d: D) { val x = d; println(d.a[0]); } func main() {}"
+negative owner-struct-moved "$source" 1:83 "use of moved owner struct 'd'" "$source" '                                                                                  ^'
+source="$dataset func f(d: D) { arena_destroy(d.p); } func main() {}"
+negative owner-struct-destroy-field "$source" 1:80 'cannot extract an arena owner from its struct' "$source" '                                                                               ^'
+source="$dataset func f(d: D) { val x = d.a; } func main() {}"
+negative owner-struct-extract "$source" 1:74 'cannot extract an arena-backed field from its owner struct' "$source" '                                                                         ^'
+source="$dataset func f(d: D) { val x = [d]; } func main() {}"
+negative owner-struct-array "$source" 1:73 'array element cannot be a scoped value' "$source" '                                                                        ^'
+source="$dataset func f(d: D) { var x = d; x.a[0] = 2; } func main() {}"
+negative owner-struct-write "$source" 1:82 'replace the whole owner struct instead of a field' "$source" '                                                                                 ^'
+source="$dataset func f() -> D { val p = arena_new(); arena m in p { val x = alloc(m, 1, 1); val d = D { p: p, a: x }; return d; } } func main() {}"
+negative owner-struct-active-borrow "$source" 1:140 'arena owner is borrowed' "$source" '                                                                                                                                           ^'
+source="$dataset func take(d: D) -> int { 0; } func f(d: D) { println(d.a[take(d)]); } func main() {}"
+negative owner-struct-index-move "$source" 1:111 'cannot move an owner struct during indexing' "$source" '                                                                                                              ^'
+source="$dataset func f() -> D { arena n { val p = arena_new(); arena m in p { var x = alloc(m, 1, 1); x = alloc(n, 1, 1); return D { p: p, a: x }; } } } func main() {}"
+negative owner-struct-reassigned "$source" 1:175 'field does not belong to the supplied arena owner' "$source" '                                                                                                                                                                              ^'
+source="$dataset func f(d: D) { if true { val x = d; } println(d.a.len); } func main() {}"
+negative owner-struct-conditional "$source" 1:95 "use of moved owner struct 'd'" "$source" '                                                                                              ^'
+source='struct D { p: arena_owner, a: owned[string] in p } func main() {}'
+negative owner-struct-text-element "$source" 1:28 'arena-backed field elements cannot contain strings' "$source" '                           ^'
+
+positive arena-owner "$examples/memory/arena-owner.hlo" '42
+still alive
+'
+cat > "$suite/owner-exits.hlo" <<'PROGRAM'
+func choose(a: arena_owner, use: bool) -> arena_owner {
+    if use { return a; }
+    arena_new();
+}
+func main() {
+    var a = arena_new();
+    arena m in a {
+        arena scratch {
+            val another = arena_new();
+            val x = alloc(scratch, 2, 9);
+            relocate(scratch, m);
+            println(x[0]);
+        }
+    }
+    a = choose(arena_new(), true);
+    val b = if true { a; } else { arena_new(); };
+    for i in 0..3 {
+        val pool = choose(arena_new(), false);
+        arena p in pool {
+            if i == 0 { continue; }
+            println(alloc(p, 1, i)[0]);
+            break;
+        }
+    }
+    arena m in b { println(alloc(m, 1, 5)[0]); }
+}
+PROGRAM
+positive owner-exits "$suite/owner-exits.hlo" '9
+1
+5
+'
+negative owner-moved 'func main() { val a = arena_new(); val b = a; arena_destroy(a); }' 1:61 \
+    "use of moved arena owner 'a'" 'func main() { val a = arena_new(); val b = a; arena_destroy(a); }' '                                                            ^'
+negative owner-borrow 'func main() { val a = arena_new(); arena m in a { arena_destroy(a); } }' 1:65 \
+    'arena owner is borrowed' 'func main() { val a = arena_new(); arena m in a { arena_destroy(a); } }' '                                                                ^'
+negative owner-relocate 'func main() { val a = arena_new(); arena b { arena m in a { relocate(m, b); } } }' 1:70 \
+    'cannot relocate a borrowed arena' 'func main() { val a = arena_new(); arena b { arena m in a { relocate(m, b); } } }' '                                                                     ^'
+negative owner-tag 'func main() { val a = arena_new(); val x = tag option[arena_owner].some(a); }' 1:48 \
+    'arena owner cannot be a tagged payload' 'func main() { val a = arena_new(); val x = tag option[arena_owner].some(a); }' '                                               ^^^^^^'
+negative owner-array 'func main() { val a = arena_new(); val x = [a]; }' 1:45 \
+    'array element cannot be a scoped value' 'func main() { val a = arena_new(); val x = [a]; }' '                                            ^'
+negative owner-buffer 'func main() { val a = arena_new(); arena b { val x = alloc(b, 1, a); } }' 1:66 \
+    'buffer element must be a value type' 'func main() { val a = arena_new(); arena b { val x = alloc(b, 1, a); } }' '                                                                 ^'
+escape='func fill(m: arena) -> owned[int] in m { alloc(m, 1, 0); } func main() { val a = arena_new(); arena b { var x = alloc(b, 1, 0); arena m in a { x = fill(m); } } }'
+negative owner-associated-escape "$escape" 1:148 'scoped value would escape its arena' "$escape" '                                                                                                                                                   ^^^^'
+
 positive arena-allocation-and-owned-moves "$examples/memory/arena_allocation_and_owned_moves.hlo" 'initializer evaluated
 length: 3, last: 7
 previous: 0
@@ -1549,9 +1674,13 @@ int main(int argc, char **argv) {
     int *reused = h_arena_alloc(inner, sizeof(*reused), sizeof(*reused));
     *reused = 17;
     assert(*reused == 17);
+    HArena *newest = h_arena_init();
     h_arena_destroy(inner);
+    assert(newest->outer == outer && outer->newer == newest);
     assert(*byte == 42 && *aligned == 2.5);
     h_arena_destroy(outer);
+    assert(newest->outer == NULL && h_arenas == newest);
+    h_arena_destroy(newest);
     assert(h_arenas == NULL);
 }
 PROGRAM

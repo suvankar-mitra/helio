@@ -1,0 +1,35 @@
+// Execute: ./helio run doc/examples/memory/arena-owner-struct.hlo
+// Behavior: Transfer one arena together with an array and a view of its data.
+// Expected output (exit 0):
+// 42
+// 7
+// 3
+
+struct Dataset {
+    pool: arena_owner,
+    data: owned[int] in pool,
+    first: view[int] in pool
+}
+
+func prepare() -> Dataset {
+    val dataset_owner = arena_new();
+    arena memory in dataset_owner {
+        var items = alloc(memory, 2, 7);
+        items[1] = 42;
+        val first_item = slice(items, 0, 1);
+        array_push(items, 9);
+        return Dataset { pool: dataset_owner, data: items, first: first_item };
+    }
+}
+
+func inspect(batch: Dataset) -> Dataset {
+    println(batch.data[1]);
+    println(batch.first[0]);
+    batch;
+}
+
+func main() {
+    val original = prepare();
+    val received = inspect(original);
+    println(received.data.len);
+}
