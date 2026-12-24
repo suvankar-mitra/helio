@@ -70,6 +70,7 @@ is captured at build time; rebuild if you move the checkout.
 - Expression-oriented conditionals, range and condition loops, and recursion.
 - Strings, interpolation, and recoverable errors using `option`, `result`,
   `match`, and postfix `?`.
+- Automatic storage for local, per-iteration and returned text.
 - Lexical arenas, move-only `owned[T]` handles, read-only `view[T]` aliases,
   caller-provided arena capabilities, and zero-copy nested arena relocation.
 - Mutable byte/text buffers, standard streams, file I/O, local source modules,
@@ -77,8 +78,12 @@ is captured at build time; rebuild if you move the checkout.
 
 ### A closer look at memory
 
-Dynamic storage belongs to a lexical arena and is reclaimed when the arena
-exits. Functions can allocate into an arena supplied by their caller:
+Helio can reclaim a temporary message after each loop iteration. A function
+returning a string can build it directly in storage supplied by the caller.
+See [a greeting that survives an explicit block](doc/examples/memory/caller-text.hlo).
+
+Growable arrays and byte buffers still require an explicit arena. For example,
+this function allocates an array in its caller's arena.
 
 ```helio
 func fill(memory: arena) -> owned[int] in memory {
@@ -129,8 +134,9 @@ but is not implemented; **Partial** means a more restricted facility exists.
 | Built-in lexical arenas | Yes | No | No | No |
 | Zero-copy nested lexical arena relocation | Yes | No | No | No |
 | First-class transferable arena owners | [Move-only structs](doc/reference/types/structs.md#move-only-owner-structs) carry an owner and its data, with scoped borrows and automatic cleanup | Manual allocation | No built-in arena owner | No built-in arena owner |
-| Scoped temporary string storage | Yes (arena-local `+` and interpolation) | Manual storage | GC-managed | Yes (owned strings) |
-| Runtime-sized typed storage | Yes (arena allocation) | Yes | Yes | Yes |
+| Scoped temporary string storage | Arena-local `+` and interpolation, plus [automatic function, iteration and return storage](doc/reference/concepts/string-interpolation.md) | Manual storage | GC-managed | Yes (owned strings) |
+| Runtime-sized typed storage | Yes (explicit arena required) | Yes | Yes | Yes |
+| Automatic allocation for growable arrays and byte buffers | [Proposed for Phase 5](doc/features.md#proposed-phase-5-milestones) | Manual | Yes | Yes |
 | Growable typed collections | Yes ([arena-backed owned arrays](doc/reference/builtins/array-push.md), push and pop) | Manual | Yes | Yes |
 | General-purpose type generics | Planned | No | Yes | Yes |
 | Standard maps and sets | Planned | No | Maps; sets via maps | Yes |
@@ -202,8 +208,12 @@ Helio has no package manager, garbage collector, or stack-unwinding
 exceptions. Lexical arenas support nested relocation. Transferable arena
 owners can travel with their data in move-only structs. Concatenated and interpolated
 text built inside a lexical arena is reclaimed with that arena; outside one,
-ordinary generated text remains process-lifetime. The [feature checklist](doc/features.md)
-describes remaining work.
+local text can be reclaimed on iteration or function exit. Callers supply
+storage for ordinary returned text, including strings in copyable aggregates.
+Repeated assignments to outer bindings can accumulate bytes until their
+arena ends. Retained values and uncertain lifetimes can use process storage.
+See the [memory roadmap](ROADMAP.md#memory-management) and
+[feature checklist](doc/features.md) for future work.
 
 ## Contributing and authorship
 

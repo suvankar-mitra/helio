@@ -1,5 +1,65 @@
 # Memory model implementation
 
+After type checking and aggregate layout, `plan_function_text` analyzes
+each concrete body. `demand_text` propagates lifetime requirements backwards
+from uses to definitions. A parameter may supply a returned alias, be retained by a
+store, or both. A caller passes its demand through returned aliases and
+always preserves retained arguments. The hosted `native_text_use` policy
+and seed equivalent classify audited native calls. Unknown natives and
+recursive call edges conservatively retain arguments.
+
+Binding flags grow monotonically across visits. Each pass recomputes
+placement for all producers, including both arms of a branch. Text-bearing
+aggregates share a demand across their fields. Projected stores through
+fields or indexes retain their inputs. A failed `?` can return an error
+payload even when the success value never escapes. Calls at analysis
+depth 32 are conservative. After 64 passes without convergence the whole
+function keeps ordinary text in process storage and conservatively retains
+its parameters. Define `HELIO_TEXT_REPORT` when compiling the checker to
+print process placement reasons to stderr after convergence.
+
+Explicit arena identity remains separate from placement. A marked function
+pushes one `CLEAN_FUNCTION` entry below its owners and lexical arenas. The
+emitter passes that destination only to selected producers. Normal cleanup
+destroys it last. See [ADR 0015](decisions/0015-local-text.md) and the
+[implementation plan](automatic-memory-plan.md).
+
+## Loop storage
+
+`TextDemand` pairs escape flags with the shallowest required loop depth.
+Bindings start at their declaration depth. Joining uses takes the minimum
+depth and unions flags. A returned alias propagates the caller’s demand.
+Each selected producer identifies its destination loop by AST node, so
+code generation can find an outer iteration even inside a nested loop.
+
+`loop_body` registers a synthetic cleanup entry after saving the jump
+boundary. Fallthrough destroys body locals first, then iteration storage.
+Continue jumps past that cleanup after unwinding to the same boundary.
+See [ADR 0016](decisions/0016-iteration-text.md).
+
+## Result storage
+
+After type layout, `contains_resource` excludes owners and scoped handles
+even when nested. Eligible functions set `result_arena` before the first
+call-graph walk. `TEXT_TO_RESULT` flows through return expressions,
+conditional branches and constructors. For a final producer it selects
+`TEXT_RESULT`. For a borrowed value the checker marks `copy_result` and
+analyzes the input as a local use. Other retaining uses of a binding still
+participate in the same demand analysis.
+
+C declarations and definitions use the same signature emitter. Calls
+evaluate source arguments once, bind named slots and supply defaults as
+before. The leading `h_result_text` argument is a borrowed pointer, outside
+the Helio parameter list and cleanup stack. Calls can pass the current
+function arena, an enclosing iteration, their own result pointer or NULL.
+
+For an alias the emitter saves the value once. It copies text fields, emits
+a loop for fixed arrays and checks tags before reading active payloads.
+A propagated error follows the same copy rule before early return. See
+[ADR 0017](decisions/0017-result-text.md).
+
+## Explicit arenas
+
 Helio uses lexical arenas, not a garbage collector. The normative rules are [arenas and lifetimes](../reference/concepts/arenas-and-lifetimes.md), [ownership and moves](../reference/concepts/ownership-and-moves.md), and [views](../reference/concepts/views.md).
 
 `arena name { ... }` becomes an `HArena *` initialized and destroyed around its lexical block. `alloc` returns an `owned[T]` handle represented at runtime by `HView`; `slice` produces a read-only `view[T]`. The checker uses `Symbol.origin_depth`, `Symbol.arena`, and move state to reject use-after-move and values that would escape their arena. A function returning scoped data needs an `in parameter` provenance relation so the checker can tie the return to a caller-owned arena.
@@ -20,6 +80,8 @@ contexts. The C emitter clears the source owner field and tracks the
 destination field for cleanup. See [ADR 0013](decisions/0013-owner-structs.md).
 
 ## Growable arrays
+
+See the [Phase 5 implementation plan](automatic-collections-plan.md) for proposed automatic collection allocation.
 
 The seed checker and hosted `check_array_call` enforce the same rules for
 mutating a named owner and reading capacity. C lowering evaluates the

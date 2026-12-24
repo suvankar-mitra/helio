@@ -7,6 +7,12 @@ snapshot.
 
 ## Unreleased (after v0.2.0)
 
+- Callers automatically supply storage for ordinary string results and
+  strings inside copyable structs, arrays, options and results.
+- Escape analysis reclaims local concatenations, interpolations, buffer
+  snapshots and input strings on function exit. Explicit arenas keep their
+  existing lifetime rules. Loop-local messages and input lines are reclaimed
+  at the end of each iteration, including early exits.
 - Standard streams and line-oriented streaming file I/O.
 - File-relative source modules with explicit public declarations.
 - Arena-backed reusable mutable byte/text buffers.

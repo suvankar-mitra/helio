@@ -8,6 +8,11 @@ The checker resolves names in lexical scope, creates/checks bindings, tracks mut
 
 `CheckContext` carries the current result type, function, loop state, scope depth, and loop depth. Scope snapshots are supplied as an innermost-first name list for hosted lookup; do not treat this bridge representation as a public name-resolution algorithm.
 
+After type layout, the shared checker selects eligible result signatures
+and traces text uses back to producers. The hosted `native_text_use`
+policy classifies builtin arguments. The C seed has an equivalent policy.
+See the [memory model](memory-model.md) for placement and fallback rules.
+
 ## Key invariants
 
 - A use resolves to the nearest binding and `val` is never assigned.

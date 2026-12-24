@@ -255,6 +255,694 @@ status_is 0 "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -I"$root/runtime" \
     "$suite/check-owner-cleanup.c" -o "$suite/check-owner-cleanup" -lm
 status_is 0 "$suite/check-owner-cleanup"
 pass owner-struct-cleanup
+positive function-text "$examples/memory/function-text.hlo" 'Processing 7
+Finished 7
+'
+[ "$(grep -c 'h_arena_init()' "$suite/emitted.c")" -eq 1 ] &&
+    [ "$(grep -c 'h_interpolate_in(h_function_text,' "$suite/emitted.c")" -eq 2 ] &&
+    [ "$(grep -c 'h_arena_destroy(h_function_text);' "$suite/emitted.c")" -eq 1 ] ||
+    fail "direct prints must share one arena with no arena in main"
+
+cat > "$suite/text-exits.hlo" <<'PROGRAM'
+func count(n: int) -> int {
+    println("down $n");
+    if n == 0 { return 0; }
+    count(n - 1) + 1;
+}
+func attempt(value: option[int]) -> option[int] {
+    println("try ${1}");
+    arena inner {
+        println("inner ${2}");
+        val n = value?;
+        return tag option[int].some(n);
+    }
+}
+func main() {
+    println(count(2));
+    attempt(tag option[int].none());
+    attempt(tag option[int].some(4));
+}
+PROGRAM
+positive function-text-exits "$suite/text-exits.hlo" 'down 2
+down 1
+down 0
+2
+try 1
+inner 2
+try 1
+inner 2
+'
+check_text_cleanup() {
+    # Observe both allocation lists before the runtime's atexit handler runs.
+    sed '/^    h_f_main();/a\
+    if (h_arenas || h_allocations) return 125;
+' "$suite/emitted.c" > "$suite/check-text.c"
+    grep -q 'if (h_arenas || h_allocations)' "$suite/check-text.c" || fail "missing text cleanup assertion"
+    status_is 0 "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -I"$root/runtime" \
+        "$suite/check-text.c" -o "$suite/check-text" -lm
+    status_is 0 "$suite/check-text"
+}
+check_text_cleanup
+pass function-text-cleanup
+
+cat > "$suite/text-mixed.hlo" <<'PROGRAM'
+func show(dest: arena) {
+    println("cap ${3}");
+}
+func create(n: int) -> string {
+    println("start $n");
+    "saved $n";
+}
+func main() {
+    val saved = create(4);
+    println("outside ${1}");
+    arena outer {
+        arena inner {
+            println("inside ${2}");
+            relocate(inner, outer);
+        }
+        show(outer);
+    }
+    val pool = arena_new();
+    arena borrow in pool {
+        println("borrow ${4}");
+    }
+    println(saved);
+    for i in 0..2 { println("loop $i"); }
+    println("end ${5}");
+}
+PROGRAM
+positive function-text-mixed "$suite/text-mixed.hlo" 'start 4
+outside 1
+inside 2
+cap 3
+borrow 4
+saved 4
+loop 0
+loop 1
+end 5
+'
+for destination in dest inner borrow; do
+    grep -q "h_interpolate_in(h_v_${destination}_" "$suite/emitted.c" ||
+        fail "lost explicit text destination $destination"
+done
+[ "$(grep -c 'h_interpolate_in(h_function_text,' "$suite/emitted.c")" -eq 3 ] &&
+    [ "$(grep -c 'h_interpolate_in(h_iteration_' "$suite/emitted.c")" -eq 1 ] &&
+    [ "$(grep -c 'h_interpolate_in(h_result_text,' "$suite/emitted.c")" -eq 1 ] ||
+    fail "returned and loop text must use different storage"
+
+cat > "$suite/text-unmarked.hlo" <<'PROGRAM'
+func add(n: int) -> int { n + 1; }
+func main() {
+    val saved = "value 2";
+    println(saved);
+    print("print "); print(add(2));
+    for i in 0..1 { print("loop "); println(i); }
+}
+PROGRAM
+positive function-text-unmarked "$suite/text-unmarked.hlo" 'value 2
+print 3loop 0
+'
+if grep -q 'h_arena_init()' "$suite/emitted.c"; then fail "unmarked function gained an arena"; fi
+
+cat > "$suite/text-local.hlo" <<'PROGRAM'
+func inspect(text: string) -> int { text.len; }
+func echo(text: string) -> string { text; }
+func render(flag: bool) {
+    val start = "ab" + "cd";
+    var label = if flag { "first $start"; } else { "last " + start; };
+    label += "!";
+    val piece = text_slice(echo(label), 0, 3);
+    val prefix = match piece { some(x) { x; } none { "empty"; } };
+    println("$prefix ${inspect(label)}");
+    println((start + "x") == "abcdx");
+}
+func main() {
+    render(true);
+    render(false);
+}
+PROGRAM
+positive text-local "$suite/text-local.hlo" 'fir 11
+true
+las 10
+true
+'
+# Neither arm, the slice, nor the user calls should require process storage.
+if grep -Eq 'h_(concat|interpolate)\(' "$suite/emitted.c"; then fail "local text escaped"; fi
+check_text_cleanup
+pass text-local-cleanup
+
+cat > "$suite/text-escape.hlo" <<'PROGRAM'
+struct Row { name: string }
+func echo(text: string) -> string { text; }
+func select(flag: bool) -> option[string] {
+    var value = "left" + "!";
+    if flag { value = "right ${1}"; }
+    val alias = echo(value);
+    text_slice(alias, 0, 4);
+}
+func row(n: int) -> Row {
+    val part = "item $n";
+    Row { name: part + "!" };
+}
+func extend() -> string {
+    var value = "x" + "y";
+    value += "z";
+    value;
+}
+func main() {
+    val a = select(false);
+    val b = select(true);
+    val r = row(7);
+    val text = extend();
+    match a { some(x) { println(x); } none {} }
+    match b { some(x) { println(x); } none {} }
+    println(r.name);
+    println(text);
+}
+PROGRAM
+positive text-escape "$suite/text-escape.hlo" 'left
+righ
+item 7!
+xyz
+'
+[ "$(grep -c 'h_concat_in(h_function_text,' "$suite/emitted.c")" -eq 3 ] &&
+    [ "$(grep -c 'h_concat_in(h_result_text,' "$suite/emitted.c")" -eq 1 ] &&
+    [ "$(grep -c 'h_interpolate_in(h_function_text,' "$suite/emitted.c")" -eq 2 ] ||
+    fail "slice, aggregate, or compound assignment lifetime"
+check_text_cleanup
+
+cat > "$suite/text-retain.hlo" <<'PROGRAM'
+func keep(m: arena, text: string) -> owned[string] in m {
+    alloc(m, 1, text);
+}
+func send(m: arena) -> owned[string] in m {
+    val copy = buffer_new(m);
+    buffer_append(copy, "retained");
+    keep(m, buffer_string(copy));
+}
+func main() {
+    arena m {
+        val saved = send(m);
+        println(saved[0]);
+    }
+}
+PROGRAM
+positive text-retain "$suite/text-retain.hlo" 'retained
+'
+grep -q 'h_buffer_string(' "$suite/emitted.c" || fail "callee retains snapshot through alloc"
+
+cat > "$suite/text-io.hlo" <<'PROGRAM'
+func snapshot() -> string {
+    arena scratch {
+        val data = buffer_new(scratch);
+        buffer_append(data, "saved");
+        return buffer_string(data);
+    }
+}
+func main() {
+    var local = "";
+    arena scratch {
+        val data = buffer_new(scratch);
+        buffer_append(data, "local");
+        local = buffer_string(data);
+        buffer_clear(data);
+    }
+    println(local);
+    println(snapshot());
+    val path = arg_at(0);
+    val bytes = read_file(path);
+    println(bytes.len);
+    val file = file_open_read(path);
+    val line = file_read_line(file);
+    file_close(file);
+    match line { some(s) { println(s.len); } none { println(0); } }
+    val input = read_line();
+    match input { some(s) { println(s.len); } none { println(0); } }
+}
+PROGRAM
+status_is 0 "$compiler" emit-c "$suite/text-io.hlo"
+cp "$suite/stdout" "$suite/text-io.c"
+for helper in buffer_string read_file file_read_line read_line; do
+    grep -q "h_${helper}_in(h_function_text" "$suite/text-io.c" || fail "missing local $helper"
+done
+grep -q 'h_buffer_string_in(h_result_text,' "$suite/text-io.c" || fail "returned snapshot must survive"
+status_is 0 "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -I"$root/runtime" \
+    "$suite/text-io.c" -o "$suite/text-io" -lm
+printf 'a\000b\nend' > "$suite/bytes"
+printf '%080d' 1 > "$suite/long-line"
+status_is 0 "$suite/text-io" "$suite/bytes" < "$suite/long-line"
+printf 'local\nsaved\n7\n3\n80\n' > "$suite/expected"
+cmp -s "$suite/expected" "$suite/stdout" || fail "temporary text I/O lengths"
+status_is 0 "$suite/text-io" /dev/null < /dev/null
+printf 'local\nsaved\n0\n0\n0\n' > "$suite/expected"
+cmp -s "$suite/expected" "$suite/stdout" || fail "empty input and EOF"
+if [ -n "$artifacts" ]; then sed "s|$suite/|<fixture>/|g" "$suite/text-io.c" > "$artifacts/text-io.raw"; fi
+pass text-io
+
+cat > "$suite/text-flow.hlo" <<'PROGRAM'
+func fail() -> result[int, string] {
+    val error = "bad" + " input";
+    val value = tag result[int, string].err(error)?;
+    tag result[int, string].ok(value);
+}
+func chain() -> string {
+    val start = "cycle" + "!";
+    var result_text = "";
+    var prior = start;
+    for i in 0..2 {
+        result_text = prior;
+        prior = "next";
+        if i == 0 { break; }
+    }
+    result_text;
+}
+func recursive(text: string, n: int) -> string {
+    if n == 0 { return text; }
+    recursive(text, n - 1);
+}
+func project() -> string {
+    val label = recursive("ab" + "cd", 2);
+    val wrapped = text_slice(label, 1, 3);
+    match wrapped { some(piece) { piece; } none { ""; } };
+}
+func main() {
+    match fail() { ok(n) { println(n); } err(message) { println(message); } }
+    println(chain());
+    println(project());
+}
+PROGRAM
+positive text-flow "$suite/text-flow.hlo" 'bad input
+cycle!
+bc
+'
+[ "$(grep -c 'h_concat(' "$suite/emitted.c")" -eq 1 ] &&
+    grep -q 'h_f_recursive(h_result_text,' "$suite/emitted.c" &&
+    grep -q 'payload.second = h_result_copy(h_result_text,' "$suite/emitted.c" ||
+    fail "propagation, loop alias or recursive slice lost its source"
+
+cat > "$suite/text-explicit.hlo" <<'PROGRAM'
+func report(m: arena, id: int) {
+    var label = "id";
+    label += ":";
+    println(label + " $id");
+}
+func main() {
+    val local = "outside" + "!";
+    arena scratch { report(scratch, 42); }
+    println(local);
+}
+PROGRAM
+positive text-explicit "$suite/text-explicit.hlo" 'id: 42
+outside!
+'
+[ "$(grep -c 'h_concat_in(h_v_m_' "$suite/emitted.c")" -eq 2 ] &&
+    grep -q 'h_interpolate_in(h_v_m_' "$suite/emitted.c" &&
+    grep -q 'h_concat_in(h_function_text,' "$suite/emitted.c" ||
+    fail "explicit arena must win for concatenation, += and interpolation"
+
+positive iteration-text "$examples/memory/iteration-text.hlo" 'item 0
+item 1
+item 2
+saved 2
+'
+grep -q 'h_interpolate_in(h_iteration_' "$suite/emitted.c" &&
+    grep -q 'h_interpolate_in(h_function_text,' "$suite/emitted.c" ||
+    fail "last label must outlive iteration"
+check_text_cleanup
+
+cat > "$suite/iteration-exits.hlo" <<'PROGRAM'
+func attempt(input: option[int]) -> option[int] {
+    for i in 0..2 {
+        val msg = "attempt $i";
+        arena explicit {
+            val owner = arena_new();
+            val n = input?;
+            println(msg);
+            return tag option[int].some(n);
+        }
+    }
+    tag option[int].none();
+}
+func main() {
+    for unused in 0..0 { println("skip $unused"); }
+    var i = 0;
+    for "n$i" != "n4" {
+        i += 1;
+        val text = "step $i";
+        arena explicit {
+            val owner = arena_new();
+            if i < 3 { continue; }
+            println(text);
+        }
+    }
+    for j in 0..4 {
+        val label = "break $j";
+        arena nested {
+            println(label);
+            break;
+        }
+    }
+    attempt(tag option[int].none());
+    attempt(tag option[int].some(7));
+}
+PROGRAM
+positive iteration-exits "$suite/iteration-exits.hlo" 'step 3
+step 4
+break 0
+attempt 0
+'
+check_text_cleanup
+
+cat > "$suite/iteration-conditions.hlo" <<'PROGRAM'
+func probe(input: option[int]) -> option[int] {
+    for ("xy" + "!").len < input? {
+        break;
+    }
+    tag option[int].some(3);
+}
+func main() {
+    probe(tag option[int].none());
+    probe(tag option[int].some(1));
+    for i in 0..3 {
+        val msg = "outer $i";
+        for if i == 0 { continue; } else { ("z" + "!").len == 2; } {
+            println(msg);
+            break;
+        }
+    }
+}
+PROGRAM
+positive iteration-conditions "$suite/iteration-conditions.hlo" 'outer 1
+outer 2
+'
+check_text_cleanup
+
+cat > "$suite/iteration-nested.hlo" <<'PROGRAM'
+func echo(text: string) -> string { text; }
+func main() {
+    var saved = "";
+    for i in 0..("a" + "b").len {
+        var outer = "";
+        for j in 0..2 {
+            val target = "row $i-$j";
+            outer = echo(target);
+            val piece = text_slice("keep $i-$j", 0, 8);
+            match piece { some(s) { saved = s; } none {} }
+            println("inner $j");
+        }
+        println(outer);
+    }
+    println(saved);
+}
+PROGRAM
+positive iteration-nested "$suite/iteration-nested.hlo" 'inner 0
+inner 1
+row 0-1
+inner 0
+inner 1
+row 1-1
+keep 1-1
+'
+outer=$(awk '/HArena \*h_iteration_/ {sub(/^\*/, "", $2); print $2; exit}' "$suite/emitted.c")
+[ -n "$outer" ] && grep -q "h_f_echo($outer," "$suite/emitted.c" &&
+    grep -q 'h_concat_in(h_function_text,' "$suite/emitted.c" &&
+    grep -q 'h_interpolate_in(h_function_text,' "$suite/emitted.c" ||
+    fail "outer iteration, range bounds or slice lifetime"
+check_text_cleanup
+
+cat > "$suite/iteration-explicit.hlo" <<'PROGRAM'
+func main() {
+    for i in 0..2 {
+        val label = "item $i";
+        arena outer {
+            arena inner {
+                println("explicit $i");
+                relocate(inner, outer);
+            }
+            println(label);
+        }
+    }
+    arena retained {
+        for j in 0..2 { println("retained $j"); }
+    }
+}
+PROGRAM
+positive iteration-explicit "$suite/iteration-explicit.hlo" 'explicit 0
+item 0
+explicit 1
+item 1
+retained 0
+retained 1
+'
+[ "$(grep -c 'HArena \*h_iteration_' "$suite/emitted.c")" -eq 1 ] &&
+    grep -q 'h_interpolate_in(h_v_inner_' "$suite/emitted.c" &&
+    grep -q 'h_interpolate_in(h_v_retained_' "$suite/emitted.c" ||
+    fail "explicit storage must win without redundant iteration arenas"
+check_text_cleanup
+
+# Sample live chunk capacity at each print, immediately after allocation.
+# Count before atexit cleanup and reject process allocations on every trip.
+cat > "$suite/iteration-space.hlo" <<'PROGRAM'
+func main() {
+    val count = if arg_count() == 0 { 1000; } else { 100000; };
+    for i in 0..count { println("item $i"); }
+}
+PROGRAM
+status_is 0 "$compiler" emit-c "$suite/iteration-space.hlo"
+cat > "$suite/iteration-space.c" <<'C'
+#include "helio_rt.h"
+static size_t calls, peak;
+static void sample(HString value) {
+    if (h_allocations || !h_arenas || h_arenas->outer) exit(121);
+    size_t live = 0;
+    for (HArenaChunk *chunk = h_arenas->chunks; chunk; chunk = chunk->next)
+        live += chunk->capacity;
+    if (!live || (peak && live > peak)) exit(122);
+    if (live > peak) peak = live;
+    calls++;
+    h_print_string(value);
+}
+#define h_print_string sample
+C
+sed '/^    h_f_main();/a\
+    if (h_arenas || h_allocations || calls != (argc == 1 ? 1000u : 100000u)) return 123;\
+    fprintf(stderr, "%zu\\n", peak);
+' "$suite/stdout" >> "$suite/iteration-space.c"
+status_is 0 "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -I"$root/runtime" \
+    "$suite/iteration-space.c" -o "$suite/iteration-space" -lm
+"$suite/iteration-space" >/dev/null 2>"$suite/short-peak" || fail "short iteration allocation check"
+"$suite/iteration-space" long >/dev/null 2>"$suite/long-peak" || fail "long iteration allocation check"
+[ -s "$suite/short-peak" ] && cmp -s "$suite/short-peak" "$suite/long-peak" ||
+    fail "iteration storage grew with trip count"
+pass iteration-bounded-space
+
+positive caller-text "$examples/memory/caller-text.hlo" 'Hello, Helio!
+Hello, guest 0!
+Hello, guest 1!
+'
+grep -q 'h_f_greet(h_function_text,' "$suite/emitted.c" &&
+    grep -q 'h_f_greet(h_iteration_' "$suite/emitted.c" &&
+    grep -q 'h_interpolate_in(h_result_text,' "$suite/emitted.c" ||
+    fail "caller must select the greeting destination"
+check_text_cleanup
+
+cat > "$suite/result-direct.hlo" <<'PROGRAM'
+func forward(n: int) -> string {
+    if n == 0 { greet(); } else { forward(n - 1); };
+}
+func greet(name: string = "Helio", mark: string = "!") -> string {
+    "Hello, $name$mark";
+}
+func mark(n: int) -> string {
+    println(n);
+    "[$n]";
+}
+func literal() -> string { "static"; }
+func main() {
+    var saved = "";
+    arena scratch {
+        saved = greet(mark: mark(1), name: mark(2));
+        println("explicit ${1}");
+    }
+    println(saved);
+    println(forward(2));
+    println(literal());
+    for i in 0..2 { println(greet(name: "you", mark: ".")); }
+}
+PROGRAM
+positive result-direct "$suite/result-direct.hlo" '1
+2
+explicit 1
+Hello, [2][1]
+Hello, Helio!
+static
+Hello, you.
+Hello, you.
+'
+grep -q 'h_f_forward(h_result_text,' "$suite/emitted.c" &&
+    grep -q 'h_f_greet(h_result_text,' "$suite/emitted.c" &&
+    grep -q 'h_interpolate_in(h_v_scratch_' "$suite/emitted.c" ||
+    fail "forwarded, recursive or explicit destination"
+if grep -q 'h_result_copy(' "$suite/emitted.c"; then fail "direct results should not be copied"; fi
+check_text_cleanup
+
+cat > "$suite/result-aggregate.hlo" <<'PROGRAM'
+struct Row { names: [string; 2], detail: option[string] }
+func row(n: int) -> Row {
+    Row { names: ["left $n", "right $n"], detail: tag option[string].some("detail $n") };
+}
+func wrap(value: Row, ok: bool) -> result[Row, Row] {
+    if ok { tag result[Row, Row].ok(value); }
+    else { tag result[Row, Row].err(value); };
+}
+func pass(value: result[Row, Row]) -> result[Row, Row] { value; }
+func check(n: int) -> result[string, Row] {
+    val item = pass(wrap(row(n), n == 1))?;
+    tag result[string, Row].ok(item.names[1]);
+}
+func names(value: [string; 2]) -> [string; 2] { value; }
+func first(value: [string]) -> string { value[0]; }
+func main() {
+    for i in 0..2 {
+        match check(i) {
+            ok(text) { println(text); }
+            err(r) {
+                println(first(names(r.names)));
+                match r.detail { some(msg) { println(msg); } none {} }
+            }
+        }
+    }
+}
+PROGRAM
+positive result-aggregate "$suite/result-aggregate.hlo" 'left 0
+detail 0
+right 1
+'
+check_text_cleanup
+
+cat > "$suite/result-alias.hlo" <<'PROGRAM'
+func identity(value: string) -> string { value; }
+func slice_of(n: int) -> option[string] {
+    val base = "x$n\0end";
+    text_slice(base, 1, 6);
+}
+func fail(n: int) -> result[string, string] {
+    val x = tag option[int].none()? else return tag result[string, string].err("error $n");
+    tag result[string, string].ok("value $x");
+}
+func main() {
+    for i in 0..2 {
+        val part = slice_of(i);
+        match part {
+            some(s) { println(identity(s) == "$i\0end"); }
+            none { println(false); }
+        }
+        match fail(i) { ok(x) { println(x); } err(s) { println(s); } }
+    }
+}
+PROGRAM
+positive result-alias "$suite/result-alias.hlo" 'true
+error 0
+true
+error 1
+'
+check_text_cleanup
+
+cat > "$suite/result-retained.hlo" <<'PROGRAM'
+func join(name: string) -> string { name + "!"; }
+func alias(name: string) -> string { name; }
+func make(i: int) -> string { "item $i"; }
+func store(m: arena, name: string) -> owned[string] in m { alloc(m, 1, name); }
+func retained(m: arena) -> owned[string] in m {
+    store(m, alias(join(make(8))));
+}
+func scoped(m: arena, name: string) -> string in m { "scope $name"; }
+func main() {
+    arena m {
+        val saved = retained(m);
+        println(saved[0]);
+        println(scoped(m, "label"));
+        println(store(m, make(9))[0]);
+        println(store(m, join("kept"))[0]);
+    }
+}
+PROGRAM
+positive result-retained "$suite/result-retained.hlo" 'item 8!
+scope label
+item 9
+kept!
+'
+for helper in alias make join; do
+    grep -q "h_f_${helper}(NULL," "$suite/emitted.c" || fail "retained $helper result"
+done
+grep -q 'h_f_scoped(HArena \* h_v_m_' "$suite/emitted.c" || fail "explicit string result ABI"
+
+cat > "$suite/result-side-effect.hlo" <<'PROGRAM'
+func decorate(n: int) -> string { "kept $n"; }
+func publish(data: owned[string], text: string) -> string {
+    var slot = data;
+    slot[0] = text;
+    text;
+}
+func main() {
+    arena m {
+        val arr = alloc(m, 1, "");
+        println(publish(arr, decorate(4)));
+    }
+}
+PROGRAM
+positive result-side-effect "$suite/result-side-effect.hlo" 'kept 4
+'
+grep -q 'h_f_decorate(NULL,' "$suite/emitted.c" &&
+    grep -q 'h_f_publish(h_function_text,' "$suite/emitted.c" ||
+    fail "return copying must not shorten a retained argument"
+
+cat > "$suite/result-owner.hlo" <<'PROGRAM'
+struct Record { pool: arena_owner, label: string }
+func build(n: int) -> Record {
+    Record { pool: arena_new(), label: "record $n" };
+}
+func main() {
+    val value = build(9);
+    println(value.label);
+}
+PROGRAM
+positive result-owner "$suite/result-owner.hlo" 'record 9
+'
+if grep -q 'h_result_text' "$suite/emitted.c"; then fail "owner struct gained a result arena"; fi
+grep -q 'h_interpolate(' "$suite/emitted.c" || fail "owner label must outlive the producer"
+
+# Inspect the live allocation before each print and before atexit. Each
+# iteration must contain exactly the bytes of the directly returned string.
+cat > "$suite/result-space.hlo" <<'PROGRAM'
+func greeting(n: int) -> string { "hello $n"; }
+func main() {
+    for i in 0..100000 { println(greeting(i)); }
+}
+PROGRAM
+status_is 0 "$compiler" emit-c "$suite/result-space.hlo"
+cat > "$suite/result-space.c" <<'C'
+#include "helio_rt.h"
+static size_t printed;
+static void sample_result(HString value) {
+    HArenaChunk *chunk = h_arenas ? h_arenas->chunks : NULL;
+    if (h_allocations || !chunk || h_arenas->outer || chunk->next ||
+        chunk->used != value.len || (const void *)chunk->data != value.data) exit(120);
+    printed++;
+    h_print_string(value);
+}
+#define h_print_string sample_result
+C
+sed '/^    h_f_main();/a\
+    if (h_arenas || h_allocations || printed != 100000) return 121;
+' "$suite/stdout" >> "$suite/result-space.c"
+grep -q 'printed != 100000' "$suite/result-space.c" || fail "missing result cleanup check"
+status_is 0 "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -I"$root/runtime" \
+    "$suite/result-space.c" -o "$suite/result-space" -lm
+"$suite/result-space" >/dev/null 2>"$suite/stderr" || fail "unbounded or copied greeting result"
+pass result-bounded-space
+
 
 dataset='struct D { p: arena_owner, a: owned[int] in p }'
 source='struct D { p: arena_owner, a: owned[int] in q } func main() {}'
@@ -1197,6 +1885,7 @@ cmp -s "$suite/expected-stdout" "$suite/stdout" && cmp -s "$suite/expected-stder
 status_is 0 "$compiler" emit-c "$suite/standard-streams.hlo"
 [ ! -s "$suite/stderr" ] || fail "standard streams emit-c stderr"
 cp "$suite/stdout" "$suite/standard-streams.c"
+grep -q 'h_read_line_in(h_iteration_' "$suite/standard-streams.c" || fail "stdin iteration storage"
 status_is 0 "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -I"$root/runtime" \
     "$suite/standard-streams.c" -o "$suite/standard-streams-c" -lm
 status_is 0 sh -c '"$1" < "$2"' sh "$suite/standard-streams-c" "$suite/standard-input"
@@ -1235,6 +1924,7 @@ printf 'old contents that must be truncated' > "$suite/stream-output-c"
 status_is 0 "$compiler" emit-c "$suite/streaming-files.hlo"
 [ ! -s "$suite/stderr" ] || fail "streaming files emit-c stderr"
 cp "$suite/stdout" "$suite/streaming-files.c"
+grep -q 'h_file_read_line_in(h_iteration_' "$suite/streaming-files.c" || fail "file iteration storage"
 status_is 0 "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -I"$root/runtime" \
     "$suite/streaming-files.c" -o "$suite/streaming-files-c" -lm
 status_is 0 "$suite/streaming-files-c" "$suite/stream-input" "$suite/stream-output-c"

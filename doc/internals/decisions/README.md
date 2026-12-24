@@ -18,5 +18,9 @@ These retrospective ADRs record durable decisions evidenced by the repository. T
 | [0011](0011-growable-owned-arrays.md) | Accepted | Grow owned arrays while preserving the storage captured by slices. |
 | [0012](0012-transferable-arena-owners.md) | Accepted | Separate movable arena ownership from scoped allocation access. |
 | [0013](0013-owner-structs.md) | Accepted | Check and move associated handles together with one arena owner. |
+| [0014](0014-function-text.md) | Accepted | Reclaim direct print interpolations at function exit. |
+| [0015](0015-local-text.md) | Accepted | Infer function-local storage for ordinary strings. |
+| [0016](0016-iteration-text.md) | Accepted | Reclaim local text on every loop exit. |
+| [0017](0017-result-text.md) | Accepted | Pass a caller-selected arena for ordinary text results. |
 
 When a decision materially changes, add a new ADR that supersedes the old one; do not rewrite accepted history.

@@ -536,6 +536,7 @@ static Type *block_type(Check *ctx, Node *block, bool function_body, bool wants_
 static Check *active_check;
 
 void h_f_check_function(int64_t function);
+int64_t h_f_native_text_use(HString native);
 void h_f_check_defaults(int64_t function);
 void h_f_check_entry(int64_t function);
 int64_t h_f_scope_index(HString names, HString wanted);
@@ -1646,10 +1647,17 @@ static void order_type(Program *p, Type *type, unsigned depth) {
         if (type->failure) order_type(p, type->failure, depth + 1);
     }
     else for (Field *field = type->fields; field; field = field->next) order_type(p, field->type, depth + 1);
-    if (type->element) type->contains_text = type->element->contains_text;
-    if (type->failure) type->contains_text |= type->failure->contains_text;
-    for (Field *field = type->fields; field; field = field->next)
+    Type *payloads[] = {type->element, type->failure};
+    for (unsigned i = 0; i < 2; i++) {
+        Type *part = payloads[i];
+        if (!part) continue;
+        type->contains_text |= part->contains_text;
+        type->contains_resource |= type_forbids_copy(part) || part->contains_resource;
+    }
+    for (Field *field = type->fields; field; field = field->next) {
         type->contains_text |= field->type->contains_text;
+        type->contains_resource |= type_forbids_copy(field->type) || field->type->contains_resource;
+    }
     type->order = ++p->order;
 }
 
@@ -1717,6 +1725,242 @@ static void check_constant(Check *ctx, Node *node) {
 }
 #endif
 
+/* A parameter can both reach a result and be retained independently.
+   Demand flows backwards from uses to all definitions of a binding. */
+enum { TEXT_LOCAL = 0, TEXT_RETURNED = 1, TEXT_RETAINED = 2, TEXT_TO_RESULT = 4 };
+
+static unsigned native_text_use(const char *name) {
+#ifdef HELIO_HOSTED
+    return (unsigned)h_f_native_text_use(h_string(name, strlen(name)));
+#else
+    if (!strcmp(name, "h_text_slice_checked") || !strcmp(name, "h_text_slice")) return TEXT_RETURNED;
+    static const char *const readers[] = {
+        "print", "println", "eprint", "eprintln", "h_text_byte_checked", "h_parse_int", "h_parse_float",
+        "h_buffer_append_text", "h_read_file", "h_write_file", "h_file_open_read", "h_file_open_write",
+        "h_file_open_append", "h_file_write"
+    };
+    for (size_t i = 0; i < sizeof(readers) / sizeof(*readers); i++)
+        if (!strcmp(name, readers[i])) return TEXT_LOCAL;
+    return TEXT_RETAINED;
+#endif
+}
+
+typedef struct {
+    Function *function;
+    unsigned depth;
+    bool first, changed, fallback, reporting;
+} TextPlan;
+
+static void plan_function_text(Function *function, unsigned depth);
+
+static TextDemand argument_use(TextPlan *plan, Function *callee, Node *arg, TextDemand result, TextDemand local) {
+    Node *value = arg->kind == N_NAMED_ARG ? arg->a : arg;
+    if (!value->type) return (TextDemand){TEXT_RETAINED, 0};
+    if (!value->type->contains_text) return local;
+    unsigned use;
+    if (callee->native) use = native_text_use(callee->native);
+    else {
+        // Recursion and unusually deep call chains keep the safe lifetime.
+        if (!callee->body || callee->planning_text || plan->depth >= 32 || !arg->parameter)
+            return (TextDemand){TEXT_RETAINED, 0};
+        plan_function_text(callee, plan->depth + 1);
+        Field *param = callee->params;
+        while (param && param->param_index != arg->parameter->param_index) param = param->next;
+        use = param ? param->text_use : TEXT_RETAINED;
+    }
+    TextDemand demand = (use & TEXT_RETURNED) ? result : local;
+    demand.flags |= use & TEXT_RETAINED;
+    return demand;
+}
+
+typedef struct TextLoop {
+    Node *node;
+    unsigned depth;
+    struct TextLoop *outer;
+} TextLoop;
+
+static TextDemand join_text(TextDemand a, TextDemand b) {
+    return (TextDemand){a.flags | b.flags, a.depth < b.depth ? a.depth : b.depth};
+}
+
+static void place_text(TextPlan *plan, Node *node, TextDemand use, TextLoop *loop, bool explicit_arena) {
+    if (explicit_arena) node->text_placement = TEXT_EXPLICIT;
+    else if (use.flags == TEXT_TO_RESULT && !plan->fallback) node->text_placement = TEXT_RESULT;
+    else if (use.flags || plan->fallback) node->text_placement = TEXT_PROCESS;
+    else if (use.depth) {
+        while (loop->depth > use.depth) loop = loop->outer;
+        node->text_placement = TEXT_ITERATION;
+        node->text_iteration = loop->node;
+        loop->node->needs_text_arena = true;
+    } else {
+        node->text_placement = TEXT_FUNCTION;
+        plan->function->needs_text_arena = true;
+    }
+#ifdef HELIO_TEXT_REPORT
+    if (plan->reporting && node->text_placement == TEXT_PROCESS) {
+        const char *reason = plan->fallback ? "analysis limit" :
+            (use.flags & TEXT_RETAINED) ? "retained or unknown" : "returned";
+        fprintf(stderr, "%.*s:%d:%d process text (%s)\n", (int)plan->function->name.len,
+                plan->function->name.data, node->span.line, node->span.col, reason);
+    }
+#endif
+}
+
+static bool produces_text(Node *call) {
+    const char *name = call->function->native;
+    return call->function->result_arena ||
+        (name && (!strcmp(name, "h_buffer_string") || !strcmp(name, "h_read_file") ||
+                  !strcmp(name, "h_read_line") || !strcmp(name, "h_file_read_line")));
+}
+
+static void demand_text(TextPlan *plan, Node *node, TextDemand use, TextLoop *loop) {
+    if (!node) return;
+    TextDemand local = {TEXT_LOCAL, loop ? loop->depth : 0};
+    TextDemand returned = {plan->function->result_arena ? TEXT_TO_RESULT : TEXT_RETURNED, 0};
+    Node *a = node->a, *b = node->b;
+    // Constructors propagate the destination to their leaves. Stop at an
+    // alias and copy its value before teardown, without changing the lifetime
+    // demanded by other uses of the same source (including retaining stores).
+    if (use.flags == TEXT_TO_RESULT && node->type && node->type->contains_text &&
+        (node->kind == N_NAME || node->kind == N_FIELD || node->kind == N_INDEX ||
+         node->kind == N_ASSIGN || node->kind == N_TRY ||
+         (node->kind == N_CALL && !produces_text(node)))) {
+        node->copy_result = true;
+        use = local;
+    }
+    switch (node->kind) {
+    case N_BLOCK:
+        for (Node *item = a; item; item = item->next) demand_text(plan, item, local, loop);
+        demand_text(plan, b, use, loop);
+        break;
+    case N_RETURN:
+        demand_text(plan, a, returned, loop);
+        break;
+    case N_BIND:
+        if (plan->first) node->symbol->text_use = local;
+        demand_text(plan, a, node->symbol->text_use, loop);
+        break;
+    case N_NAME:
+        if (node->symbol && node->symbol->type->contains_text) {
+            TextDemand *old = &node->symbol->text_use;
+            TextDemand merged = join_text(*old, use);
+            if (old->flags != merged.flags || old->depth != merged.depth) {
+                *old = merged;
+                plan->changed = true;
+            }
+        }
+        break;
+    case N_ASSIGN:
+        // A projected store may write through a caller-owned handle.
+        if (a->kind == N_NAME) use = join_text(use, a->symbol->text_use);
+        else use.flags |= TEXT_RETAINED;
+        demand_text(plan, a, local, loop);
+        if (node->op == ADD_EQ && node->type->kind == T_STRING) {
+            // += allocates in the emitter and carries no temporary_text provenance.
+            bool explicit_arena = false;
+            for (Node *scope = node->parent; scope; scope = scope->parent)
+                if (scope->kind == N_ARENA) explicit_arena = true;
+            for (Field *p = plan->function->params; p; p = p->next)
+                if (p->type->kind == T_ARENA) explicit_arena = true;
+            place_text(plan, node, use, loop, explicit_arena);
+            use = local; // concatenation copies both inputs
+        }
+        demand_text(plan, b, use, loop);
+        break;
+    case N_IF_STMT: case N_IF_EXPR:
+        demand_text(plan, a, local, loop);
+        demand_text(plan, b, use, loop);
+        demand_text(plan, node->c, use, loop);
+        break;
+    case N_MATCH_STMT: case N_MATCH_EXPR: {
+        TextDemand subject = local;
+        for (Node *arm = b; arm; arm = arm->next) {
+            if (plan->first && arm->symbol) arm->symbol->text_use = local;
+            demand_text(plan, arm->a, use, loop);
+            if (arm->symbol) subject = join_text(subject, arm->symbol->text_use);
+        }
+        demand_text(plan, a, subject, loop);
+        break;
+    }
+    case N_TRY:
+        if (!b && !plan->function->result_arena && a->type->failure && a->type->failure->contains_text)
+            use.flags |= TEXT_RETURNED;
+        demand_text(plan, a, use, loop);
+        demand_text(plan, b, returned, loop);
+        break;
+    case N_FIELD: case N_INDEX:
+        demand_text(plan, a, node->type->contains_text ? use : local, loop);
+        demand_text(plan, b, local, loop);
+        break;
+    case N_ARRAY: case N_STRUCT: case N_INTERPOLATION:
+        if (node->kind == N_INTERPOLATION) {
+            place_text(plan, node, use, loop, node->arena != NULL);
+            use = local;
+        }
+        for (Node *item = a; item; item = item->next) demand_text(plan, item, use, loop);
+        break;
+    case N_BINARY:
+        if (node->op == '+' && node->type->kind == T_STRING)
+            place_text(plan, node, use, loop, node->arena != NULL);
+        demand_text(plan, a, local, loop);
+        demand_text(plan, b, local, loop);
+        break;
+    case N_CALL: {
+        Function *callee = node->function;
+        if (produces_text(node)) place_text(plan, node, use, loop, false);
+        for (Node *arg = a; arg; arg = arg->next)
+            demand_text(plan, arg, argument_use(plan, callee, arg, use, local), loop);
+        break;
+    }
+    case N_LOOP: case N_RANGE: {
+        TextLoop inner = {node, local.depth + 1, loop};
+        TextDemand iteration = {TEXT_LOCAL, inner.depth};
+        node->needs_text_arena = false;
+        if (node->kind == N_RANGE) {
+            demand_text(plan, a, local, loop);
+            demand_text(plan, b, local, loop);
+        } else demand_text(plan, a, iteration, &inner);
+        demand_text(plan, node->c, iteration, &inner);
+        break;
+    }
+    case N_INIT: case N_TAG: case N_NAMED_ARG: case N_EXPR: case N_UNARY: case N_ARENA:
+        demand_text(plan, a, use, loop);
+        break;
+    case N_BREAK: case N_CONTINUE: case N_INT: case N_REAL: case N_STRING: case N_BOOL:
+    case N_TEXT: case N_ARM:
+        break;
+    }
+}
+
+static void plan_function_text(Function *function, unsigned depth) {
+    if (function->text_planned) return;
+    function->planning_text = true;
+    TextPlan plan = {.function = function, .depth = depth};
+    // Revisit reads across branches, reassignments and loop back edges.
+    // Bound compile time on long alias chains by retaining unresolved text.
+    TextDemand result = {function->result->contains_text ? TEXT_RETURNED : TEXT_LOCAL, 0};
+    if (function->result_arena) result.flags = TEXT_TO_RESULT;
+    for (unsigned pass = 0; ; pass++) {
+        plan.first = pass == 0;
+        plan.fallback = pass == 64;
+        plan.changed = function->needs_text_arena = false;
+        demand_text(&plan, function->body, result, NULL);
+        if (!plan.changed || plan.fallback) break;
+    }
+#ifdef HELIO_TEXT_REPORT
+    plan.first = false;
+    plan.reporting = true;
+    demand_text(&plan, function->body, result, NULL);
+#endif
+    for (Field *field = function->params; field; field = field->next) {
+        if (!field->type->contains_text) continue;
+        Symbol *param = lookup(function->symbols, NULL, field->name);
+        field->text_use = plan.fallback || !param ? TEXT_RETAINED : param->text_use.flags;
+    }
+    function->planning_text = false;
+    function->text_planned = true;
+}
+
 void check(Program *p) {
     p->entry = find_function(p, (Span){.data = "main", .len = 4});
     if (!p->entry) error(p, whole(p), "missing main function");
@@ -1758,10 +2002,7 @@ void check(Program *p) {
     }
     for (Function *function = p->functions; function; function = function->next) {
         if (!function->body) continue;
-        bool template = false;
-        for (Field *field = function->params; field; field = field->next)
-            if (field->type->kind == T_ARRAY && field->type->length == 0) template = true;
-        if (template) continue;
+        if (is_specialization_template(function)) continue;
         link_parents(function->body, NULL);
 #ifdef HELIO_HOSTED
         h_f_check_function(host_handle(check_handles(), function, HANDLE_FUNCTION));
@@ -1798,6 +2039,16 @@ void check(Program *p) {
             if (field->lifetime && field->type->element->contains_text)
                 error(p, field->name, "arena-backed field elements cannot contain strings");
     }
+    // Fix the ABI for the entire call graph before visiting recursive calls.
+    // The compiler bundle is called directly by C through the existing ABI.
+    for (Function *f = p->functions; f; f = f->next) {
+        if (p->internal || !f->body || f->native || f == p->entry || f->result_lifetime ||
+            is_specialization_template(f)) continue;
+        f->result_arena = f->result->contains_text && !type_forbids_copy(f->result) &&
+                          !f->result->contains_resource;
+    }
+    for (Function *function = p->functions; function; function = function->next)
+        if (function->body && !is_specialization_template(function)) plan_function_text(function, 0);
 #ifdef HELIO_HOSTED
     active_check = outer;
 #endif

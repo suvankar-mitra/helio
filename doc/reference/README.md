@@ -12,6 +12,7 @@ teaches the same features in a beginner-friendly order, and
 - [Values and types](types/README.md)
 - [Expressions and operators](concepts/expressions-and-operators.md)
 - [Functions and calls](concepts/functions-and-calls.md)
+- [Automatic text storage](concepts/string-interpolation.md#automatic-text-storage) and [explicit arenas](concepts/arenas-and-lifetimes.md)
 - [CLI commands](cli/README.md)
 
 ## Language

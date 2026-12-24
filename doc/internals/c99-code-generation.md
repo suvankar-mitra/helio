@@ -5,8 +5,15 @@
 Examples of deliberate lowering choices:
 
 - `int` arithmetic uses checked `h_add`, `h_sub`, `h_mul`, `h_div`, or `h_mod` where overflow/division diagnostics are needed.
-- String `+` becomes `h_concat`; string comparisons use `h_compare`.
-- Interpolation creates `HString` parts, formats primitives through runtime helpers, and calls `h_interpolate`.
+- String `+` and interpolation use `h_concat_in` and `h_interpolate_in` for
+  arena destinations. Process storage uses `h_concat` and `h_interpolate`.
+  String comparisons use `h_compare`.
+- Eligible text results use a leading borrowed `HArena *` in declarations,
+  definitions and calls. The emitter copies borrowed text before cleanup
+  and forwards destinations for direct returns. The compiler bundle keeps
+  its existing bridge signatures. See [result storage](memory-model.md#result-storage).
+- Private function and iteration arenas share the cleanup stack with
+  explicit arenas. Only marked scopes initialize private storage.
 - Arrays and structs are concrete C values; array-parameter templates are emitted after specialization.
 - Arena blocks call initialization and deterministic destruction; relocation
   suppresses the consumed source teardown and emits `h_arena_relocate`.

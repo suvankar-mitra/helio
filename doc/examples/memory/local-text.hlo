@@ -1,0 +1,23 @@
+// Execute: ./helio run doc/examples/memory/local-text.hlo
+// Behavior: Build two labels, borrow their prefixes and print the lengths.
+// Expected output (exit 0):
+// fir 11
+// true
+// las 10
+// true
+
+func inspect(text: string) -> int { text.len; }
+func echo(text: string) -> string { text; }
+func render(flag: bool) {
+    val start = "ab" + "cd";
+    var label = if flag { "first $start"; } else { "last " + start; };
+    label += "!";
+    val piece = text_slice(echo(label), 0, 3);
+    val prefix = match piece { some(x) { x; } none { "empty"; } };
+    println("$prefix ${inspect(label)}");
+    println((start + "x") == "abcdx");
+}
+func main() {
+    render(true);
+    render(false);
+}

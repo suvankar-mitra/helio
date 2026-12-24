@@ -7,7 +7,12 @@ typedef struct ArenaScope {
     const char *name;
     Symbol *symbol;
     struct ArenaScope *outer;
+    enum { CLEAN_LEXICAL, CLEAN_OWNER, CLEAN_FUNCTION, CLEAN_ITERATION } cleanup;
+    Node *iteration;
 } ArenaScope;
+
+static const char function_text[] = "h_function_text";
+static const char result_text[] = "h_result_text";
 
 typedef struct {
     const char *exit_label, *step_label;
@@ -80,7 +85,7 @@ static const char *symbol_name(Symbol *symbol) {
    capability-taking function with the innermost visible arena parameter. */
 static const char *text_arena(Code *code) {
     for (ArenaScope *a = code->arena; a; a = a->outer)
-        if (a->symbol && a->symbol->type->kind == T_ARENA) return a->name;
+        if (a->cleanup == CLEAN_LEXICAL) return a->name;
     for (Symbol *symbol = code->function->symbols; symbol; symbol = symbol->next)
         if (symbol->type->kind == T_ARENA) return symbol_name(symbol);
     return NULL;
@@ -169,7 +174,7 @@ static void discard(Code *code, Node *node) {
 
 static void track_owner(Code *code, const char *name, Symbol *symbol) {
     ArenaScope *scope = allocate(sizeof(*scope));
-    *scope = (ArenaScope){name, symbol, code->arena};
+    *scope = (ArenaScope){name, symbol, code->arena, CLEAN_OWNER, NULL};
     code->arena = scope;
 }
 
@@ -266,8 +271,20 @@ HString h_f_emit_memory_call(HString name, HString first, HString second, HStrin
                              HString element, HString message);
 #endif
 
-static const char *binary(Code *code, Span span, int op, Type *type,
+static const char *text_destination(Code *code, Node *node) {
+    if (node->text_placement == TEXT_EXPLICIT) return text_arena(code);
+    if (node->text_placement == TEXT_RESULT) return result_text;
+    if (node->text_placement == TEXT_ITERATION) {
+        for (ArenaScope *scope = code->arena; scope; scope = scope->outer)
+            if (scope->iteration == node->text_iteration) return scope->name;
+        h_fail("internal error: missing iteration storage");
+    }
+    return node->text_placement == TEXT_FUNCTION ? function_text : NULL;
+}
+
+static const char *binary(Code *code, Node *node, int op, Type *type,
                           const char *left, const char *right) {
+    Span span = node->span;
     bool arithmetic = op == '+' || op == '-' || op == '*' || op == '/' || op == '%';
     if (type->kind == T_INT && (op == SHL || op == SHR))
         return format("h_%s(%s, %s, %s)", op == SHL ? "shl" : "shr", left, right,
@@ -275,7 +292,7 @@ static const char *binary(Code *code, Span span, int op, Type *type,
     const char *message = type->kind == T_INT && arithmetic ?
         trap(code, span, op == '/' || op == '%' ? "integer division by zero or overflow" : "integer overflow") : "";
     const char *operator = spelling(op);
-    const char *arena = text_arena(code);
+    const char *arena = text_destination(code, node);
 #ifdef HELIO_HOSTED
     return h_f_emit_binary(h_string(operator, strlen(operator)), type->kind,
         h_string(left, strlen(left)), h_string(right, strlen(right)),
@@ -344,6 +361,7 @@ static const char *memory_call(Code *code, Node *node, const char *name) {
 
 static const char *call(Code *code, Node *node) {
     Buffer args = {0};
+    const char *destination = text_destination(code, node);
     const char *name = function_name(node->function);
     if (node->function->math_private) {
         line(code, "%s(%s);", name, trap(code, node->span, "isqrt requires a nonnegative integer"));
@@ -381,9 +399,13 @@ static const char *call(Code *code, Node *node) {
         const char *checked = temp(code);
         const char *result = save(code, node->type, "{0}");
         if (no_argument) {
-            line(code, "HCheckedString %s = h_read_line();", checked);
+            if (destination)
+                line(code, "HCheckedString %s = h_read_line_in(%s);", checked, destination);
+            else line(code, "HCheckedString %s = h_read_line();", checked);
         } else if (strcmp(name, "h_file_read_line") == 0) {
-            line(code, "HCheckedString %s = h_file_read_line(%s);", checked, first);
+            if (destination)
+                line(code, "HCheckedString %s = h_file_read_line_in(%s, %s);", checked, destination, first);
+            else line(code, "HCheckedString %s = h_file_read_line(%s);", checked, first);
         } else if (strcmp(name, "h_text_byte_checked") == 0) {
             const char *second = freeze(code, node->arguments[1]);
             line(code, "HCheckedInt %s = h_text_byte_checked(%s, %s);", checked, first, second);
@@ -422,12 +444,16 @@ static const char *call(Code *code, Node *node) {
         Type *type = node->arguments[index]->type;
         if (owns_arena(type)) track_owner(code, owner_slot(type, values[index]), NULL);
     }
+    if (node->function->result_arena)
+        append(&args, "%s", destination ? destination : "NULL");
     for (size_t i = 0; i < count; i++) {
         const char *value = values[i] ? values[i] : freeze(code, node->arguments[i]);
         append(&args, "%s%s", args.len ? ", " : "", value);
     }
     code->arena = boundary;
-    const char *invocation = format("%s(%s)", name, args.data ? args.data : "");
+    const char *invocation = destination && node->function->native ?
+        format("%s_in(%s, %s)", name, destination, args.data) :
+        format("%s(%s)", name, args.data ? args.data : "");
     if (node->type->kind != T_VOID) return save(code, node->type, invocation);
     line(code, "%s;", invocation);
     return NULL;
@@ -435,7 +461,7 @@ static const char *call(Code *code, Node *node) {
 
 static const char *interpolation(Code *code, Node *node) {
     Buffer parts = {0};
-    const char *arena = text_arena(code);
+    const char *arena = text_destination(code, node);
     int64_t count = 0;
     for (Node *part = node->a; part; part = part->next) {
         const char *value = expression(code, part);
@@ -465,7 +491,47 @@ static const char *interpolation(Code *code, Node *node) {
 #endif
 }
 
+/* Copy only the active text leaves of a saved value. Array lengths can be
+   large, so emit a loop rather than expanding one assignment per element. */
+static void copy_result_text(Code *code, Type *type, const char *slot) {
+    if (!type->contains_text) return;
+    if (type->kind == T_STRING) {
+        line(code, "%s = h_result_copy(%s, %s);", slot, result_text, slot);
+    } else if (type->kind == T_ARRAY) {
+        const char *i = temp(code);
+        line(code, "for (size_t %s = 0; %s < %" PRId64 "; ++%s) {", i, i, type->length, i);
+        code->indent++;
+        copy_result_text(code, type->element, format("%s.items[%s]", slot, i));
+        code->indent--;
+        line(code, "}");
+    } else if (type->kind == T_STRUCT) {
+        for (Field *field = type->fields; field; field = field->next)
+            if (field->type->contains_text)
+                copy_result_text(code, field->type, format("%s.%s", slot, field_name(field->name)));
+    } else if (type->kind == T_OPTION || type->kind == T_RESULT) {
+        Type *payloads[] = {type->element, type->failure};
+        for (unsigned i = 0; i < 2; i++) {
+            if (!payloads[i] || !payloads[i]->contains_text) continue;
+            line(code, "if (%s.tag == %s) {", slot, i ? "H_TAG_SECOND" : "H_TAG_FIRST");
+            code->indent++;
+            copy_result_text(code, payloads[i], format("%s.payload.%s", slot, i ? "second" : "first"));
+            code->indent--;
+            line(code, "}");
+        }
+    }
+}
+
+static const char *raw_expression(Code *code, Node *node);
+
 static const char *expression(Code *code, Node *node) {
+    const char *value = raw_expression(code, node);
+    if (!node->copy_result) return value;
+    const char *copy = save(code, node->type, value);
+    copy_result_text(code, node->type, copy);
+    return copy;
+}
+
+static const char *raw_expression(Code *code, Node *node) {
     switch (node->kind) {
     case N_INT: {
         if (node->op == '-') return "INT64_MIN";
@@ -502,7 +568,11 @@ static const char *expression(Code *code, Node *node) {
                 format("(%s){.tag = H_TAG_SECOND, .payload = {.second = %s.payload.second}}",
                        c_type(target), wrapped);
         }
-        if (code->arena) failure = save(code, code->function->result, failure);
+        Type *error = code->function->result->failure;
+        if (!node->b && code->function->result_arena && error && error->contains_text) {
+            failure = save(code, code->function->result, failure);
+            copy_result_text(code, error, format("%s.payload.second", failure));
+        } else if (code->arena) failure = save(code, code->function->result, failure);
         teardown(code, NULL);
         line(code, "return %s;", failure);
         code->indent--;
@@ -512,7 +582,7 @@ static const char *expression(Code *code, Node *node) {
     case N_UNARY: {
         const char *value = expression(code, node->a);
         if (node->op == '-' && node->type->kind == T_INT)
-            return binary(code, node->span, '-', node->type, "INT64_C(0)", value);
+            return binary(code, node, '-', node->type, "INT64_C(0)", value);
         if (node->op == '~') return format("(~%s)", value);
         return format("(%s(%s))", spelling(node->op), value);
     }
@@ -528,7 +598,7 @@ static const char *expression(Code *code, Node *node) {
             return left;
         }
         const char *right = freeze(code, node->b);
-        return binary(code, node->span, node->op, node->a->type, left, right);
+        return binary(code, node, node->op, node->a->type, left, right);
     }
     case N_ASSIGN: {
         const char *target = place(code, node->a);
@@ -541,7 +611,7 @@ static const char *expression(Code *code, Node *node) {
             value = save(code, node->a->type, value);
             line(code, "h_arena_destroy(%s);", owner_slot(node->a->type, format("*%s", address)));
         }
-        if (old) value = binary(code, node->span, node->op == ADD_EQ ? '+' : '-', node->type, old, value);
+        if (old) value = binary(code, node, node->op == ADD_EQ ? '+' : '-', node->type, old, value);
         line(code, "*%s = %s;", address, value);
         if (node->type->kind == T_VOID) return NULL;
         return format("*%s", address);
@@ -613,19 +683,39 @@ static Loop loop_labels(Code *code) {
 
 static void teardown(Code *code, ArenaScope *boundary) {
     for (ArenaScope *arena = code->arena; arena != boundary; arena = arena->outer)
-        if (!arena->symbol || owns_arena(arena->symbol->type) || (!arena->symbol->borrow_source && !arena->symbol->moved))
+        if (arena->cleanup != CLEAN_LEXICAL || (!arena->symbol->borrow_source && !arena->symbol->moved))
             line(code, "h_arena_destroy(%s);", arena->name);
 }
 
-static void loop_body(Code *code, Node *body, Loop *loop) {
+static void loop_body(Code *code, Node *node) {
+    Loop labels = loop_labels(code);
+    ArenaScope iteration = {.outer = code->arena, .cleanup = CLEAN_ITERATION, .iteration = node};
+    if (node->needs_text_arena) {
+        iteration.name = format("h_iteration_%s", temp(code));
+        line(code, "HArena *%s = h_arena_init();", iteration.name);
+        code->arena = &iteration;
+    }
+    // A condition can exit an enclosing loop. Install this loop's jump
+    // targets only after evaluating the condition, as in the checker.
+    if (node->kind == N_LOOP) {
+        const char *condition = freeze(code, node->a);
+        line(code, "if (!(%s)) {", condition);
+        code->indent++;
+        teardown(code, labels.arena_boundary);
+        line(code, "break;");
+        code->indent--;
+        line(code, "}");
+    }
     Loop *outer = code->loop;
-    code->loop = loop;
-    block(code, body, NULL, false);
+    code->loop = &labels;
+    block(code, node->c, NULL, false);
     code->loop = outer;
-    if (loop->continues) line(code, "%s: ;", loop->step_label);
+    if (!node->c->stops) teardown(code, labels.arena_boundary);
+    code->arena = labels.arena_boundary;
+    if (labels.continues) line(code, "%s: ;", labels.step_label);
     code->indent--;
     line(code, "}");
-    if (loop->breaks) line(code, "%s: ;", loop->exit_label);
+    if (labels.breaks) line(code, "%s: ;", labels.exit_label);
 }
 
 static void statement(Code *code, Node *node) {
@@ -668,10 +758,7 @@ static void statement(Code *code, Node *node) {
     case N_LOOP: {
         line(code, "for (;;) {");
         code->indent++;
-        const char *condition = freeze(code, node->a);
-        line(code, "if (!(%s)) break;", condition);
-        Loop loop = loop_labels(code);
-        loop_body(code, node->c, &loop);
+        loop_body(code, node);
         break;
     }
     case N_RANGE: {
@@ -680,8 +767,7 @@ static void statement(Code *code, Node *node) {
         const char *index = symbol_name(node->symbol);
         line(code, "for (int64_t %s = %s; %s < %s; ++%s) {", index, first, index, last, index);
         code->indent++;
-        Loop loop = loop_labels(code);
-        loop_body(code, node->c, &loop);
+        loop_body(code, node);
         break;
     }
     case N_BREAK:
@@ -714,18 +800,14 @@ static Symbol *parameter_symbol(Function *function, Span name) {
     return NULL;
 }
 
-static bool is_specialization_template(Function *function) {
-    for (Field *param = function->params; param; param = param->next)
-        if (param->type->kind == T_ARRAY && param->type->length == 0) return true;
-    return false;
-}
 
 static void signature(Buffer *out, Function *function) {
     append(out, "%s %s(", c_type(function->result), function_name(function));
-    if (!function->params) append(out, "void");
+    if (function->result_arena) append(out, "HArena *%s", result_text);
+    else if (!function->params) append(out, "void");
     for (Field *param = function->params; param; param = param->next) {
         Symbol *symbol = parameter_symbol(function, param->name);
-        append(out, "%s%s %s", param == function->params ? "" : ", ",
+        append(out, "%s%s %s", param == function->params && !function->result_arena ? "" : ", ",
                c_type(param->type), symbol_name(symbol));
     }
     append(out, ")");
@@ -765,6 +847,12 @@ void generate(Program *program, Buffer *output) {
 
         signature(&functions, function);
         append(&functions, " {\n");
+        if (function->result_arena) line(&code, "(void)%s;", result_text);
+        ArenaScope scratch = {.name = function_text, .cleanup = CLEAN_FUNCTION};
+        if (function->needs_text_arena) {
+            line(&code, "HArena *%s = h_arena_init();", scratch.name);
+            code.arena = &scratch;
+        }
         for (Symbol *symbol = function->symbols; symbol; symbol = symbol->next)
             line(&code, "(void)%s;", symbol_name(symbol));
         for (Symbol *symbol = function->symbols; symbol; symbol = symbol->next)

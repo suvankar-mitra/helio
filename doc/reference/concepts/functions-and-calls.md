@@ -12,4 +12,8 @@ literals, operators, indexing, field access, interpolation, and conditionals
 with expression-only branches. Usual bounds and arithmetic checks apply when
 the default is evaluated at the call site.
 
+Callers automatically provide [storage for ordinary text results](string-interpolation.md#returned-text).
+This requires no extra source argument. Explicit arena parameters and
+associated return contracts retain their declared meaning.
+
 See the [named/default argument example](../../examples/functions/named_and_default_arguments.hlo).

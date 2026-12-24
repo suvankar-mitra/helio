@@ -5,8 +5,9 @@ programs and learning how compilers work. A good test of that scope is a
 multi-file program that reads input, validates it, processes it in bounded
 memory, and reports results or errors.
 
-Checked items are implemented. The remaining work is listed separately in
-priority order, with the highest-priority feature first.
+Checked items are implemented on the development branch. See the
+[memory proposal](#proposed-phase-5-milestones) and the
+[language and library backlog](#remaining-work-in-priority-order) for future work.
 
 ## Language core
 
@@ -68,45 +69,84 @@ priority order, with the highest-priority feature first.
   inner lexical arena into its direct enclosing owner without copying;
   existing handles, views, and growable buffers remain valid. The source arena
   is consumed and its teardown responsibility transfers to the destination.
-
-## Remaining work in priority order
-
-Work through these milestones in order, completing focused regression tests,
-documentation and bootstrap verification for each applicable change before
-moving on. Priorities may be revised when implementation dependencies emerge.
-
-- [x] **1. Numeric utilities.** Explicit `int`/`float` conversions define
+- [x] **Numeric utilities.** Explicit `int`/`float` conversions define
   range and rounding behavior; integer bitwise operations and shifts have
   defined semantics while preserving strict typing and checked arithmetic.
-- [x] **2. Scoped temporary text.** Concatenation and interpolation within a
+- [x] **Scoped temporary text.** Concatenation and interpolation within a
   lexical `arena` allocate immutable temporary text in that arena. The checker
   tracks its provenance, rejects escapes, and permits an associated return
-  only through the owning arena capability. Outside an arena, ordinary text
-  remains process-lifetime.
-- [x] **3. Growable typed arrays.** Arena-backed `owned[T]` supports checked
+  only through the owning arena capability.
+- [x] **Growable typed arrays.** Arena-backed `owned[T]` supports checked
   indexing, push, pop and capacity queries without general generics. Slices
   retain their original storage across growth. See [array_push](reference/builtins/array-push.md).
-- [x] **4. First-class transferable arena owners.** [Move-only owners](reference/types/arena-owner.md)
+- [x] **First-class transferable arena owners.** [Move-only owners](reference/types/arena-owner.md)
   support bindings, assignment, calls, returns, exclusive scoped borrows and
   out-of-order teardown. [Move-only structs](reference/types/structs.md#move-only-owner-structs)
   transfer an owner with its associated arrays, views and buffers. Arrays
   and tagged payloads cannot contain owners or owner structs.
-- [ ] **5. General-purpose generics.** Support reusable, type-safe functions
+
+## Automatic memory management
+
+The [memory roadmap](../ROADMAP.md#memory-management) uses phase numbers
+independently of the language and library backlog below.
+
+- [x] **Phase 1. Function storage.** Marked functions share one private
+  arena per invocation and release it on normal and early exits.
+- [x] **Phase 2. Escape analysis.** Local concatenations, interpolations,
+  buffer snapshots and input strings can use [automatic storage](reference/concepts/string-interpolation.md#automatic-text-storage).
+- [x] **Phase 3. Loop storage.** [Iteration arenas](reference/concepts/string-interpolation.md#iteration-storage)
+  reclaim temporary text on fallthrough, false conditions, jumps, returns
+  and error propagation. Outer bindings can keep their values longer.
+- [x] **Phase 4. Returned text.** The caller supplies storage for
+  [ordinary returned strings](reference/concepts/string-interpolation.md#returned-text)
+  and strings in copyable structs, fixed arrays, options and results.
+
+Explicit arenas still govern scoped storage. Uncertain lifetimes and
+retaining stores can use process storage. Reassigning a binding does
+not immediately reclaim its previous bytes.
+
+### Proposed Phase 5 milestones
+
+[Automatic dynamic collections](internals/automatic-collections-plan.md)
+are the next proposed memory work. Today `alloc`, `buffer_new` and
+`buffer_with_capacity` all require an arena argument.
+
+- [ ] **5A. Shared placement.** Track automatic collection origins separately
+  from explicit capabilities and share private cleanup scopes with text.
+- [ ] **5B. Local construction.** Allow an omitted arena for `alloc`,
+  `buffer_new` and `buffer_with_capacity` while preserving existing forms.
+- [ ] **5C. Owner and view lifetimes.** Infer the required scope across
+  moves, growth, slices, nested loops and control-flow joins.
+- [ ] **5D. Fresh owned results.** Supply a non-null caller destination
+  for proven fresh arrays and buffers. Preserve explicit `in` contracts.
+- [ ] **5E. Text elements.** Keep bytes valid across insertion, indexing,
+  slicing, growth and removal, including text in nested values.
+
+See [open questions](../ROADMAP.md#open-questions-after-phase-5) for later
+ideas about reuse, borrowing, independent lifetimes and generic collections.
+
+## Remaining work in priority order
+
+The language and standard library backlog retains this order. Verify each
+milestone with regression tests, documentation and bootstrap checks before
+marking it complete.
+
+- [ ] **General-purpose generics.** Support reusable, type-safe functions
   and value types parameterized by types, building on existing compile-time
   array-length specialization. Define constraints and specialization limits
   while preserving deterministic C99 emission and ownership rules.
-- [ ] **6. Extension functions.** Allow functions declared outside a type to
+- [ ] **Extension functions.** Allow functions declared outside a type to
   be called with receiver syntax such as `value.transform()`. Support generic
   receivers and resolve calls at compile time. Define how imports and name
   conflicts interact with module-qualified calls.
-- [ ] **7. Maps and sets.** Add practical typed associative and membership
+- [ ] **Maps and sets.** Add practical typed associative and membership
   collections, preferably implemented in Helio using the preceding collection
   and generic facilities. Define key equality, hashing, and memory ownership.
-- [ ] **8. Controlled C interoperability.** Design explicit, checked foreign
+- [ ] **Controlled C interoperability.** Design explicit, checked foreign
   declarations and C ABI bindings, including clear boundaries for operations
   whose memory safety cannot be verified. Keep C99 portability and avoid
   introducing external dependencies into the core compiler or runtime.
-- [ ] **9. Expanded standard library.** Incrementally supplement existing
+- [ ] **Expanded standard library.** Incrementally supplement existing
   math, text, and file I/O with filesystem operations, time, networking, and
   serialization. Prefer Helio implementations where practical, use thin host
   bridges where needed, and preserve structured recoverable errors.

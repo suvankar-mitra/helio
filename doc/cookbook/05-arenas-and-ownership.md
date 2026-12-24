@@ -23,9 +23,108 @@ prevent references from being used after its lifetime, and generated code
 performs teardown. A garbage-collected runtime would typically identify
 unreachable objects during execution; Helio instead releases the arena at
 the appropriate scope exit, so there is no need to trace reachable objects.
-Not every allocation is arena-managed: ordinary runtime-created strings made
-outside an arena remain allocated until program exit. Concatenation and
-interpolation inside an arena are temporary strings and are reclaimed with it.
+Concatenation and interpolation inside an arena produce temporary strings
+that are reclaimed with it. Outside an arena, Helio checks where the bytes
+are used to decide when to release them.
+
+### Print a temporary message
+
+When you pass an interpolated string directly to `println` outside a loop,
+Helio can tell that the printed message will never be needed again. If no
+explicit arena is in scope, the function gets a private arena for those
+messages. The two calls below share it. Returning from `report` releases it.
+
+```helio
+func report(id: int) {
+    println("Processing $id");
+    println("Finished $id");
+}
+
+func main() {
+    report(7);
+}
+```
+
+```text
+Processing 7
+Finished 7
+```
+
+Try storing the first message in a local binding and printing that binding.
+Both messages still use the private arena. If you return the binding or a
+slice of it, Helio can copy the bytes into storage supplied by the caller.
+
+Run [local text and slices](../examples/memory/local-text.hlo) to see how
+a local label can pass through another function and a slice. Change the
+slice end from 3 to 2 and predict which printed lengths will change. The
+lengths stay the same because the program measures the original label.
+
+### Return a message to the caller
+
+The function that calls `greet` knows how long it needs each greeting.
+Helio passes that information to `greet` automatically. The first greeting
+below survives the end of `scratch`. The other two are used only during
+their own loop iterations.
+
+```helio
+func greet(name: string) -> string {
+    "Hello, $name!";
+}
+
+func main() {
+    var saved = "";
+    arena scratch {
+        saved = greet("Helio");
+    }
+    println(saved);
+    for i in 0..2 {
+        println(greet("guest $i"));
+    }
+}
+```
+
+```text
+Hello, Helio!
+Hello, guest 0!
+Hello, guest 1!
+```
+
+Try changing the loop to build ten greetings. Each greeting goes directly
+into the current iteration's storage. An ordinary function returning a
+struct, fixed array, option or result can also return strings this way.
+When a function explicitly promises a result `in` a named arena, that
+promise still determines its lifetime.
+
+### Keep a label after a loop
+
+Helio can release temporary text after each trip through a loop. In this
+[example](../examples/memory/iteration-text.hlo), the first message is
+printed immediately. The second goes into `last`, a variable declared
+outside the loop.
+
+```helio
+func main() {
+    var last = "";
+    for i in 0..3 {
+        println("item $i");
+        last = "saved $i";
+    }
+    println(last);
+}
+```
+
+```text
+item 0
+item 1
+item 2
+saved 2
+```
+
+The printed message is released at the end of each iteration, including
+when you use `continue` or `break`. Each replacement of `last` uses the
+function's arena. Those bytes accumulate until the function returns.
+Try moving `last` and the final print inside the loop. Both strings can
+then be released together after each pair of messages.
 
 ## Choose between an array, an owned handle, and a view
 
@@ -235,7 +334,7 @@ It is valid after later buffer mutations and after the arena ends. See the
 ### Reuse a growable buffer
 
 When building a message incrementally, repeatedly concatenating strings can
-retain many immutable strings until the program exits. A mutable byte buffer
+retain earlier versions until the owning arena ends. A mutable byte buffer
 can instead be reused, growing its arena-backed storage when it needs more
 space. `buffer_push(buffer, byte)` takes a numeric byte, `buffer_append`
 appends a whole string, `buffer_len` gives used bytes, and `buffer_capacity`

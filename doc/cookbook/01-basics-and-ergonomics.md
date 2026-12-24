@@ -284,8 +284,9 @@ C:\data
 Arrays, structs, and arena handles are not automatically formatted; format
 their individual primitive elements or fields. String equality compares byte
 content (`"a" == "a"`), while ordering compares bytes (`"a" < "b"`).
-Concatenated and interpolated strings currently retain their allocations until
-the process exits. For repeated assembly of text, use a reusable byte buffer
+Helio can reclaim a local string when its function returns. A message
+interpolated directly in `println` outside loops and explicit arenas lasts
+only until the function returns. For repeated assembly of text, use a reusable byte buffer
 as described in [Chapter 05](05-arenas-and-ownership.md).
 
 ## Write comments

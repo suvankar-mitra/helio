@@ -12,6 +12,8 @@ range form requires `int` bounds, evaluates them once left-to-right, and
 binds an immutable `int` index for the body. Its start is included and its end
 is excluded; an empty or backwards range runs zero times. Both forms require a
 block. Loops do not prove a non-void function returns.
+Temporary text used only by one iteration follows the
+[iteration storage rules](../concepts/string-interpolation.md#iteration-storage).
 
 ```helio
 func main() { for i in 0..3 { println(i); } }

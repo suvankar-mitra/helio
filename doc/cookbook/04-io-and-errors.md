@@ -260,9 +260,9 @@ second
 The final input line did not have a newline; the copy adds one because the
 program explicitly writes `"\n"` after every line. Unlike the whole-file
 example, this is not necessarily an exact binary copy. Streaming avoids
-reading the entire file at once, but returned line strings currently retain
-their allocation until process exit, so do not assume bounded memory for
-arbitrarily long input.
+reading the entire file at once. Here each line is used only during its
+iteration, so Helio releases the line storage before reading the next
+line. A single very long line can still require a large allocation.
 
 To append instead of replacing a file, open it with `file_open_append`, write
 the new bytes, and close it. Save this independent program as `append.hlo`

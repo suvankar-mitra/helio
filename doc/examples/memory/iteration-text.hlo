@@ -1,0 +1,16 @@
+// Execute: ./helio run doc/examples/memory/iteration-text.hlo
+// Behavior: Reclaim each printed message and keep the last label after the loop.
+// Expected output (exit 0):
+// item 0
+// item 1
+// item 2
+// saved 2
+
+func main() {
+    var last = "";
+    for i in 0..3 {
+        println("item $i");
+        last = "saved $i";
+    }
+    println(last);
+}

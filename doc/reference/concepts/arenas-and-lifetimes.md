@@ -73,8 +73,12 @@ func main() {
 
 Temporary text cannot escape into an outer binding or ordinary return. A
 function can return it with the same `in arena_parameter` association used by
-other scoped values. Concatenation and interpolation outside an arena retain
-their existing process-lifetime allocation behavior.
+other scoped values. In the absence of a visible arena, Helio uses
+[automatic text storage](string-interpolation.md#automatic-text-storage) for
+local messages in functions and loop iterations. Private storage cannot be named, borrowed,
+passed or targeted by relocation. The compiler can also supply a hidden
+destination for [ordinary returned text](string-interpolation.md#returned-text).
+This does not permit returning temporary text from a local explicit arena.
 
 ## Relocating an arena owner
 

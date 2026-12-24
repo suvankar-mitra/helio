@@ -1,0 +1,14 @@
+// Execute: ./helio run doc/examples/memory/function-text.hlo
+// Behavior: Print two messages using one temporary arena per call.
+// Expected output (exit 0):
+// Processing 7
+// Finished 7
+
+func report(id: int) {
+    println("Processing $id");
+    println("Finished $id");
+}
+
+func main() {
+    report(7);
+}

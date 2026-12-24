@@ -90,6 +90,17 @@ func check_temporary_text(node: int) {
     if origin != 0 { compiler_check_set_origin(node, origin); }
 }
 
+// Returned aliases transfer caller demand. Unknown native code may retain bytes.
+func native_text_use(native: string) -> int {
+    if native == "h_text_slice_checked" || native == "h_text_slice" { return 1; }
+    if native == "print" || native == "println" || native == "eprint" || native == "eprintln" ||
+       native == "h_text_byte_checked" || native == "h_parse_int" || native == "h_parse_float" ||
+       native == "h_buffer_append_text" || native == "h_read_file" || native == "h_write_file" ||
+       native == "h_file_open_read" || native == "h_file_open_write" || native == "h_file_open_append" ||
+       native == "h_file_write" { return 0; }
+    2;
+}
+
 func check_move(node: int, type: int, context: CheckContext) {
     if compiler_check_is_move_only(type) && compiler_check_kind(node) == "name" {
         if compiler_check_binding_depth(node, false) < context.loop_depth {

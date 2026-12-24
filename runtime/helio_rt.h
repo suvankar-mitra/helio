@@ -383,7 +383,23 @@ static inline HCheckedFloat h_parse_float(HString text) {
     return (HCheckedFloat){true, value};
 }
 
-static inline void h_buffer_reserve(HBuffer *buffer, size_t extra) {
+static inline char *h_text_storage(HArena *arena, size_t len) {
+    if (!arena) return h_allocate(len);
+    if (len == SIZE_MAX) h_fail("string too large");
+    char *data = h_arena_alloc(arena, len + 1, 1);
+    data[len] = 0;
+    return data;
+}
+
+/* A NULL result destination requests the process lifetime for retained data. */
+static inline HString h_result_copy(HArena *destination, HString value) {
+    if (!value.len) return h_string("", 0);
+    char *data = h_text_storage(destination, value.len);
+    memcpy(data, value.data, value.len);
+    return h_string(data, value.len);
+}
+
+static inline void h_buffer_reserve_in(HArena *arena, HBuffer *buffer, size_t extra) {
     if (extra > SIZE_MAX - buffer->len) h_fail("buffer too large");
     size_t needed = buffer->len + extra;
     if (needed <= buffer->capacity) return;
@@ -395,10 +411,14 @@ static inline void h_buffer_reserve(HBuffer *buffer, size_t extra) {
         }
         capacity *= 2;
     }
-    char *data = h_allocate(capacity);
+    char *data = h_text_storage(arena, capacity);
     if (buffer->len) memcpy(data, buffer->data, buffer->len);
     buffer->data = data;
     buffer->capacity = capacity;
+}
+
+static inline void h_buffer_reserve(HBuffer *buffer, size_t extra) {
+    h_buffer_reserve_in(NULL, buffer, extra);
 }
 
 static inline void h_buffer_push(HBuffer *buffer, const void *data, size_t len) {
@@ -471,12 +491,14 @@ static inline void h_buffer_append_text(HView handle, HString text) {
 }
 /* This is a copy into the runtime's immutable string allocation domain, so it
    stays valid after later buffer mutations and after its arena is destroyed. */
-static inline HString h_buffer_string(HView handle) {
+static inline HString h_buffer_string_in(HArena *arena, HView handle) {
     HByteBuffer *buffer = h_byte_buffer(handle);
-    char *copy = h_allocate(buffer->len);
+    char *copy = h_text_storage(arena, buffer->len);
     if (buffer->len) memcpy(copy, buffer->data, buffer->len);
     return h_string(copy, buffer->len);
 }
+
+static inline HString h_buffer_string(HView handle) { return h_buffer_string_in(NULL, handle); }
 
 enum { H_FORMAT_SIZE = 64 };
 
@@ -512,7 +534,7 @@ static inline HString h_interpolate(const HString *parts, size_t count) {
 /* Temporary text is immutable like ordinary HString text, but its bytes are
    reclaimed with the supplied lexical arena. */
 static inline HString h_interpolate_in(HArena *arena, const HString *parts, size_t count) {
-    if (!arena) h_fail("invalid text arena");
+    if (!arena) return h_interpolate(parts, count);
     size_t length = 0;
     for (size_t i = 0; i < count; i++) {
         if (parts[i].len > SIZE_MAX - length) h_fail("string too large");
@@ -537,7 +559,7 @@ static inline HString h_concat(HString lhs, HString rhs) {
 }
 
 static inline HString h_concat_in(HArena *arena, HString lhs, HString rhs) {
-    if (!arena) h_fail("invalid text arena");
+    if (!arena) return h_concat(lhs, rhs);
     if (lhs.len > SIZE_MAX - rhs.len) h_fail("string too large");
     size_t len = lhs.len + rhs.len;
     char *data = h_arena_alloc(arena, len ? len : 1, 1);
@@ -579,27 +601,31 @@ static inline void h_eprint_bool(bool value) { h_eprint_string(h_format_bool(val
 static inline void h_newline(void) { h_print_string(h_string("\n", 1)); }
 static inline void h_enewline(void) { h_eprint_string(h_string("\n", 1)); }
 
-static inline HCheckedString h_read_stream_line(FILE *stream, const char *message) {
+static inline HCheckedString h_read_stream_line(HArena *arena, FILE *stream, const char *message) {
     HBuffer line = {0};
     int byte;
     while ((byte = fgetc(stream)) != EOF) {
         if (byte == '\n') return (HCheckedString){true, h_string(line.data ? line.data : "", line.len)};
-        char character = (char)(unsigned char)byte;
-        h_buffer_push(&line, &character, 1);
+        h_buffer_reserve_in(arena, &line, 1);
+        line.data[line.len++] = (char)(unsigned char)byte;
     }
     if (ferror(stream)) h_fail(message);
     if (!line.len) return (HCheckedString){false, h_string("", 0)};
     return (HCheckedString){true, h_string(line.data, line.len)};
 }
 
-static inline HCheckedString h_read_line(void) { return h_read_stream_line(stdin, "cannot read stdin"); }
+static inline HCheckedString h_read_line_in(HArena *arena) {
+    return h_read_stream_line(arena, stdin, "cannot read stdin");
+}
+static inline HCheckedString h_read_line(void) { return h_read_line_in(NULL); }
 
-static inline const char *h_path(HString path) {
+static inline const char *h_path_in(HArena *arena, HString path) {
     if (memchr(path.data, 0, path.len)) h_fail("file path contains a NUL byte");
-    char *terminated = h_allocate(path.len);
+    char *terminated = h_text_storage(arena, path.len);
     memcpy(terminated, path.data, path.len);
     return terminated;
 }
+static inline const char *h_path(HString path) { return h_path_in(NULL, path); }
 
 static inline HFileStream *h_file_stream(int64_t id) {
     for (HFileStream *stream = h_file_streams; stream; stream = stream->next) {
@@ -631,11 +657,12 @@ static inline int64_t h_file_open_read(HString path) { return h_file_open(path, 
 static inline int64_t h_file_open_write(HString path) { return h_file_open(path, "wb", false, true); }
 static inline int64_t h_file_open_append(HString path) { return h_file_open(path, "ab", false, true); }
 
-static inline HCheckedString h_file_read_line(int64_t id) {
+static inline HCheckedString h_file_read_line_in(HArena *arena, int64_t id) {
     HFileStream *stream = h_file_stream(id);
     if (!stream->readable) h_fail("file stream is not open for reading");
-    return h_read_stream_line(stream->file, "cannot read file stream");
+    return h_read_stream_line(arena, stream->file, "cannot read file stream");
 }
+static inline HCheckedString h_file_read_line(int64_t id) { return h_file_read_line_in(NULL, id); }
 
 static inline void h_file_write(int64_t id, HString content) {
     HFileStream *stream = h_file_stream(id);
@@ -655,18 +682,19 @@ static inline void h_file_close(int64_t id) {
     if (result != 0) h_fail("cannot close file stream");
 }
 
-static inline HString h_read_file(HString path) {
-    FILE *file = fopen(h_path(path), "rb");
+static inline HString h_read_file_in(HArena *arena, HString path) {
+    FILE *file = fopen(h_path_in(arena, path), "rb");
     if (!file) h_fail("cannot open input file");
     if (fseek(file, 0, SEEK_END) != 0) h_fail("cannot seek input file");
     long size = ftell(file);
     if (size < 0 || (uintmax_t)size > SIZE_MAX || fseek(file, 0, SEEK_SET) != 0)
         h_fail("cannot determine input file size");
-    char *data = h_allocate((size_t)size);
+    char *data = h_text_storage(arena, (size_t)size);
     if (fread(data, 1, (size_t)size, file) != (size_t)size) h_fail("cannot read input file");
     if (fclose(file) != 0) h_fail("cannot close input file");
     return h_string(data, (size_t)size);
 }
+static inline HString h_read_file(HString path) { return h_read_file_in(NULL, path); }
 
 static inline void h_write_file(HString path, HString content) {
     FILE *file = fopen(h_path(path), "wb");

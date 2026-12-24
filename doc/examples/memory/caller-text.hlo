@@ -1,0 +1,21 @@
+// Execute: ./helio run doc/examples/memory/caller-text.hlo
+// Behavior: Keep one greeting past an explicit block and release the others per iteration.
+// Expected output (exit 0):
+// Hello, Helio!
+// Hello, guest 0!
+// Hello, guest 1!
+
+func greet(name: string) -> string {
+    "Hello, $name!";
+}
+
+func main() {
+    var saved = "";
+    arena scratch {
+        saved = greet("Helio");
+    }
+    println(saved);
+    for i in 0..2 {
+        println(greet("guest $i"));
+    }
+}

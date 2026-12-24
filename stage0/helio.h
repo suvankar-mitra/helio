@@ -43,7 +43,7 @@ struct Type {
     Field *fields, *owner_field;
     Type *next;
     int order;
-    bool declared, scoped_payload, owned_payload, contains_text;
+    bool declared, scoped_payload, owned_payload, contains_text, contains_resource;
     bool public;
     Module *module;
 #ifdef HELIO_HOSTED
@@ -51,6 +51,7 @@ struct Type {
 #endif
 };
 struct Field {
+    unsigned text_use;
     Span name;
     Type *type;
     Field *next;
@@ -72,6 +73,12 @@ typedef enum {
 } NodeKind;
 typedef struct Symbol Symbol;
 typedef struct Function Function;
+/* Allocation policy is separate from checked source-level provenance. */
+typedef enum { TEXT_PROCESS, TEXT_EXPLICIT, TEXT_FUNCTION, TEXT_ITERATION, TEXT_RESULT } TextPlacement;
+typedef struct {
+    unsigned flags;
+    unsigned depth; /* 0 is the function, 1 is its outermost loop. */
+} TextDemand;
 struct Node {
     NodeKind kind;
     Span span;
@@ -85,12 +92,16 @@ struct Node {
     int op;
     int64_t origin_depth;
     Symbol *arena;
+    TextPlacement text_placement;
+    Node *text_iteration;
+    bool needs_text_arena, copy_result;
     bool mutable, stops;
 #ifdef HELIO_HOSTED
     int64_t check_handle;
 #endif
 };
 struct Symbol {
+    TextDemand text_use;
     Span name;
     Type *type;
     bool mutable;
@@ -106,6 +117,8 @@ struct Symbol {
 };
 struct Function {
     Span name;
+    bool needs_text_arena, result_arena;
+    bool planning_text, text_planned;
     Type *result;
     Field *params;
     size_t param_count;
@@ -126,6 +139,12 @@ struct Function {
 };
 
 typedef HBuffer Buffer;
+
+static inline bool is_specialization_template(Function *function) {
+    for (Field *param = function->params; param; param = param->next)
+        if (param->type->kind == T_ARRAY && param->type->length == 0) return true;
+    return false;
+}
 
 #ifdef HELIO_HOSTED
 typedef enum { HANDLE_NODE, HANDLE_TYPE, HANDLE_FIELD, HANDLE_FUNCTION, HANDLE_SYMBOL, HANDLE_SPAN } HandleKind;
