@@ -21,5 +21,6 @@ func main() { println(add(4, b: 2)); }
 See [functions and calls](../concepts/functions-and-calls.md).
 
 Parameters of type `arena` permit allocation into caller-owned storage.
-An arena-backed return type requires the `in arena_parameter` clause; a return
-without it is rejected. See [arenas and lifetimes](../concepts/arenas-and-lifetimes.md).
+An `owned[T]` or `owned[buffer]` result without `in` must be
+[fresh](../concepts/arenas-and-lifetimes.md#returning-fresh-owned-collections).
+Other scoped results require an explicit `in arena_parameter` clause.

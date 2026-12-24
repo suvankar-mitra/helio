@@ -1,0 +1,17 @@
+// Execute: ./helio run doc/examples/memory/local-collections.hlo
+// Behavior: Grow a local array and assemble a label in two byte buffers.
+// Expected output (exit 0):
+// answer
+// 42
+
+func main() {
+    var values = alloc(0, 0);
+    array_push(values, 42);
+    val first = slice(values, 0, 1);
+    val message = buffer_new();
+    buffer_append(message, "answer");
+    val line = buffer_with_capacity(0);
+    buffer_append(line, buffer_string(message));
+    println(buffer_string(line));
+    println(first[0]);
+}

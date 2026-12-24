@@ -22,5 +22,8 @@ These retrospective ADRs record durable decisions evidenced by the repository. T
 | [0015](0015-local-text.md) | Accepted | Infer function-local storage for ordinary strings. |
 | [0016](0016-iteration-text.md) | Accepted | Reclaim local text on every loop exit. |
 | [0017](0017-result-text.md) | Accepted | Pass a caller-selected arena for ordinary text results. |
+| [0018](0018-local-collections.md) | Accepted, loop placement superseded by [0019](0019-iteration-collections.md) | Use function storage for local collections. |
+| [0019](0019-iteration-collections.md) | Accepted | Place automatic collections using owner and view lifetimes. |
+| [0020](0020-fresh-results.md) | Accepted | Supply caller storage for fresh owned returns. |
 
 When a decision materially changes, add a new ADR that supersedes the old one; do not rewrite accepted history.

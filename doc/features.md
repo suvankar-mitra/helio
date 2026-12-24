@@ -6,7 +6,7 @@ multi-file program that reads input, validates it, processes it in bounded
 memory, and reports results or errors.
 
 Checked items are implemented on the development branch. See the
-[memory proposal](#proposed-phase-5-milestones) and the
+[collection milestones](#phase-5-milestones) and the
 [language and library backlog](#remaining-work-in-priority-order) for future work.
 
 ## Language core
@@ -101,23 +101,24 @@ independently of the language and library backlog below.
   [ordinary returned strings](reference/concepts/string-interpolation.md#returned-text)
   and strings in copyable structs, fixed arrays, options and results.
 
-Explicit arenas still govern scoped storage. Uncertain lifetimes and
+Explicit arenas still govern text allocated in them. Uncertain text lifetimes and
 retaining stores can use process storage. Reassigning a binding does
 not immediately reclaim its previous bytes.
 
-### Proposed Phase 5 milestones
+### Phase 5 milestones
 
 [Automatic dynamic collections](internals/automatic-collections-plan.md)
-are the next proposed memory work. Today `alloc`, `buffer_new` and
-`buffer_with_capacity` all require an arena argument.
+use iteration or function storage for buffers and arrays of copyable elements
+without text. Callers provide storage for fresh owned results. Explicit
+arenas remain available for shorter lifetimes.
 
-- [ ] **5A. Shared placement.** Track automatic collection origins separately
+- [x] **5A. Shared placement.** Represent automatic collection origins separately
   from explicit capabilities and share private cleanup scopes with text.
-- [ ] **5B. Local construction.** Allow an omitted arena for `alloc`,
+- [x] **5B. Local construction.** Allow an omitted arena for `alloc`,
   `buffer_new` and `buffer_with_capacity` while preserving existing forms.
-- [ ] **5C. Owner and view lifetimes.** Infer the required scope across
+- [x] **5C. Owner and view lifetimes.** Infer the required scope across
   moves, growth, slices, nested loops and control-flow joins.
-- [ ] **5D. Fresh owned results.** Supply a non-null caller destination
+- [x] **5D. Fresh owned results.** Supply a non-null caller destination
   for proven fresh arrays and buffers. Preserve explicit `in` contracts.
 - [ ] **5E. Text elements.** Keep bytes valid across insertion, indexing,
   slicing, growth and removal, including text in nested values.

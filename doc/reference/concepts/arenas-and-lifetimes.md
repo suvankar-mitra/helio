@@ -8,6 +8,9 @@ per-allocation free.
 A separate [arena_owner](../types/arena-owner.md) can move between functions.
 Use `arena name in owner { ... }` to borrow it for a block.
 
+For local arrays and byte buffers, [omit the arena](../types/scoped-handles.md#automatic-local-storage)
+for iteration or function storage. An explicit argument selects that exact arena.
+
 ## Passing an arena to a function
 
 A function can declare an immutable capability parameter of type `arena`.
@@ -16,10 +19,31 @@ The function can allocate in that arena, but does not own or destroy it.
 A capability is not a first-class value that can be stored in an ordinary
 binding or returned.
 
+## Returning fresh owned collections
+
+A function with result `owned[T]` or `owned[buffer]` and no `in` clause
+promises a fresh allocation. Each reachable explicit return, implicit
+tail and `? else return` fallback must produce an automatic constructor,
+a move from one, or a call with the same guarantee. All possible origins
+at a branch or reassigned binding must qualify. Recursive forwarding
+requires a path to a concrete allocation without depending on the same
+unproven calls. A cycle that only forwards is rejected.
+
+The caller provides a live destination, including for empty collections.
+It can grow the result after the callee exits. Forwarding functions pass
+the destination through. A temporary result in a loop can be reclaimed
+after that iteration. A saved slice can keep the backing allocation alive
+longer. See [fresh collections](../../examples/memory/fresh-collections.hlo).
+
+An incoming owner, a view and an allocation made with an explicit arena
+cannot satisfy this promise. Arrays containing strings require an explicit
+arena. Scoped tagged results and views still require a declared lifetime.
+A byte buffer may contain text.
+
 ## Returning arena-backed storage
 
-A function returning a scoped handle must associate its result with one
-of its arena parameters using `in name`.
+Use `in name` to associate the returned handle with a specific arena
+parameter. Every return must belong to that arena.
 
 ```helio
 func fill(destination: arena) -> owned[int] in destination {

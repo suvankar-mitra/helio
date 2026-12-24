@@ -13,6 +13,7 @@ teaches the same features in a beginner-friendly order, and
 - [Expressions and operators](concepts/expressions-and-operators.md)
 - [Functions and calls](concepts/functions-and-calls.md)
 - [Automatic text storage](concepts/string-interpolation.md#automatic-text-storage) and [explicit arenas](concepts/arenas-and-lifetimes.md)
+- [Automatic collections](types/scoped-handles.md#automatic-local-storage) and [fresh owned results](concepts/arenas-and-lifetimes.md#returning-fresh-owned-collections)
 - [CLI commands](cli/README.md)
 
 ## Language

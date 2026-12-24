@@ -62,6 +62,9 @@ guided path, see the [cookbook](../cookbook/README.md).
 | [local-text.hlo](memory/local-text.hlo) | Use a local string across calls, branches and borrowed slices. |
 | [iteration-text.hlo](memory/iteration-text.hlo) | Release temporary messages while retaining a label after a loop. |
 | [caller-text.hlo](memory/caller-text.hlo) | Return greetings to a caller across explicit blocks and loop iterations. |
+| [local-collections.hlo](memory/local-collections.hlo) | Grow an empty array and assemble a label without naming an arena. |
+| [iteration-collections.hlo](memory/iteration-collections.hlo) | Keep a slice for one row while releasing temporary buffers after each column. |
+| [fresh-collections.hlo](memory/fresh-collections.hlo) | Return a fresh array and read a slice after the helper exits. |
 | [arena_allocation_and_owned_moves.hlo](memory/arena_allocation_and_owned_moves.hlo) | Runtime-sized `alloc`, single evaluation of the initializer, checked reads and writes, and moves through bindings, assignment, and calls. |
 | [read_only_views_and_subslices.hlo](memory/read_only_views_and_subslices.hlo) | `slice` on buffers and views, empty views, checked indexing, and aliasing across a write or move. |
 | [arena_lifetimes_and_scope_exits.hlo](memory/arena_lifetimes_and_scope_exits.hlo) | Arena teardown on fallthrough, `return`, `break`, and `continue`, and returning a copied element. |

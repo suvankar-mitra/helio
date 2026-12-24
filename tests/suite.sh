@@ -701,12 +701,239 @@ retained 1
     fail "explicit storage must win without redundant iteration arenas"
 check_text_cleanup
 
+positive fresh-collections "$examples/memory/fresh-collections.hlo" '7
+row 0
+row 1
+9
+'
+grep -q 'h_arena_fill(h_result_owned,' "$suite/emitted.c" &&
+    grep -q 'h_f_samples(h_function_text,' "$suite/emitted.c" &&
+    [ "$(grep -c 'h_arena_destroy(h_function_text);' "$suite/emitted.c")" -eq 1 ] &&
+    ! grep -Eq 'h_arena_destroy\(h_result_owned\)|h_result_copy' "$suite/emitted.c" ||
+    fail 'fresh result must borrow the caller arena'
+check_text_cleanup
+
+cat > "$suite/fresh-forward.hlo" <<'PROGRAM'
+func forward(n: int = 0) -> owned[int] { even(n); }
+func even(n: int) -> owned[int] {
+    if n == 0 { return alloc(0, 0); }
+    odd(n - 1);
+}
+func odd(n: int) -> owned[int] { even(n - 1); }
+func fresh(n: int) -> owned[buffer] {
+    val scratch = buffer_new();
+    buffer_append(scratch, "row $n");
+    val out = buffer_with_capacity(0);
+    buffer_append(out, buffer_string(scratch));
+    out;
+}
+func choose(n: option[int]) -> owned[int] {
+    val count = n? else return forward();
+    if count == 0 { alloc(1, 4); } else { alloc(count, 5); };
+}
+func copyFirst(items: [int]) -> owned[int] { alloc(items.len, items[0]); }
+func main() {
+    var a = forward(n: 4);
+    array_push(a, 19);
+    println(a[0]);
+    for i in 0..2 {
+        val b = fresh(i);
+        buffer_append(b, "!");
+        println(buffer_string(b));
+    }
+    var empty = choose(tag option[int].none());
+    array_push(empty, 8);
+    println(empty[0]);
+    println(choose(tag option[int].some(0))[0]);
+    println(choose(tag option[int].some(1))[0]);
+    println(copyFirst([6])[0]);
+    println(copyFirst([7, 8])[1]);
+}
+PROGRAM
+positive fresh-forward "$suite/fresh-forward.hlo" '19
+row 0!
+row 1!
+8
+4
+5
+6
+7
+'
+grep -q 'h_f_even(h_result_owned,' "$suite/emitted.c" &&
+    grep -q 'h_f_odd(h_result_owned,' "$suite/emitted.c" &&
+    grep -q 'h_f_forward(h_result_owned,' "$suite/emitted.c" &&
+    grep -q 'h_f_fresh(h_iteration_' "$suite/emitted.c" &&
+    grep -q 'h_buffer_new(h_function_text)' "$suite/emitted.c" &&
+    grep -q 'h_buffer_with_capacity(h_result_owned,' "$suite/emitted.c" &&
+    ! grep -Eq 'h_f_.*\(NULL|h_arena_destroy\(h_result_owned\)|h_result_copy' "$suite/emitted.c" ||
+    fail 'fresh forwarding, scratch or iteration destination'
+check_text_cleanup
+
+cat > "$suite/fresh-moves.hlo" <<'PROGRAM'
+func bytes() -> owned[buffer] { buffer_new(); }
+func build(n: int) -> owned[int] {
+    for i in 0..n {
+        val temp = bytes();
+        buffer_append(temp, "hello");
+        var xs = alloc(0, 0);
+        array_push(xs, buffer_len(temp));
+        val moved = xs;
+        return moved;
+    }
+    alloc(1, 2);
+}
+func select() -> owned[int] {
+    val box = tag option[owned[int]].some(build(1));
+    match box { some(data) { data; } none { build(0); } };
+}
+func main() {
+    var saved = slice(alloc(1, 0), 0, 1);
+    for i in 0..2 {
+        val x = select();
+        saved = slice(x, 0, 1);
+        bytes();
+    }
+    println(saved[0]);
+}
+PROGRAM
+positive fresh-moves "$suite/fresh-moves.hlo" '5
+'
+grep -q 'h_f_select(h_function_text)' "$suite/emitted.c" &&
+    grep -q 'h_f_build(h_result_owned,' "$suite/emitted.c" &&
+    grep -q 'h_f_bytes(h_iteration_' "$suite/emitted.c" ||
+    fail 'retained fresh slice and discarded buffer require different lifetimes'
+check_text_cleanup
+
+fresh_error='owned result must come from a fresh automatic allocation'
+source='func bad(x: owned[int]) -> owned[int] { x; } func main() {}'
+negative fresh-parameter "$source" 1:41 "$fresh_error" "$source" '                                        ^'
+source='func bad() -> owned[int] { arena a { return alloc(a, 1, 0); } } func main() {}'
+negative fresh-explicit "$source" 1:45 "$fresh_error" "$source" '                                            ^^^^^'
+source='func bad(a: arena) -> owned[int] { if true { alloc(1, 0); } else { alloc(a, 1, 0); }; } func main() {}'
+negative fresh-mixed "$source" 1:36 "$fresh_error" "$source" '                                   ^^'
+source='func bad(m: arena) -> owned[int] { val n = tag option[int].none()? else return alloc(m, 0, 0); alloc(n, 0); } func main() {}'
+negative fresh-fallback "$source" 1:80 "$fresh_error" "$source" '                                                                               ^^^^^'
+source='func one() -> owned[int] { two(); } func two() -> owned[int] { one(); } func main() {}'
+negative fresh-cycle "$source" 1:6 'owned result has no concrete fresh allocation' "$source" '     ^^^'
+source='func bad() -> owned[int] { return bad(); alloc(1, 0); } func main() {}'
+negative fresh-dead "$source" 1:6 'owned result has no concrete fresh allocation' "$source" '     ^^^'
+source='func bad() -> owned[int] { var x = alloc(1, 0); x = bad(); x; } func main() {}'
+negative fresh-overwritten "$source" 1:6 'owned result has no concrete fresh allocation' "$source" '     ^^^'
+source='func bad() -> owned[string] { alloc(1, "x"); } func main() {}'
+negative fresh-text "$source" 1:40 'array elements containing strings require an explicit arena' "$source" '                                       ^^^'
+source='func f() -> owned[int] { alloc(1, 0); } func main() { val b = f(); val a = b; println(b.len); }'
+negative fresh-moved "$source" 1:87 "use of moved owned handle 'b'" "$source" '                                                                                      ^'
+
+positive nested-collections "$examples/memory/iteration-collections.hlo" '2
+12
+'
+outer=$(awk '/HArena \*h_iteration_/ { print substr($2, 2); exit }' "$suite/emitted.c")
+[ -n "$outer" ] && [ "$(grep -c "h_arena_fill($outer," "$suite/emitted.c")" -eq 2 ] &&
+    [ "$(grep -c 'HArena \*h_iteration_' "$suite/emitted.c")" -eq 2 ] &&
+    grep -q 'h_buffer_new(h_iteration_' "$suite/emitted.c" &&
+    ! grep -q "h_buffer_new($outer)\|h_function_text" "$suite/emitted.c" ||
+    fail 'slice must retain its producer in the outer iteration only'
+check_text_cleanup
+
+cat > "$suite/collection-joins.hlo" <<'PROGRAM'
+func main() {
+    var saved = slice(alloc(1, 0), 0, 1);
+    var previous = saved;
+    var bytes = buffer_new();
+    var snapshot = "";
+    for i in 0..3 {
+        previous = saved;
+        val owner = if i == 1 { alloc(1, 8); } else { alloc(1, i); };
+        val moved = owner;
+        val tagView = tag option[view[int]].some(slice(moved, 0, 1));
+        saved = match tagView { some(v) { v; } none { previous; } };
+        bytes = buffer_with_capacity(0);
+        buffer_append(bytes, "saved $i");
+        val temp = buffer_new();
+        buffer_append(temp, "copy $i");
+        snapshot = buffer_string(temp);
+    }
+    println(previous[0]);
+    println(saved[0]);
+    println(buffer_string(bytes));
+    println(snapshot);
+}
+PROGRAM
+positive collection-joins "$suite/collection-joins.hlo" '8
+2
+saved 2
+copy 2
+'
+[ "$(grep -c 'h_arena_fill(h_function_text,' "$suite/emitted.c")" -eq 3 ] &&
+    grep -q 'h_buffer_with_capacity(h_function_text,' "$suite/emitted.c" &&
+    grep -q 'h_buffer_new(h_iteration_' "$suite/emitted.c" &&
+    [ "$(grep -c 'h_buffer_string_in(h_function_text,' "$suite/emitted.c")" -eq 2 ] ||
+    fail 'branch sources and snapshots need independent storage'
+check_text_cleanup
+
+cat > "$suite/collection-exits.hlo" <<'PROGRAM'
+func attempt(input: option[int]) -> option[int] {
+    for alloc(1, 0).len == 1 {
+        val b = buffer_new();
+        buffer_append(b, "hello");
+        val n = input?;
+        return tag option[int].some(n);
+    }
+    tag option[int].none();
+}
+func grow(input: owned[int]) -> int {
+    var items = input;
+    array_push(items, 3);
+    items[0];
+}
+func main() {
+    attempt(tag option[int].none());
+    attempt(tag option[int].some(1));
+    var i = 0;
+    for buffer_len(buffer_new()) == 0 && i < 3 {
+        i += 1;
+        if i == 1 { continue; }
+        println(grow(alloc(0, 0)));
+    }
+    for j in 0..alloc(3, 0).len {
+        val scratch = buffer_with_capacity(0);
+        buffer_append(scratch, "ok");
+        println(buffer_len(scratch));
+        break;
+    }
+}
+PROGRAM
+positive collection-exits "$suite/collection-exits.hlo" '3
+3
+2
+'
+[ "$(grep -c 'h_arena_fill(h_iteration_' "$suite/emitted.c")" -eq 2 ] &&
+    [ "$(grep -c 'h_arena_fill(h_function_text,' "$suite/emitted.c")" -eq 1 ] ||
+    fail 'loop conditions repeat and range bounds run once'
+check_text_cleanup
+
+source='func main() { var v = slice(alloc(1, 0), 0, 1); arena a { var xs = alloc(1, 0); xs = alloc(a, 1, 1); v = slice(xs, 0, 1); } }'
+negative mixed-collection-escape "$source" 1:106 'scoped value would escape its arena' "$source" '                                                                                                         ^^^^^'
+source='func main() { val xs = alloc(1, 2); for i in 0..2 { val moved = xs; } }'
+negative outer-collection-move "$source" 1:65 'cannot move an outer owned handle in a repeating loop' "$source" '                                                                ^^'
+source='func f(m: arena) -> owned[int] in m { val x = tag option[int].none()? else return alloc(1, 0); alloc(m, x, 0); } func main() {}'
+negative fallback-collection-escape "$source" 1:83 'scoped value would escape its arena' "$source" '                                                                                  ^^^^^'
+source='func f(m: arena) -> result[int, owned[int]] in m { val x = tag result[int, owned[int]].err(alloc(1, 0))?; f(m); } func main() {}'
+negative propagated-collection-escape "$source" 1:104 'cannot propagate scoped storage from 1:92 outside its arena' "$source" '                                                                                                       ^'
+
 # Sample live chunk capacity at each print, immediately after allocation.
 # Count before atexit cleanup and reject process allocations on every trip.
 cat > "$suite/iteration-space.hlo" <<'PROGRAM'
 func main() {
     val count = if arg_count() == 0 { 1000; } else { 100000; };
-    for i in 0..count { println("item $i"); }
+    for i in 0..count {
+        var values = alloc(0, 0);
+        array_push(values, i);
+        val bytes = buffer_with_capacity(0);
+        buffer_append(bytes, "item ");
+        buffer_append(bytes, "value");
+        println("item $i");
+    }
 }
 PROGRAM
 status_is 0 "$compiler" emit-c "$suite/iteration-space.hlo"
@@ -2396,6 +2623,102 @@ runtime_failure() {
     fi
     pass "$label"
 }
+
+positive local-collections "$examples/memory/local-collections.hlo" 'answer
+42
+'
+[ "$(grep -c 'h_arena_init()' "$suite/emitted.c")" -eq 1 ] &&
+    [ "$(grep -c 'h_arena_destroy(h_function_text);' "$suite/emitted.c")" -eq 1 ] &&
+    grep -q 'h_buffer_string_in(h_function_text,' "$suite/emitted.c" ||
+    fail 'local text and collections must share one function arena'
+
+cat > "$suite/automatic.hlo" <<'PROGRAM'
+struct Row { cells: [int; 2] }
+func mark(n: int) -> int { println(n); n; }
+func read(v: view[Row]) -> int { v[0].cells[0]; }
+func main() {
+    arena destination {
+        var empty = alloc(mark(0), mark(9));
+        array_push(empty, 7);
+        println(empty[0]);
+        var rows = alloc(1, Row { cells: [2, 3] });
+        val old = slice(rows, 0, 1);
+        rows[0].cells[0] = 5;
+        array_push(rows, Row { cells: [8, 9] });
+        rows[0].cells[0] = 6;
+        val moved = rows;
+        println(read(old));
+        println(moved[0].cells[0]);
+        val b = buffer_with_capacity(mark(0));
+        buffer_append(b, "hello");
+        val other = buffer_new();
+        buffer_append(other, buffer_string(b));
+        println(buffer_string(other));
+    }
+}
+PROGRAM
+sed 's/alloc(/alloc(destination, /g;s/buffer_new()/buffer_new(destination)/g;s/buffer_with_capacity(/buffer_with_capacity(destination, /g' \
+    "$suite/automatic.hlo" > "$suite/explicit.hlo"
+for mode in explicit automatic; do
+    positive "$mode-growth" "$suite/$mode.hlo" '0
+9
+7
+5
+6
+0
+hello
+'
+done
+for helper in arena_fill buffer_new buffer_with_capacity; do
+    grep -q "h_${helper}(h_function_text" "$suite/emitted.c" ||
+        fail "automatic $helper used the enclosing lexical arena"
+done
+
+cat > "$suite/automatic-scope.hlo" <<'PROGRAM'
+func main() {
+    var data = alloc(0, 0);
+    var text = buffer_new();
+    arena scratch {
+        data = alloc(2, 7);
+        text = buffer_with_capacity(0);
+        buffer_append(text, "ok");
+    }
+    println(data[1]);
+    println(buffer_string(text));
+}
+PROGRAM
+positive automatic-scope "$suite/automatic-scope.hlo" '7
+ok
+'
+runtime_failure automatic-negative-count 'func main() { alloc(-1, 0); }' 1:15 \
+    'invalid arena allocation count' '              ^^^^^'
+for capacity in '-1' 'm, -1'; do
+    echo "func main() { arena m { buffer_with_capacity($capacity); } }" > "$suite/capacity.hlo"
+    status_is 1 "$compiler" run "$suite/capacity.hlo"
+    printf '%s\n' 'invalid buffer capacity' > "$suite/expected"
+    cmp -s "$suite/expected" "$suite/stderr" || fail 'negative buffer capacity trap'
+done
+pass negative-buffer-capacity
+source='func main() { alloc(false, 0); }'
+negative automatic-count "$source" 1:21 'type mismatch: expected int, got bool' "$source" '                    ^^^^^'
+source='func main() { buffer_with_capacity("8"); }'
+negative automatic-capacity "$source" 1:36 'type mismatch: expected int, got string' "$source" '                                   ^^^'
+source='func main() { alloc(2, "x"); }'
+negative automatic-text "$source" 1:24 'array elements containing strings require an explicit arena' "$source" '                       ^^^'
+source='struct Entry { name: string } func main() { alloc(1, Entry { name: "a" }); }'
+negative automatic-nested-text "$source" 1:54 'array elements containing strings require an explicit arena' "$source" '                                                     ^^^^^'
+source='func main() { arena m { alloc(m, 3); } }'
+negative incomplete-alloc "$source" 1:25 'expected three positional arguments' "$source" '                        ^^^^^'
+source='func main() { arena m { buffer_with_capacity(m); } }'
+negative incomplete-buffer "$source" 1:25 'wrong argument count' "$source" '                        ^^^^^^^^^^^^^^^^^^^^'
+source='func main() { alloc(1, buffer_new()); }'
+negative automatic-handle-element "$source" 1:24 'buffer element must be a value type' "$source" '                       ^^^^^^^^^^'
+source='func main() { val b = buffer_new(); val c = b; buffer_len(b); }'
+negative automatic-moved "$source" 1:59 "use of moved owned handle 'b'" "$source" '                                                          ^'
+source='func bad(m: arena) -> owned[int] in m { alloc(1, 0); } func main() {}'
+negative automatic-contract "$source" 1:41 "returned value is not valid for the declared arena 'm'" "$source" '                                        ^^^^^'
+source='func main() { alloc(count: 3, initial: 0); }'
+negative automatic-named "$source" 1:15 'expected three positional arguments' "$source" '              ^^^^^'
 
 positive growable-arrays "$examples/memory/growable_arrays.hlo" 'size 3, capacity 4
 30

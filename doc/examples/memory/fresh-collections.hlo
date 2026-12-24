@@ -1,0 +1,26 @@
+// Execute: ./helio run doc/examples/memory/fresh-collections.hlo
+// Behavior: Grow an array in a helper and use its elements and a view after return.
+// Expected output (exit 0):
+// 7
+// row 0
+// row 1
+// 9
+
+func samples(n: int) -> owned[int] {
+    var xs = alloc(n, 0);
+    array_push(xs, 9);
+    xs;
+}
+
+func main() {
+    var values = samples(2);
+    val first = slice(values, 0, 2);
+    values[0] = 7;
+    println(first[0]);
+    for i in 0..2 {
+        val b = buffer_with_capacity(8);
+        buffer_append(b, "row $i");
+        println(buffer_string(b));
+    }
+    println(values[2]);
+}

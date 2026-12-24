@@ -13,6 +13,7 @@ typedef struct ArenaScope {
 
 static const char function_text[] = "h_function_text";
 static const char result_text[] = "h_result_text";
+static const char result_owned[] = "h_result_owned";
 
 typedef struct {
     const char *exit_label, *step_label;
@@ -271,15 +272,17 @@ HString h_f_emit_memory_call(HString name, HString first, HString second, HStrin
                              HString element, HString message);
 #endif
 
-static const char *text_destination(Code *code, Node *node) {
-    if (node->text_placement == TEXT_EXPLICIT) return text_arena(code);
-    if (node->text_placement == TEXT_RESULT) return result_text;
-    if (node->text_placement == TEXT_ITERATION) {
+static const char *storage_destination(Code *code, Node *node) {
+    // Explicit constructors already carry their destination as a source operand.
+    if (node->collection_form == COLLECTION_EXPLICIT) return NULL;
+    if (node->placement == STORAGE_EXPLICIT) return text_arena(code);
+    if (node->placement == STORAGE_RESULT) return node->collection_form == COLLECTION_NONE ? result_text : result_owned;
+    if (node->placement == STORAGE_ITERATION) {
         for (ArenaScope *scope = code->arena; scope; scope = scope->outer)
-            if (scope->iteration == node->text_iteration) return scope->name;
+            if (scope->iteration == node->storage_iteration) return scope->name;
         h_fail("internal error: missing iteration storage");
     }
-    return node->text_placement == TEXT_FUNCTION ? function_text : NULL;
+    return node->placement == STORAGE_FUNCTION ? function_text : NULL;
 }
 
 static const char *binary(Code *code, Node *node, int op, Type *type,
@@ -292,7 +295,7 @@ static const char *binary(Code *code, Node *node, int op, Type *type,
     const char *message = type->kind == T_INT && arithmetic ?
         trap(code, span, op == '/' || op == '%' ? "integer division by zero or overflow" : "integer overflow") : "";
     const char *operator = spelling(op);
-    const char *arena = text_destination(code, node);
+    const char *arena = storage_destination(code, node);
 #ifdef HELIO_HOSTED
     return h_f_emit_binary(h_string(operator, strlen(operator)), type->kind,
         h_string(left, strlen(left)), h_string(right, strlen(right)),
@@ -340,9 +343,11 @@ static const char *place(Code *code, Node *node) {
 
 static const char *memory_call(Code *code, Node *node, const char *name) {
     bool allocates = strcmp(name, "h_arena_fill") == 0;
-    const char *first = freeze(code, node->a);
-    const char *second = freeze(code, node->a->next);
-    const char *third = freeze(code, node->a->next->next);
+    bool automatic = node->collection_form == COLLECTION_AUTOMATIC;
+    const char *first = automatic ? storage_destination(code, node) : freeze(code, node->a);
+    Node *offset = automatic ? node->a : node->a->next;
+    const char *second = freeze(code, offset);
+    const char *third = freeze(code, offset->next);
     const char *element = allocates ? c_type(node->type->element) : "";
     const char *message = trap(code, node->span,
         allocates ? "invalid arena allocation count" : "view slice out of bounds");
@@ -361,7 +366,7 @@ static const char *memory_call(Code *code, Node *node, const char *name) {
 
 static const char *call(Code *code, Node *node) {
     Buffer args = {0};
-    const char *destination = text_destination(code, node);
+    const char *destination = storage_destination(code, node);
     const char *name = function_name(node->function);
     if (node->function->math_private) {
         line(code, "%s(%s);", name, trap(code, node->span, "isqrt requires a nonnegative integer"));
@@ -369,6 +374,11 @@ static const char *call(Code *code, Node *node) {
     }
     if (node->function->native && (strcmp(name, "h_arena_fill") == 0 || strcmp(name, "h_view_slice") == 0))
         return memory_call(code, node, name);
+    if (node->collection_form == COLLECTION_AUTOMATIC) {
+        const char *capacity = node->a ? freeze(code, node->a) : NULL;
+        return save(code, node->type, capacity ? format("%s(%s, %s)", name, destination, capacity) :
+                                                 format("%s(%s)", name, destination));
+    }
     if (node->function->native && strcmp(name, "h_array_capacity") == 0)
         return format("((int64_t)%s.capacity)", freeze(code, node->a));
     if (node->function->native && strcmp(name, "h_array_push") == 0) {
@@ -444,7 +454,11 @@ static const char *call(Code *code, Node *node) {
         Type *type = node->arguments[index]->type;
         if (owns_arena(type)) track_owner(code, owner_slot(type, values[index]), NULL);
     }
-    if (node->function->result_arena)
+    if (node->function->fresh_result) {
+        if (!destination) h_fail("internal error: missing owned result destination");
+        append(&args, "%s", destination);
+    }
+    else if (node->function->result_arena)
         append(&args, "%s", destination ? destination : "NULL");
     for (size_t i = 0; i < count; i++) {
         const char *value = values[i] ? values[i] : freeze(code, node->arguments[i]);
@@ -461,7 +475,7 @@ static const char *call(Code *code, Node *node) {
 
 static const char *interpolation(Code *code, Node *node) {
     Buffer parts = {0};
-    const char *arena = text_destination(code, node);
+    const char *arena = storage_destination(code, node);
     int64_t count = 0;
     for (Node *part = node->a; part; part = part->next) {
         const char *value = expression(code, part);
@@ -690,7 +704,7 @@ static void teardown(Code *code, ArenaScope *boundary) {
 static void loop_body(Code *code, Node *node) {
     Loop labels = loop_labels(code);
     ArenaScope iteration = {.outer = code->arena, .cleanup = CLEAN_ITERATION, .iteration = node};
-    if (node->needs_text_arena) {
+    if (node->needs_storage_arena) {
         iteration.name = format("h_iteration_%s", temp(code));
         line(code, "HArena *%s = h_arena_init();", iteration.name);
         code->arena = &iteration;
@@ -803,11 +817,12 @@ static Symbol *parameter_symbol(Function *function, Span name) {
 
 static void signature(Buffer *out, Function *function) {
     append(out, "%s %s(", c_type(function->result), function_name(function));
-    if (function->result_arena) append(out, "HArena *%s", result_text);
+    if (function->fresh_result) append(out, "HArena *%s", result_owned);
+    else if (function->result_arena) append(out, "HArena *%s", result_text);
     else if (!function->params) append(out, "void");
     for (Field *param = function->params; param; param = param->next) {
         Symbol *symbol = parameter_symbol(function, param->name);
-        append(out, "%s%s %s", param == function->params && !function->result_arena ? "" : ", ",
+        append(out, "%s%s %s", param == function->params && !function->result_arena && !function->fresh_result ? "" : ", ",
                c_type(param->type), symbol_name(symbol));
     }
     append(out, ")");
@@ -849,7 +864,7 @@ void generate(Program *program, Buffer *output) {
         append(&functions, " {\n");
         if (function->result_arena) line(&code, "(void)%s;", result_text);
         ArenaScope scratch = {.name = function_text, .cleanup = CLEAN_FUNCTION};
-        if (function->needs_text_arena) {
+        if (function->needs_storage_arena) {
             line(&code, "HArena *%s = h_arena_init();", scratch.name);
             code.arena = &scratch;
         }

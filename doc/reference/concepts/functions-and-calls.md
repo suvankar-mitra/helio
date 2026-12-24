@@ -13,6 +13,7 @@ with expression-only branches. Usual bounds and arithmetic checks apply when
 the default is evaluated at the call site.
 
 Callers automatically provide [storage for ordinary text results](string-interpolation.md#returned-text).
+They also supply storage for [fresh arrays and byte buffers](arenas-and-lifetimes.md#returning-fresh-owned-collections).
 This requires no extra source argument. Explicit arena parameters and
 associated return contracts retain their declared meaning.
 

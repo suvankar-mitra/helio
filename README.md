@@ -82,8 +82,11 @@ Helio can reclaim a temporary message after each loop iteration. A function
 returning a string can build it directly in storage supplied by the caller.
 See [a greeting that survives an explicit block](doc/examples/memory/caller-text.hlo).
 
-Growable arrays and byte buffers still require an explicit arena. For example,
-this function allocates an array in its caller's arena.
+[Local arrays and byte buffers](doc/examples/memory/local-collections.hlo) can use
+[iteration storage](doc/examples/memory/iteration-collections.hlo) or function
+storage. Callers also provide storage for [fresh owned results](doc/examples/memory/fresh-collections.hlo).
+Pass an arena explicitly for arrays containing strings or to specify the
+exact destination, as in this example.
 
 ```helio
 func fill(memory: arena) -> owned[int] in memory {
@@ -135,8 +138,8 @@ but is not implemented; **Partial** means a more restricted facility exists.
 | Zero-copy nested lexical arena relocation | Yes | No | No | No |
 | First-class transferable arena owners | [Move-only structs](doc/reference/types/structs.md#move-only-owner-structs) carry an owner and its data, with scoped borrows and automatic cleanup | Manual allocation | No built-in arena owner | No built-in arena owner |
 | Scoped temporary string storage | Arena-local `+` and interpolation, plus [automatic function, iteration and return storage](doc/reference/concepts/string-interpolation.md) | Manual storage | GC-managed | Yes (owned strings) |
-| Runtime-sized typed storage | Yes (explicit arena required) | Yes | Yes | Yes |
-| Automatic allocation for growable arrays and byte buffers | [Proposed for Phase 5](doc/features.md#proposed-phase-5-milestones) | Manual | Yes | Yes |
+| Runtime-sized typed storage | Yes (local or explicit arena) | Yes | Yes | Yes |
+| Automatic allocation for growable arrays and byte buffers | [Partial · byte buffers and arrays with no strings in their elements](doc/features.md#phase-5-milestones) | Manual | Yes | Yes |
 | Growable typed collections | Yes ([arena-backed owned arrays](doc/reference/builtins/array-push.md), push and pop) | Manual | Yes | Yes |
 | General-purpose type generics | Planned | No | Yes | Yes |
 | Standard maps and sets | Planned | No | Maps; sets via maps | Yes |

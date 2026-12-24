@@ -1,6 +1,6 @@
 # 05 · Arenas, ownership, and views
 
-Fixed arrays have a source-known size. Use a lexical `arena` when a count is known only at runtime. The arena owns its allocations and frees them together when its block ends; Helio has neither a garbage collector nor manual `free`.
+Fixed arrays have a size known before the program runs. For a runtime size, use a growable array. Helio can supply an arena for local collections, or you can name one to control when its allocations are released.
 
 ## Understand an arena before using it
 
@@ -148,13 +148,97 @@ that storage without taking ownership or copying the elements.
 
 Start with [allocation and moves](../examples/memory/arena_allocation_and_owned_moves.hlo) and [views and subslices](../examples/memory/read_only_views_and_subslices.hlo).
 
+## Grow a local collection
+
+When you need a list only inside one function, let Helio provide the arena.
+Start with an empty list, add a number, then build a label from bytes.
+
+```helio
+func main() {
+    var values = alloc(0, 0);
+    array_push(values, 42);
+    val first = slice(values, 0, 1);
+    val message = buffer_new();
+    buffer_append(message, "answer");
+    val line = buffer_with_capacity(0);
+    buffer_append(line, buffer_string(message));
+    println(buffer_string(line));
+    println(first[0]);
+}
+```
+```text
+answer
+42
+```
+
+In `alloc(0, 0)`, the first zero means no entries yet. The second tells
+Helio that entries are integers. Use `var` so `array_push` can change the
+length. The slice reads the first entry without copying it.
+
+`buffer_new()` starts empty. Use `buffer_with_capacity(n)` when you can
+estimate how many bytes you will append. A capacity of zero still allows
+growth. Both handles can be `val` because appending changes the buffer
+through the handle. `buffer_string` takes a snapshot.
+
+For local use outside loops, Helio releases storage when the function exits.
+Omitting the arena inside an explicit block still asks Helio to choose
+the storage. Pass an explicit arena for arrays of strings or records
+containing strings.
+You can return a [fresh owner](#return-a-fresh-array-or-buffer). Its slice
+cannot be returned on its own.
+
+**Practice.** Push another number before taking the slice. Change the
+slice to include both entries and print their sum. Try reserving six
+bytes for the label and check that the output stays the same.
+
+### Reclaim temporary collections in a loop
+
+Suppose you process one row at a time. Each row needs a list of numbers
+and a label. You want to remember just the final label.
+
+```helio
+func main() {
+    var last = "";
+    for row in 0..3 {
+        var numbers = alloc(0, 0);
+        array_push(numbers, row * 10);
+        val label = buffer_new();
+        buffer_append(label, "row $row");
+        last = buffer_string(label);
+        println(numbers[0]);
+    }
+    println(last);
+}
+```
+```text
+0
+10
+20
+row 2
+```
+
+The list and byte buffer are used only during one trip through the loop.
+Helio releases their storage before the next trip. `buffer_string` copies
+the bytes, so the saved string can survive independently.
+
+If you save the list or a slice in a variable declared outside the loop,
+Helio keeps its backing storage until the function exits. In nested loops,
+saving a slice in a variable declared inside the outer loop keeps the data
+until that outer iteration ends. Try the [row and column example](../examples/memory/iteration-collections.hlo).
+A slice keeps its original storage when a list grows into a larger allocation.
+
+**Practice.** Declare a variable before the loop with
+`var saved = slice(alloc(0, 0), 0, 0);`. After each push, assign
+`saved = slice(numbers, 0, 1);`. Print `saved[0]` after the loop.
+The final reading is 20. Earlier allocations also stay until function exit,
+so prefer saving a single number when you only need that number.
+
 ### Allocate using a size decided at runtime
 
 Suppose you calculate how many readings you will need. A fixed array annotation
 cannot use an arbitrary variable as its length, but `alloc` can take a computed
-count. The initial value tells Helio what its element type is. Unlike growing a
-list, allocation sets the length once; there is no resizing operation for
-`owned[int]`.
+count. The initial value tells Helio what its element type is. Use
+`array_push` and `array_pop` to change the length later.
 
 ```helio
 func samples(count: int) {
@@ -312,11 +396,13 @@ See [array growth and views](../reference/builtins/array-push.md).
 
 ## Build text incrementally
 
-Use `buffer_new(memory)` for an empty `owned[buffer]`, or
-`buffer_with_capacity(memory, expected_bytes)` when an approximate size is
-known. The buffer API borrows its handle: `buffer_push`, `buffer_append`,
-`buffer_clear`, `buffer_pop`, `buffer_len`, `buffer_capacity`, and `buffer_string` leave the
-binding usable. The handle itself remains move-only when assigned, returned,
+Use `buffer_new()` for an empty byte buffer or `buffer_with_capacity(n)`
+when you can estimate the size in bytes. To choose the arena yourself,
+use `buffer_new(memory)` or `buffer_with_capacity(memory, n)`.
+The following operations borrow the handle and leave it usable.
+`buffer_push` and `buffer_append` add bytes. `buffer_clear` and `buffer_pop`
+remove them. `buffer_len`, `buffer_capacity` and `buffer_string` read the buffer.
+The handle itself remains move-only when assigned, returned,
 or passed to an ordinary `owned[buffer]` parameter.
 
 Growth allocates replacement bytes in the same arena and copies the old
@@ -484,6 +570,52 @@ Moving still does not release the allocation; the arena handles teardown.
 This example assumes that a present allocation contains at least one element.
 See the [tagged types reference](../reference/types/tagged-types.md) for details.
 
+### Return a fresh array or buffer
+
+A helper can build a new collection for the code that calls it. Write
+`-> owned[int]` for a growable list of integers or `-> owned[buffer]`
+for a byte buffer. The caller supplies storage automatically.
+
+```helio
+func readings() -> owned[int] {
+    var values = alloc(0, 0);
+    array_push(values, 12);
+    values;
+}
+
+func label() -> owned[buffer] {
+    val text = buffer_new();
+    buffer_append(text, "total");
+    text;
+}
+
+func main() {
+    var values = readings();
+    array_push(values, 8);
+    val heading = label();
+    buffer_append(heading, ": ");
+    print(buffer_string(heading));
+    println(values[0] + values[1]);
+}
+```
+```text
+total: 20
+```
+
+The final expression in each helper hands ownership to `main`. Both
+collections remain valid, so the caller can append another number and
+extend the label. The backing storage stays in the caller's arena.
+A helper that forwards `readings()` can use the same return type.
+
+“Fresh” means each result comes from a new automatic allocation. Every
+return path must meet that rule. Returning an input handle, a slice, or a
+collection created in a named local arena is an error. To return an array
+of strings, pass a destination arena as shown in the next section.
+
+**Practice.** Make `readings` accept a starting number with a default of
+12. Return the empty list early for a negative input. In `main`, print
+the list length before you index it and guard against a missing element.
+
 ### Let a function allocate in the caller's arena
 
 Creating an arena inside a helper and returning a handle to its memory would
@@ -517,7 +649,7 @@ destroying it. Its caller's `memory` arena survives the helper call, so the
 result is valid until `memory` ends. This is checked at compile time.
 
 The same capability can be forwarded through helper calls. If a function
-receives two arenas, its return must identify exactly one of them:
+uses an explicit return contract, that contract identifies one arena:
 
 ```helio
 func build_result(scratch: arena, destination: arena) -> owned[int] in destination {
@@ -546,7 +678,12 @@ be stored and returned freely. See the [transitive allocation](../examples/memor
 and [multiple capabilities](../examples/memory/multiple-arena-capabilities.hlo)
 examples for additional patterns.
 
-Functions may receive `owned[T]` or `view[T]`. Returning caller-owned storage requires a provenance contract such as `func make(memory: arena) -> owned[int] in memory`. Read [associated returns](../examples/memory/arena-associated-returns.hlo), [associated parameters](../examples/memory/arena-associated-parameters.hlo), and [arena scope exits](../examples/memory/arena_lifetimes_and_scope_exits.hlo). Leaving through `return`, `break`, or `continue` tears down every arena crossed.
+Functions can take ownership of an `owned[T]` or read through a `view[T]`.
+For a new collection, use a [fresh return](#return-a-fresh-array-or-buffer).
+To allocate in a particular caller arena, name it with `in` as in the
+[associated return example](../examples/memory/arena-associated-returns.hlo).
+See also [passing a view](../examples/memory/arena-associated-parameters.hlo)
+and [cleanup on scope exit](../examples/memory/arena_lifetimes_and_scope_exits.hlo).
 
 ### Lifetime mistakes and scope exits
 

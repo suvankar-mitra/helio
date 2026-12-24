@@ -13,6 +13,18 @@ typedef struct {
     unsigned expression_depth;
 } Check;
 
+static void automatic_collection(Node *node) {
+    node->collection_form = COLLECTION_AUTOMATIC;
+    node->origin_depth = 1; // Private storage has no lexical capability.
+}
+
+// Mutable bindings carry a conservative depth until all definitions are known.
+static bool defer_escape(Node *node, int64_t depth) {
+    if (depth < 1 || node->arena || !node->type || !type_is_scoped(node->type)) return false;
+    node->deferred_escape = true;
+    return true;
+}
+
 // Resolve owner fields before checking any uses, including forward references.
 static void resolve_owner_fields(Program *p) {
     for (Type *t = p->types; t; t = t->next) {
@@ -94,6 +106,10 @@ static void check_owner_projection(Program *p, Node *field, Type *type) {
 }
 
 static void finish_value(Program *p, Node *node, Type *type) {
+    if (node->kind == N_CALL && node->function->fresh_result) {
+        node->collection_form = COLLECTION_FRESH_CALL;
+        node->origin_depth = 1;
+    }
     node->type = type;
     if (node->kind == N_STRUCT && type->owner_field) check_owner_literal(p, node, type);
     if (node->kind == N_FIELD && node->a->type->owner_field)
@@ -266,6 +282,7 @@ void install_builtins(Program *p) {
         {"compiler_check_binding", "h_compiler_check_binding", T_INT, 1, {T_INT}, true},
         {"compiler_check_set_provenance", "h_compiler_check_set_provenance", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_check_bind_provenance", "h_compiler_check_bind_provenance", T_VOID, 2, {T_INT, T_INT}, true},
+        {"compiler_check_automatic_collection", "h_compiler_check_automatic_collection", T_VOID, 1, {T_INT}, true},
         {"compiler_check_memory_provenance", "h_compiler_check_memory_provenance", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_check_temporary_text", "h_compiler_check_temporary_text", T_INT, 1, {T_INT}, true},
         {"compiler_check_relocate", "h_compiler_check_relocate", T_VOID, 2, {T_INT, T_INT}, true},
@@ -305,6 +322,7 @@ void install_builtins(Program *p) {
         {"compiler_check_set_stops", "h_compiler_check_set_stops", T_VOID, 2, {T_INT, T_BOOL}, true},
         {"compiler_check_scoped_type", "h_compiler_check_scoped_type", T_INT, 2, {T_INT, T_INT}, true},
         {"compiler_check_origin", "h_compiler_check_origin", T_INT, 1, {T_INT}, true},
+        {"compiler_check_defer_escape", "h_compiler_check_defer_escape", T_BOOL, 2, {T_INT, T_INT}, true},
         {"compiler_check_set_origin", "h_compiler_check_set_origin", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_check_binding_depth", "h_compiler_check_binding_depth", T_INT, 2, {T_INT, T_BOOL}, true},
         {"compiler_check_lifetime", "h_compiler_check_lifetime", T_VOID, 2, {T_INT, T_INT}, true},
@@ -486,7 +504,7 @@ static void move_value(Check *ctx, Node *node, Type *type) {
 }
 
 static void check_escape(Check *ctx, Node *node, int64_t depth) {
-    if (node->origin_depth > depth)
+    if (node->origin_depth > depth && !defer_escape(node, depth))
         error(ctx->program, node->span, "scoped value would escape its arena");
 }
 
@@ -516,7 +534,7 @@ static Type *block_type(Check *ctx, Node *block, bool function_body, bool wants_
             type = value(&inner, block->b);
             if (type->kind == T_ARENA)
                 error(ctx->program, block->b->span, "arena name can only be used by alloc");
-            if (!(function_body && ctx->function->result_lifetime))
+            if (!(function_body && (ctx->function->result_lifetime || ctx->function->fresh_result)))
                 check_escape(&inner, block->b, inner.scope_depth - 1);
             move_value(&inner, block->b, type);
             block->origin_depth = block->b->origin_depth;
@@ -751,6 +769,9 @@ int64_t h_compiler_check_scoped_type(int64_t kind, int64_t element) {
                                host_record(check_handles(), element, HANDLE_TYPE)));
 }
 
+bool h_compiler_check_defer_escape(int64_t handle, int64_t depth) {
+    return defer_escape(check_record(handle, HANDLE_NODE), depth);
+}
 int64_t h_compiler_check_origin(int64_t handle) {
     Node *node = check_record(handle, HANDLE_NODE);
     return node->origin_depth;
@@ -808,6 +829,9 @@ void h_compiler_check_bind_provenance(int64_t owner_handle, int64_t source_handl
     Node *owner = check_record(owner_handle, HANDLE_NODE);
     Node *source = check_record(source_handle, HANDLE_NODE);
     if (owner->symbol) owner->symbol->arena = source->arena;
+}
+void h_compiler_check_automatic_collection(int64_t handle) {
+    automatic_collection(check_record(handle, HANDLE_NODE));
 }
 void h_compiler_check_memory_provenance(int64_t node_handle, int64_t arena_handle) {
     Node *node = check_record(node_handle, HANDLE_NODE);
@@ -1221,6 +1245,16 @@ static Type *array_call(Check *ctx, Node *node) {
 static Type *memory_call(Check *ctx, Node *node, bool allocates) {
     Program *p = ctx->program;
     Node *first = node->a, *second = first ? first->next : NULL, *third = second ? second->next : NULL;
+    if (allocates && second && !third && first->kind != N_NAMED_ARG && second->kind != N_NAMED_ARG) {
+        Type *count = value(ctx, first);
+        if (count->kind == T_ARENA) error(p, node->span, "expected three positional arguments");
+        require_type(ctx, first->span, count, primitive(p, T_INT));
+        Type *element = value(ctx, second);
+        if (element->kind == T_VOID || type_forbids_copy(element))
+            error(p, second->span, "buffer element must be a value type");
+        automatic_collection(node);
+        return scoped_type(p, T_OWNED, element);
+    }
     if (!third || third->next || first->kind == N_NAMED_ARG ||
         second->kind == N_NAMED_ARG || third->kind == N_NAMED_ARG)
         error(p, node->span, "expected three positional arguments");
@@ -1287,8 +1321,19 @@ static Type *call(Check *ctx, Node *node) {
     node->function = target;
     if (target->native && (is(node->span, "array_push") || is(node->span, "array_pop") ||
                            is(node->span, "array_capacity"))) return array_call(ctx, node);
-    if (is(node->span, "alloc") || is(node->span, "slice"))
+    if (target->native && (is(node->span, "alloc") || is(node->span, "slice")))
         return memory_call(ctx, node, is(node->span, "alloc"));
+    Node *arg = node->a;
+    if (target->native && ((!arg && is(node->span, "buffer_new")) ||
+        (arg && !arg->next && arg->kind != N_NAMED_ARG && is(node->span, "buffer_with_capacity")))) {
+        if (arg) {
+            Type *capacity = value(ctx, arg);
+            if (capacity->kind == T_ARENA) error(p, node->span, "wrong argument count");
+            require_type(ctx, arg->span, capacity, primitive(p, T_INT));
+        }
+        automatic_collection(node);
+        return target->result;
+    }
     if (is(node->span, "relocate")) return relocate_call(ctx, node);
     Field *positional = target->params;
     bool named = false;
@@ -1469,7 +1514,7 @@ static Type *value(Check *ctx, Node *node) {
         node->origin_depth = node->a->origin_depth;
         if (node->b) {
             Type *fallback = value(ctx, node->b);
-            check_escape(ctx, node->b, 0);
+            if (!ctx->function->fresh_result) check_escape(ctx, node->b, 0);
             require_type(ctx, node->b->span, fallback, ctx->function->result);
         } else {
             Type *target = ctx->function->result;
@@ -1623,7 +1668,7 @@ static void statement(Check *ctx, Node *node) {
                     error(p, node->a->span, "returned value is not valid for the declared arena '%.*s'",
                           (int)ctx->function->result_lifetime->name.len,
                           ctx->function->result_lifetime->name.data);
-            } else check_escape(ctx, node->a, 0);
+            } else if (!ctx->function->fresh_result) check_escape(ctx, node->a, 0);
         }
         require_type(ctx, node->span, actual, ctx->function->result);
         node->stops = true;
@@ -1672,7 +1717,8 @@ static void resolve_lifetimes(Program *p, Function *function) {
             error(p, field->name, "only arena-backed parameters may use an in clause");
     }
     if (!function->result_lifetime_name.data) {
-        if (type_is_scoped(function->result) && !function->result_lifetime)
+        function->fresh_result = !p->internal && function->body && function->result->kind == T_OWNED;
+        if (type_is_scoped(function->result) && !function->result_lifetime && !function->fresh_result)
             error(p, function->name, "cannot return a scoped value");
         return;
     }
@@ -1749,11 +1795,13 @@ typedef struct {
     Function *function;
     unsigned depth;
     bool first, changed, fallback, reporting;
-} TextPlan;
+    struct Pending *work;
+    Program *program;
+} StoragePlan;
 
-static void plan_function_text(Function *function, unsigned depth);
+static void plan_function_storage(Program *program, Function *function, unsigned depth);
 
-static TextDemand argument_use(TextPlan *plan, Function *callee, Node *arg, TextDemand result, TextDemand local) {
+static TextDemand argument_use(StoragePlan *plan, Function *callee, Node *arg, TextDemand result, TextDemand local) {
     Node *value = arg->kind == N_NAMED_ARG ? arg->a : arg;
     if (!value->type) return (TextDemand){TEXT_RETAINED, 0};
     if (!value->type->contains_text) return local;
@@ -1761,9 +1809,9 @@ static TextDemand argument_use(TextPlan *plan, Function *callee, Node *arg, Text
     if (callee->native) use = native_text_use(callee->native);
     else {
         // Recursion and unusually deep call chains keep the safe lifetime.
-        if (!callee->body || callee->planning_text || plan->depth >= 32 || !arg->parameter)
+        if (!callee->body || callee->planning_storage || plan->depth >= 32 || !arg->parameter)
             return (TextDemand){TEXT_RETAINED, 0};
-        plan_function_text(callee, plan->depth + 1);
+        plan_function_storage(plan->program, callee, plan->depth + 1);
         Field *param = callee->params;
         while (param && param->param_index != arg->parameter->param_index) param = param->next;
         use = param ? param->text_use : TEXT_RETAINED;
@@ -1773,35 +1821,257 @@ static TextDemand argument_use(TextPlan *plan, Function *callee, Node *arg, Text
     return demand;
 }
 
-typedef struct TextLoop {
+typedef struct StorageLoop {
     Node *node;
     unsigned depth;
-    struct TextLoop *outer;
-} TextLoop;
+    struct StorageLoop *outer;
+} StorageLoop;
+// Keep producer identity independent of lexical capability checks. Edges
+// describe possible definitions, including back edges and pre-move aliases.
+typedef struct Flow {
+    Origin *target;
+    struct Flow *next;
+} Flow;
+
+typedef struct Pending {
+    Origin *origin;
+    Node *source;
+    struct Pending *next;
+} Pending;
+
+static void add_source(Pending **work, Origin *origin, Node *source) {
+    for (Producer *p = origin->sources; p; p = p->next)
+        if (p->source == source) return;
+    Producer *p = allocate(sizeof(*p));
+    *p = (Producer){source, origin->sources};
+    origin->sources = p;
+    Pending *item = allocate(sizeof(*item));
+    *item = (Pending){origin, source, *work};
+    *work = item;
+}
+
+static void flows(Origin *from, Origin *to) {
+    Flow *edge = allocate(sizeof(*edge));
+    *edge = (Flow){to, from->uses};
+    from->uses = edge;
+}
+
+static void bind_origin(Node *value, Symbol *symbol, unsigned depth) {
+    if (!symbol || !type_is_scoped(symbol->type)) return;
+    symbol->origin.binding = true;
+    symbol->origin.loop_depth = depth;
+    flows(&value->origin, &symbol->origin);
+}
+
+static bool automatic_source(Node *node) {
+    return node->collection_form == COLLECTION_AUTOMATIC || node->collection_form == COLLECTION_FRESH_CALL;
+}
+
+static void collection_flow(Node *node, Pending **work, unsigned depth) {
+    Node *a = node->a, *b = node->b;
+    if (node->kind == N_BIND) {
+        bind_origin(a, node->symbol, depth);
+        return;
+    }
+    if (node->kind == N_ASSIGN && a->kind == N_NAME && type_is_scoped(a->type))
+        flows(&b->origin, &a->symbol->origin);
+    if (node->kind == N_MATCH_EXPR || node->kind == N_MATCH_STMT)
+        for (Node *arm = b; arm; arm = arm->next)
+            bind_origin(a, arm->symbol, depth);
+    if (!node->type || !type_is_scoped(node->type)) return;
+    Origin *out = &node->origin;
+    switch (node->kind) {
+    case N_CALL: {
+        const char *name = node->function->native;
+        if (name && !strcmp(name, "h_view_slice")) {
+            flows(&a->origin, out);
+            break;
+        }
+        if (name && (!strcmp(name, "h_arena_fill") || !strcmp(name, "h_buffer_new") ||
+                          !strcmp(name, "h_buffer_with_capacity"))) {
+            out->loop_depth = depth;
+            if (node->collection_form != COLLECTION_AUTOMATIC) {
+                node->collection_form = COLLECTION_EXPLICIT;
+                node->placement = STORAGE_EXPLICIT;
+            }
+        } else if (node->collection_form == COLLECTION_FRESH_CALL) {
+            out->loop_depth = depth;
+        }
+        // Include explicit result contracts so mixed joins cannot appear automatic.
+        add_source(work, out, node);
+        break;
+    }
+    case N_NAME:
+        if (node->symbol && node->symbol->origin.binding) flows(&node->symbol->origin, out);
+        else add_source(work, out, node); // Incoming handle.
+        break;
+    case N_IF_EXPR:
+        flows(&node->c->origin, out);
+        flows(&b->origin, out);
+        break;
+    case N_MATCH_EXPR:
+        for (Node *arm = b; arm; arm = arm->next) {
+            flows(&arm->a->origin, out);
+        }
+        break;
+    case N_ASSIGN: case N_BLOCK:
+        if (b && !node->stops) flows(&b->origin, out);
+        break;
+    case N_TRY: case N_TAG: case N_NAMED_ARG:
+        if (node->kind == N_TAG && a && !type_is_scoped(a->type) && a->type->contains_text)
+            add_source(work, out, node); // An alternate payload can carry lexical text.
+        if (a) flows(&a->origin, out);
+        break;
+    default: add_source(work, out, node); break;
+    }
+}
+
+static void propagate_sources(Pending *work) {
+    while (work) {
+        Pending *item = work;
+        work = item->next;
+        // Each binding constrains every reaching allocation, even after a move.
+        if (item->origin->binding && automatic_source(item->source) &&
+            item->origin->loop_depth < item->source->origin.loop_depth)
+            item->source->origin.loop_depth = item->origin->loop_depth;
+        for (Flow *edge = item->origin->uses; edge; edge = edge->next)
+            add_source(&work, edge->target, item->source);
+    }
+}
+
+
+// Use the same return edges as C emission, including fallback returns. A
+// producer can feed several exits, but needs only one caller destination.
+static void record_owned_return(Program *program, Function *function, Node *value) {
+    if (!value || value->stops) return;
+    if (!value->origin.sources)
+        error(program, value->span, "cannot prove a fresh owned result");
+    for (Producer *p = value->origin.sources; p; p = p->next) {
+        Node *source = p->source;
+        if (!automatic_source(source))
+            error(program, value->span, "owned result must come from a fresh automatic allocation");
+        if (source->placement == STORAGE_RESULT) continue;
+        source->placement = STORAGE_RESULT;
+        Producer *entry = allocate(sizeof(*entry));
+        *entry = (Producer){source, function->return_sources};
+        function->return_sources = entry;
+    }
+}
+
+static void collect_owned_returns(Program *program, Function *function, Node *node) {
+    if (!node) return;
+    if (node->kind == N_RETURN) record_owned_return(program, function, node->a);
+    if (node->kind == N_TRY && node->b) record_owned_return(program, function, node->b);
+    for (Node *child = node->a; child; child = child->next) {
+        collect_owned_returns(program, function, child);
+        if (node->kind == N_BLOCK && child->stops) return;
+    }
+    for (Node *child = node->b; child; child = child->next)
+        collect_owned_returns(program, function, child);
+    collect_owned_returns(program, function, node->c);
+    if (node == function->body) record_owned_return(program, function, node->b);
+}
+
+// A union of definitions alone can include an overwritten initializer.
+// Check that a return can also be reached without completing an unproven
+// call. The return value describes fallthrough. Early exits set *returned.
+static bool fresh_path(Node *node, bool *returned) {
+    if (!node) return true;
+    for (Node *item = node->a; item; item = item->next)
+        if (!fresh_path(item, returned)) return false;
+    switch (node->kind) {
+    case N_CALL:
+        return !node->function->fresh_result || node->function->fresh_proven;
+    case N_RETURN:
+        *returned = true;
+        return false;
+    case N_BREAK: case N_CONTINUE:
+        return false;
+    case N_IF_EXPR: case N_IF_STMT: {
+        bool yes = fresh_path(node->b, returned);
+        return fresh_path(node->c, returned) || yes;
+    }
+    case N_MATCH_EXPR: case N_MATCH_STMT: {
+        bool continues = false;
+        for (Node *arm = node->b; arm; arm = arm->next)
+            continues |= fresh_path(arm->a, returned);
+        return continues;
+    }
+    case N_TRY:
+        if (node->b && fresh_path(node->b, returned)) *returned = true;
+        return true;
+    case N_LOOP: case N_RANGE:
+        if (!fresh_path(node->b, returned)) return false;
+        fresh_path(node->c, returned);
+        return true; // The body may execute zero times.
+    case N_BINARY:
+        if (node->op == AND || node->op == OR) {
+            fresh_path(node->b, returned);
+            return true;
+        }
+        break;
+    default: break;
+    }
+    return fresh_path(node->b, returned) && fresh_path(node->c, returned);
+}
+
+// Every edge has already been checked for admissible provenance. Require
+// a path to a concrete constructor as well, even for mutual recursion.
+static void prove_owned_results(Program *program) {
+    bool changed;
+    do {
+        changed = false;
+        for (Function *f = program->functions; f; f = f->next) {
+            if (!f->fresh_result || f->fresh_proven || is_specialization_template(f)) continue;
+            bool returned = false;
+            if (!fresh_path(f->body, &returned) && !returned) continue;
+            for (Producer *p = f->return_sources; p; p = p->next) {
+                Node *source = p->source;
+                if (source->collection_form == COLLECTION_AUTOMATIC || source->function->fresh_proven) {
+                    f->fresh_proven = changed = true;
+                    break;
+                }
+            }
+        }
+    } while (changed);
+    for (Function *f = program->functions; f; f = f->next)
+        if (f->fresh_result && !f->fresh_proven && !is_specialization_template(f))
+            error(program, f->name, "owned result has no concrete fresh allocation");
+}
 
 static TextDemand join_text(TextDemand a, TextDemand b) {
     return (TextDemand){a.flags | b.flags, a.depth < b.depth ? a.depth : b.depth};
 }
 
-static void place_text(TextPlan *plan, Node *node, TextDemand use, TextLoop *loop, bool explicit_arena) {
-    if (explicit_arena) node->text_placement = TEXT_EXPLICIT;
-    else if (use.flags == TEXT_TO_RESULT && !plan->fallback) node->text_placement = TEXT_RESULT;
-    else if (use.flags || plan->fallback) node->text_placement = TEXT_PROCESS;
-    else if (use.depth) {
-        while (loop->depth > use.depth) loop = loop->outer;
-        node->text_placement = TEXT_ITERATION;
-        node->text_iteration = loop->node;
-        loop->node->needs_text_arena = true;
+static void place_local(StoragePlan *plan, Node *node, unsigned depth, StorageLoop *loop) {
+    if (depth) {
+        while (loop->depth > depth) loop = loop->outer;
+        node->placement = STORAGE_ITERATION;
+        node->storage_iteration = loop->node;
+        loop->node->needs_storage_arena = true;
     } else {
-        node->text_placement = TEXT_FUNCTION;
-        plan->function->needs_text_arena = true;
+        node->placement = STORAGE_FUNCTION;
+        plan->function->needs_storage_arena = true;
     }
+}
+
+static void place_text(StoragePlan *plan, Node *node, TextDemand use, StorageLoop *loop, bool explicit_arena) {
+    if (explicit_arena) node->placement = STORAGE_EXPLICIT;
+    else if (use.flags == TEXT_TO_RESULT && !plan->fallback) node->placement = STORAGE_RESULT;
+    else if (use.flags || plan->fallback) node->placement = STORAGE_PROCESS;
+    else place_local(plan, node, use.depth, loop);
 #ifdef HELIO_TEXT_REPORT
-    if (plan->reporting && node->text_placement == TEXT_PROCESS) {
-        const char *reason = plan->fallback ? "analysis limit" :
+    if (plan->reporting) {
+        const char *lifetime = node->placement == STORAGE_FUNCTION ? "function" :
+            node->placement == STORAGE_ITERATION ? "iteration" :
+            node->placement == STORAGE_RESULT ? "result" :
+            node->placement == STORAGE_EXPLICIT ? "explicit" : "process";
+        const char *reason = explicit_arena ? "lexical arena" :
+            node->placement == STORAGE_RESULT ? "caller destination" :
+            node->placement != STORAGE_PROCESS ? "local use" : plan->fallback ? "analysis limit" :
             (use.flags & TEXT_RETAINED) ? "retained or unknown" : "returned";
-        fprintf(stderr, "%.*s:%d:%d process text (%s)\n", (int)plan->function->name.len,
-                plan->function->name.data, node->span.line, node->span.col, reason);
+        fprintf(stderr, "%.*s:%d:%d %s text (%s)\n", (int)plan->function->name.len,
+                plan->function->name.data, node->span.line, node->span.col, lifetime, reason);
     }
 #endif
 }
@@ -1813,8 +2083,44 @@ static bool produces_text(Node *call) {
                   !strcmp(name, "h_read_line") || !strcmp(name, "h_file_read_line")));
 }
 
-static void demand_text(TextPlan *plan, Node *node, TextDemand use, TextLoop *loop) {
+static void demand_text(StoragePlan *plan, Node *node, TextDemand use, StorageLoop *loop) {
     if (!node) return;
+    if (plan->first) collection_flow(node, &plan->work, loop ? loop->depth : 0);
+    if (node->deferred_escape) {
+        if (plan->first) plan->changed = true;
+        else {
+            Producer *p = node->origin.sources;
+            if (!p) error(plan->program, node->span, "scoped value would escape its arena");
+            for (; p; p = p->next)
+                if (!automatic_source(p->source))
+                    error(plan->program, node->span, "scoped value would escape its arena");
+        }
+    }
+    if (automatic_source(node)) {
+        if (node->collection_form == COLLECTION_AUTOMATIC && node->type->element->contains_text)
+            error(plan->program, node->a->next->span, "array elements containing strings require an explicit arena");
+        if (plan->first) plan->changed = true;
+        else if (node->placement != STORAGE_RESULT) place_local(plan, node, plan->fallback ? 0 : node->origin.loop_depth, loop);
+    }
+#ifdef HELIO_TEXT_REPORT
+    if (plan->reporting) {
+        Span fn = plan->function->name;
+        if (automatic_source(node))
+            fprintf(stderr, "%.*s:%d:%d %s collection (omitted arena)\n",
+                    (int)fn.len, fn.data, node->span.line, node->span.col,
+                    node->placement == STORAGE_RESULT ? "result" : node->placement == STORAGE_ITERATION ? "iteration" : "function");
+        if (node->collection_form == COLLECTION_EXPLICIT)
+            fprintf(stderr, "%.*s:%d:%d explicit collection (arena argument)\n",
+                    (int)fn.len, fn.data, node->span.line, node->span.col);
+        if (node->kind == N_BIND) {
+            for (Producer *p = node->symbol->origin.sources; p; p = p->next)
+                fprintf(stderr, "%.*s:%d:%d binding %.*s (producer %d:%d)\n",
+                        (int)fn.len, fn.data, node->span.line, node->span.col,
+                        (int)node->symbol->name.len, node->symbol->name.data,
+                        p->source->span.line, p->source->span.col);
+        }
+    }
+#endif
     TextDemand local = {TEXT_LOCAL, loop ? loop->depth : 0};
     TextDemand returned = {plan->function->result_arena ? TEXT_TO_RESULT : TEXT_RETURNED, 0};
     Node *a = node->a, *b = node->b;
@@ -1883,6 +2189,21 @@ static void demand_text(TextPlan *plan, Node *node, TextDemand use, TextLoop *lo
         break;
     }
     case N_TRY:
+        // Propagation is an implicit return. A scoped error needs the same
+        // explicit destination proof as an ordinary scoped return.
+        if (!b && a->type->failure && type_is_scoped(a->type->failure)) {
+            if (plan->first) plan->changed = true;
+            else {
+                Field *lifetime = plan->function->result_lifetime;
+                Symbol *dst = lifetime ? lookup(plan->function->symbols, NULL, lifetime->name) : NULL;
+                for (Producer *p = a->origin.sources; p; p = p->next) {
+                    Node *source = p->source;
+                    if (!dst || source->arena != dst->arena)
+                        error(plan->program, node->span, "cannot propagate scoped storage from %d:%d outside its arena",
+                              source->span.line, source->span.col);
+                }
+            }
+        }
         if (!b && !plan->function->result_arena && a->type->failure && a->type->failure->contains_text)
             use.flags |= TEXT_RETURNED;
         demand_text(plan, a, use, loop);
@@ -1913,9 +2234,9 @@ static void demand_text(TextPlan *plan, Node *node, TextDemand use, TextLoop *lo
         break;
     }
     case N_LOOP: case N_RANGE: {
-        TextLoop inner = {node, local.depth + 1, loop};
+        StorageLoop inner = {node, local.depth + 1, loop};
         TextDemand iteration = {TEXT_LOCAL, inner.depth};
-        node->needs_text_arena = false;
+        node->needs_storage_arena = false;
         if (node->kind == N_RANGE) {
             demand_text(plan, a, local, loop);
             demand_text(plan, b, local, loop);
@@ -1932,10 +2253,10 @@ static void demand_text(TextPlan *plan, Node *node, TextDemand use, TextLoop *lo
     }
 }
 
-static void plan_function_text(Function *function, unsigned depth) {
-    if (function->text_planned) return;
-    function->planning_text = true;
-    TextPlan plan = {.function = function, .depth = depth};
+static void plan_function_storage(Program *program, Function *function, unsigned depth) {
+    if (function->storage_planned) return;
+    function->planning_storage = true;
+    StoragePlan plan = {.program = program, .function = function, .depth = depth};
     // Revisit reads across branches, reassignments and loop back edges.
     // Bound compile time on long alias chains by retaining unresolved text.
     TextDemand result = {function->result->contains_text ? TEXT_RETURNED : TEXT_LOCAL, 0};
@@ -1943,8 +2264,12 @@ static void plan_function_text(Function *function, unsigned depth) {
     for (unsigned pass = 0; ; pass++) {
         plan.first = pass == 0;
         plan.fallback = pass == 64;
-        plan.changed = function->needs_text_arena = false;
+        plan.changed = function->needs_storage_arena = false;
         demand_text(&plan, function->body, result, NULL);
+        if (plan.first) {
+            propagate_sources(plan.work);
+            if (function->fresh_result) collect_owned_returns(program, function, function->body);
+        }
         if (!plan.changed || plan.fallback) break;
     }
 #ifdef HELIO_TEXT_REPORT
@@ -1957,8 +2282,8 @@ static void plan_function_text(Function *function, unsigned depth) {
         Symbol *param = lookup(function->symbols, NULL, field->name);
         field->text_use = plan.fallback || !param ? TEXT_RETAINED : param->text_use.flags;
     }
-    function->planning_text = false;
-    function->text_planned = true;
+    function->planning_storage = false;
+    function->storage_planned = true;
 }
 
 void check(Program *p) {
@@ -1989,7 +2314,7 @@ void check(Program *p) {
 #ifdef HELIO_HOSTED
         h_f_check_defaults(host_handle(check_handles(), function, HANDLE_FUNCTION));
 #else
-        if (type_is_scoped(function->result) && !function->result_lifetime)
+        if (type_is_scoped(function->result) && !function->result_lifetime && !function->fresh_result)
             error(p, function->name, "cannot return a scoped value");
         Check defaults = {.program = p, .function = function, .scope_depth = 1};
         for (Field *field = function->params; field; field = field->next) {
@@ -2048,7 +2373,8 @@ void check(Program *p) {
                           !f->result->contains_resource;
     }
     for (Function *function = p->functions; function; function = function->next)
-        if (function->body && !is_specialization_template(function)) plan_function_text(function, 0);
+        if (function->body && !is_specialization_template(function)) plan_function_storage(p, function, 0);
+    prove_owned_results(p);
 #ifdef HELIO_HOSTED
     active_check = outer;
 #endif

@@ -1,17 +1,17 @@
 # Phase 5 — Automatic allocation for dynamic collections
 
-**Proposed.** Phases 1–4 cover [automatic text storage](automatic-memory-plan.md).
-This plan extends destination selection to Helio's existing growable arrays
-and byte buffers. The [current scoped handle rules](../reference/types/scoped-handles.md)
-remain authoritative until each change ships.
+**5A–5D implemented. 5E proposed.** Phases 1–4 cover [automatic text storage](automatic-memory-plan.md).
+Helio selects storage for growable arrays without text-bearing elements
+and for byte buffers. See the [scoped handle rules](../reference/types/scoped-handles.md)
+for the current language contract.
 
 ## Source contract
 
-Add three positional forms. Omitting the arena requests compiler placement,
+[ADR 0018](decisions/0018-local-collections.md) introduces three positional forms. Omitting the arena requests compiler placement,
 including inside an explicit block. Supplying it always selects that exact
 capability. There is no ambient default arena.
 
-| Proposed call | Existing call, unchanged | Result |
+| Automatic call | Explicit call | Result |
 | --- | --- | --- |
 | `alloc(count, initial)` | `alloc(m, count, initial)` | `owned[T]` inferred from the initializer |
 | `buffer_new()` | `buffer_new(m)` | `owned[buffer]` |
@@ -22,7 +22,7 @@ capacity and slice behavior. No new collection type, implicit handle copy,
 garbage collector, reference counting or public lifetime syntax. Fixed
 arrays, maps and independently reclaimable heap objects are outside this phase.
 
-The following is proposed Helio after 5D.
+The following [runnable example](../examples/memory/fresh-collections.hlo) uses fresh owned results.
 
 ```helio
 func samples(n: int) -> owned[int] {
@@ -80,7 +80,7 @@ row 1
 9
 ```
 
-The two versions need equivalent observable behavior. In the proposed
+Both versions print the same output. In the automatic
 version the array grows in the caller's function arena, and each buffer
 uses the iteration arena. The slice borrows the array's storage.
 
@@ -111,110 +111,57 @@ promote an entire scratch arena to rescue an escaping handle.
 
 ### 5A — Represent destinations without changing accepted programs
 
-1. Capture `make test` and `make bootstrap-check` results. Save emitted C and
-   diagnostics for explicit array, buffer, slice, relocation and owner fixtures.
-2. In `stage0/helio.h` separate the checked constructor form from placement.
-   Record the source of the storage on expressions and bindings, including
-   a set of possible producers at control-flow joins. Distinguish an inferred
-   origin from the existing unknown or mixed `Symbol.arena == NULL` state.
-   Keep `origin_depth` and explicit identity checks intact.
-3. Generalize the private destination and cleanup flags used by
-   `plan_function_text`, `TextLoop` and `text_destination`. Share one
-   synthetic arena between text and collections at the same lifetime.
-   Keep the text-only process fallback and the resource restrictions on
-   `copy_result_text`. Never expose synthetic storage to lexical lookup,
-   borrowing, owner fields or `relocate`.
-4. Extend the test-only placement report with producer span, selected
-   lifetime and reason. Use stable AST traversal order across stages.
+The seed and hosted compilers share the placement planner in
+`stage0/checker.c`. The checked constructor form, lexical arena identity
+and chosen destination are separate. Each expression or binding can have
+several possible producers. An unknown arena alone never proves that a
+collection is automatic.
 
-**Gate.** Existing inputs have unchanged behavior, diagnostics and generated
-destinations. An arithmetic-only function still emits no arena.
+`tests/placement.sh` compares the test-only placement report and generated
+C across Stages 0–2. Arithmetic-only functions need no private arena.
 
 ### 5B — Local constructors and growth
 
-1. Resolve the function before dispatch. In `compiler/checker.hlo`
-   (`check_call`, `check_memory_call`) and `stage0/checker.c` (`call`,
-   `memory_call`), recognize only the three native targets at the new
-   arities. Leave explicit forms on their current paths. Do not change the
-   builtin's shared parameter list or insert a fake source argument.
-   Add a typed checker bridge operation to record an automatic producer.
-   Keep module functions, `slice` and named argument rules unchanged.
-2. Check count and capacity as `int`. Reuse the current element restrictions
-   and move checks. Start with buffers and copyable elements without text.
-   Reject unsupported new forms explicitly until their gates pass. Preserve
-   old diagnostics for incomplete explicit forms such as `alloc(m, 3)`
-   when the first argument resolves to an arena.
-3. In `stage0/codegen.c`, normalize both forms to a destination plus source
-   operands. Today's `memory_call` dereferences three argument nodes, and
-   generic buffer calls expect every declared slot to exist. Handle omitted
-   arenas before either assumption. Evaluate count then initializer exactly
-   once, even at zero count. Reuse `compiler/codegen_c.hlo`'s
-   `emit_memory_call` and the seed equivalent with the resolved C pointer.
-4. Use `h_arena_fill`, `h_buffer_new` and `h_buffer_with_capacity` in
-   `runtime/helio_rt.h`. Array growth follows `HView.arena`. Buffer growth
-   follows `HByteBuffer.arena`. Preserve zero-capacity growth, overflow
-   traps and the old allocation behind existing views.
+[ADR 0018](decisions/0018-local-collections.md) introduced the three
+short forms. The seed and hosted checkers resolve the native target before
+checking positional arguments. The hosted checker records the form with
+`compiler_check_automatic_collection`. The builtin signatures stay unchanged.
 
-**Gate.** Local use, read-only borrowing, moves, mutation and growth match
-explicit controls. Initially use function storage for all automatic locals.
-Keep automatic returns disabled until 5D.
+The emitter evaluates the count and initializer once each in source order,
+including for a zero count. It passes a live arena to `h_arena_fill`,
+`h_buffer_new` or `h_buffer_with_capacity`. Array and buffer growth use
+the arena in the descriptor. Tests compare explicit and automatic calls,
+including growth from zero capacity, moves, slices and traps.
 
 ### 5C — Infer the lifetime of owners and aliases
 
-1. Build producer edges from initializers and assignments through moves,
-   block tails, conditionals, matches and existing permitted tagged wrappers.
-   A move transfers the handle and preserves the producer. A slice or
-   subslice adds an alias edge back to the same producer. Include aliases
-   that remain live after a move or array growth.
-2. Propagate demands backwards across all potential definitions, including
-   loop back edges. Join at the shallowest required scope. Distinguish
-   allocation lifetime from the legality of reading a moved binding.
-   Reuse Phase 3's loop stack, range-bound handling and cleanup paths.
-   Defer only inferred-origin depth decisions until solving. Explicit
-   escape and move checks still run during checking.
-3. Model array and buffer operations as borrows where they already borrow.
-   An ordinary by-value owner argument still moves. A callee using an
-   incoming owner grows it in the recorded arena and never destroys that
-   arena. Require a known lifetime for any retained alias. A
-   `buffer_string` snapshot copies bytes and has an independent text demand.
-4. On analysis limits, widen proven local producers to function storage.
-   Reject an unresolved cross-function escape with a diagnostic pointing
-   to the allocation and the escaping use. Keep legacy calls unchanged.
+[ADR 0019](decisions/0019-iteration-collections.md) extended placement to
+loop iterations. The planner propagates producers through assignments,
+moves, block tails, conditional and match results, tagged payloads and
+slices. The outermost binding that can retain an alias determines the
+required lifetime, including across loop back edges. A buffer snapshot
+has an independent text lifetime.
 
-**Gate.** A view saved from an inner loop remains valid in the outer loop.
-A view taken before growth still observes its original allocation. Loops
-using only temporary collections leave no live iteration storage on
-fallthrough, false conditions, jumps, returns or propagated errors.
+Temporary collections share iteration cleanup with text. Tests cover
+false conditions, jumps, returns, propagated errors and slices retained
+across growth in nested loops. See the [memory model](memory-model.md)
+for the analysis and cleanup order.
 
 ### 5D — Return fresh owned arrays and buffers
 
-1. Reserve a distinct result mode for ordinary `owned[T]` and
-   `owned[buffer]` signatures without `in`. The existing seed and hosted
-   signature checks reject scoped returns early. Admit only these candidate
-   signatures provisionally, then prove every reachable return is a fresh
-   automatic allocation, a move from one, or a call with the same guarantee.
-   Validate explicit returns, tails, branch joins and early failure paths.
-2. Compute summaries before lowering any call. Resolve forward declarations,
-   array specializations and recursive groups together. Require a concrete
-   fresh source for recursive groups. Reject returning a parameter, borrowed
-   view, mixed explicit origin or unproven cycle. Keep tagged handle returns
-   and owner structs on their existing explicit paths.
-3. Extend `signature` and `call` with the Phase 4 leading pointer convention.
-   The destination must be non-null and borrowed. Treat each call result as
-   a producer in its caller. A forwarding function passes the same pointer
-   through. Keep named/default argument order, compiler bridge signatures,
-   native entry points and explicit result contracts unchanged.
-4. Return the moved descriptor before unwinding unrelated local storage.
-   Never recursively copy its backing data, register the caller pointer for
-   teardown or call a text-copy helper on the handle.
+[ADR 0020](decisions/0020-fresh-results.md) introduced a fresh result mode
+for ordinary owned signatures without `in`. The planner checks all return
+sources after specialization. A recursive group needs a path to a concrete
+allocation. Incoming owners, explicit allocations and unproven cycles
+cannot establish freshness.
 
-**Gate.** The example above passes. Test an empty returned array followed
-by caller growth, returned buffers modified after the callee exits, distinct
-scratch and result allocations, forwarding, early returns and recursion.
-Check that returning an explicit local still fails and that the caller
-destroys the destination exactly once.
+Each fresh call is a producer in its caller. Forwarding passes the borrowed
+destination through a leading C pointer. The callee returns the descriptor
+before releasing its own scratch storage. Tests exercise empty results,
+growth after return, early exits, named and default arguments, recursion
+and caller cleanup.
 
-### 5E — Text-bearing elements
+### 5E — Text-bearing elements (proposed)
 
 An array of strings stores descriptors. Growing or copying the array does
 not extend the lifetime of the bytes. Include nested text in structs, fixed

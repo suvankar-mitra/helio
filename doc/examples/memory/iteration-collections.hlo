@@ -1,0 +1,21 @@
+// Execute: ./helio run doc/examples/memory/iteration-collections.hlo
+// Behavior: Keep a slice for one row and release scratch buffers after each column.
+// Expected output (exit 0):
+// 2
+// 12
+
+func main() {
+    for row in 0..2 {
+        var last = slice(alloc(1, 0), 0, 1);
+        for col in 0..3 {
+            var values = alloc(1, row * 10 + col);
+            val window = slice(values, 0, 1);
+            last = slice(window, 0, 1);
+            array_push(values, 99);
+            values[0] = 100;
+            val buffer = buffer_new();
+            buffer_append(buffer, "item $col");
+        }
+        println(last[0]);
+    }
+}

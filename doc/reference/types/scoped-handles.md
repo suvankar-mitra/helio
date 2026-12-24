@@ -22,6 +22,29 @@ an explicit `in arena_parameter` contract. See
 [Owner structs](structs.md#move-only-owner-structs) can transfer an associated
 array, view or buffer together with its arena.
 
+## Automatic local storage
+
+`alloc(count, initial)`, `buffer_new()` and `buffer_with_capacity(capacity)`
+use a private arena shared with temporary text at the same lifetime.
+An explicit arena block does not change this choice. Arrays containing
+strings require an explicit arena. Byte buffers can hold text in either form.
+
+An allocation used only in one loop iteration is reclaimed when that
+iteration ends, including a false condition, a jump or an early return.
+Range bounds run once in the enclosing scope. Saving an owner or slice
+in an outer binding keeps the allocation in the enclosing iteration or
+function that covers that binding. All possible sources count at a branch
+or across repeated assignments. Replacements can accumulate until that
+scope exits. A buffer snapshot has a separate string lifetime. See
+[iteration collections](../../examples/memory/iteration-collections.hlo).
+
+Moving the handle or taking a slice preserves its storage lifetime.
+A function can return a [fresh owned result](../concepts/arenas-and-lifetimes.md#returning-fresh-owned-collections)
+in caller storage. Automatic views cannot be returned. The private arena
+cannot be named, borrowed or relocated. It cannot satisfy an explicit
+arena association for a parameter, return or owner field.
+See [local collections](../../examples/memory/local-collections.hlo).
+
 ## Examples
 
 - [Arena allocation and owned moves](../../examples/memory/arena_allocation_and_owned_moves.hlo)

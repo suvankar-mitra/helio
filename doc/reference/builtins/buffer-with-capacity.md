@@ -1,7 +1,15 @@
 # `buffer_with_capacity`
 
-`buffer_with_capacity(arena: lexical arena name, capacity: int) -> owned[buffer]`
+`buffer_with_capacity(capacity: int) -> owned[buffer]`
 
-Creates an empty growable buffer with requested initial capacity in an arena.
-Negative capacity, excessive size, or allocation failure traps. Capacity is an
-allocation hint, not buffer length.
+`buffer_with_capacity(arena: arena, capacity: int) -> owned[buffer]`
+
+Creates an empty byte buffer with space reserved for `capacity` bytes.
+The initial length is zero. The buffer can grow beyond its initial capacity,
+including when the requested capacity is zero. Negative capacity, excessive
+size or allocation failure traps.
+
+Both forms take positional arguments. Omit the arena for
+[automatic storage](../types/scoped-handles.md#automatic-local-storage)
+or pass a lexical arena name or arena parameter first.
+See [local collections](../../examples/memory/local-collections.hlo).

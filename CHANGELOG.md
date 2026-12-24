@@ -7,6 +7,12 @@ snapshot.
 
 ## Unreleased (after v0.2.0)
 
+- Helpers can return fresh `owned[T]` arrays without string elements and
+  `owned[buffer]` values. Callers supply storage automatically.
+- Local byte buffers and arrays of copyable elements without strings can
+  omit their arena argument. Temporary collections are reclaimed after
+  each loop iteration. Saved owners and slices keep their backing storage
+  in the enclosing iteration or function.
 - Callers automatically supply storage for ordinary string results and
   strings inside copyable structs, arrays, options and results.
 - Escape analysis reclaims local concatenations, interpolations, buffer

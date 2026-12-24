@@ -74,11 +74,22 @@ typedef enum {
 typedef struct Symbol Symbol;
 typedef struct Function Function;
 /* Allocation policy is separate from checked source-level provenance. */
-typedef enum { TEXT_PROCESS, TEXT_EXPLICIT, TEXT_FUNCTION, TEXT_ITERATION, TEXT_RESULT } TextPlacement;
+typedef enum { STORAGE_PROCESS, STORAGE_EXPLICIT, STORAGE_FUNCTION, STORAGE_ITERATION, STORAGE_RESULT } StoragePlacement;
 typedef struct {
     unsigned flags;
     unsigned depth; /* 0 is the function, 1 is its outermost loop. */
 } TextDemand;
+typedef enum { COLLECTION_NONE, COLLECTION_EXPLICIT, COLLECTION_AUTOMATIC, COLLECTION_FRESH_CALL } CollectionForm;
+typedef struct Producer {
+    Node *source;
+    struct Producer *next;
+} Producer;
+typedef struct {
+    Producer *sources;
+    struct Flow *uses;
+    unsigned loop_depth;
+    bool binding;
+} Origin;
 struct Node {
     NodeKind kind;
     Span span;
@@ -92,15 +103,18 @@ struct Node {
     int op;
     int64_t origin_depth;
     Symbol *arena;
-    TextPlacement text_placement;
-    Node *text_iteration;
-    bool needs_text_arena, copy_result;
+    CollectionForm collection_form;
+    Origin origin;
+    StoragePlacement placement;
+    Node *storage_iteration;
+    bool needs_storage_arena, copy_result, deferred_escape;
     bool mutable, stops;
 #ifdef HELIO_HOSTED
     int64_t check_handle;
 #endif
 };
 struct Symbol {
+    Origin origin;
     TextDemand text_use;
     Span name;
     Type *type;
@@ -117,8 +131,10 @@ struct Symbol {
 };
 struct Function {
     Span name;
-    bool needs_text_arena, result_arena;
-    bool planning_text, text_planned;
+    bool needs_storage_arena, result_arena;
+    bool fresh_result, fresh_proven;
+    Producer *return_sources;
+    bool planning_storage, storage_planned;
     Type *result;
     Field *params;
     size_t param_count;

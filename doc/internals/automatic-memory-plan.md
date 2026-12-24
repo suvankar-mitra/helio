@@ -2,9 +2,9 @@
 
 **Phases 1–4 implemented.** See [function storage](decisions/0014-function-text.md), [local text](decisions/0015-local-text.md), [iteration storage](decisions/0016-iteration-text.md) and [caller-provided results](decisions/0017-result-text.md). The sections below record the implementation sequence. See the [current memory model](memory-model.md) and [arena rules](../reference/concepts/arenas-and-lifetimes.md).
 
-[Phase 5 — automatic allocation for dynamic collections](automatic-collections-plan.md) is proposed. It covers omitted arena arguments, loop placement, fresh owned results and text-bearing elements.
+[Phase 5 — automatic allocation for dynamic collections](automatic-collections-plan.md) includes local collections, iteration storage and fresh owned results. Automatic arrays with text-bearing elements remain proposed for 5E.
 
-Phases 1–4 cover ordinary strings. The following sections preserve their original implementation sequence and acceptance criteria. The current compiler still requires explicit arenas for dynamic collections. No phase adds a collector, reference counts or new public lifetime syntax.
+Phases 1–4 cover ordinary strings. The following sections preserve their original implementation sequence and acceptance criteria. No phase adds a collector, reference counts or new public lifetime syntax.
 
 ## Compatibility contract
 

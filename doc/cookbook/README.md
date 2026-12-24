@@ -65,6 +65,8 @@ contracts; the book shows how to use them.
 | Move-only structs carrying arena-backed data | [Move an arena with its data](05-arenas-and-ownership.md#move-an-arena-with-its-data), [keep the totals and free the readings](05-arenas-and-ownership.md#keep-the-totals-and-free-the-readings) |
 | First-class transferable arena owners | [Transfer an arena](05-arenas-and-ownership.md#transfer-an-arena-between-functions) and [move its data](05-arenas-and-ownership.md#move-an-arena-with-its-data) |
 | Scoped temporary strings | [Local messages, concatenation and borrowed slices](05-arenas-and-ownership.md#print-a-temporary-message), [caller storage](05-arenas-and-ownership.md#return-a-message-to-the-caller), [iteration storage](05-arenas-and-ownership.md#keep-a-label-after-a-loop), [build short-lived messages in an arena](05-arenas-and-ownership.md#build-short-lived-messages-in-an-arena) |
+| Automatic local arrays and buffers | [Grow a local collection](05-arenas-and-ownership.md#grow-a-local-collection), [loop storage](05-arenas-and-ownership.md#reclaim-temporary-collections-in-a-loop) |
+| Fresh owned results | [Return a fresh array or buffer](05-arenas-and-ownership.md#return-a-fresh-array-or-buffer) |
 | Runtime-sized typed storage | [Allocate using a runtime size](05-arenas-and-ownership.md#allocate-using-a-size-decided-at-runtime) |
 | Source modules and public exports | [Local modules](08-local-modules.md) |
 | Standard streams and file I/O | [I/O and recoverable errors](04-io-and-errors.md) |

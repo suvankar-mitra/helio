@@ -110,8 +110,12 @@ func check_move(node: int, type: int, context: CheckContext) {
     }
 }
 
+func fresh_result(context: CheckContext) -> bool {
+    compiler_check_type_kind(context.result) == 8 && compiler_check_result_lifetime(context.function) == 0;
+}
+
 func check_escape(node: int, target_depth: int) {
-    if compiler_check_origin(node) > target_depth {
+    if compiler_check_origin(node) > target_depth && !compiler_check_defer_escape(node, target_depth) {
         compiler_check_error(node, "scoped value would escape its arena");
     }
 }
@@ -146,6 +150,17 @@ func check_memory_call(node: int, allocates: bool, context: CheckContext) -> int
     val second = compiler_check_child(first, 3);
     if second == 0 { compiler_check_error(node, "expected three positional arguments"); }
     val third = compiler_check_child(second, 3);
+    if allocates && third == 0 && compiler_check_kind(first) != "named_arg" && compiler_check_kind(second) != "named_arg" {
+        val count = check_value(first, context);
+        if compiler_check_type_kind(count) == 7 { compiler_check_error(node, "expected three positional arguments"); }
+        check_require_type(first, count, compiler_check_primitive(1));
+        val initial = check_value(second, context);
+        if compiler_check_type_kind(initial) == 0 || compiler_check_is_move_only(initial) || compiler_check_is_scoped(initial) {
+            compiler_check_error(second, "buffer element must be a value type");
+        }
+        compiler_check_automatic_collection(node);
+        return compiler_check_scoped_type(8, initial);
+    }
     if third == 0 || compiler_check_child(third, 3) != 0 ||
         compiler_check_kind(first) == "named_arg" || compiler_check_kind(second) == "named_arg" ||
         compiler_check_kind(third) == "named_arg" {
@@ -219,7 +234,20 @@ func check_call(node: int, context: CheckContext) -> int {
     if compiler_check_native(target) && (name == "array_push" || name == "array_pop" || name == "array_capacity") {
         return check_array_call(node, name, context);
     }
-    if name == "alloc" || name == "slice" { return check_memory_call(node, name == "alloc", context); }
+    if compiler_check_native(target) {
+        if name == "alloc" || name == "slice" { return check_memory_call(node, name == "alloc", context); }
+        val arg = compiler_check_child(node, 0);
+        if (name == "buffer_new" && arg == 0) ||
+            (name == "buffer_with_capacity" && arg != 0 && compiler_check_child(arg, 3) == 0 && compiler_check_kind(arg) != "named_arg") {
+            if arg != 0 {
+                val capacity = check_value(arg, context);
+                if compiler_check_type_kind(capacity) == 7 { compiler_check_error(node, "wrong argument count"); }
+                check_require_type(arg, capacity, compiler_check_primitive(1));
+            }
+            compiler_check_automatic_collection(node);
+            return compiler_check_result(target);
+        }
+    }
     if name == "relocate" { return check_relocate(node, context); }
     val first = compiler_check_params(target);
     var positional = first;
@@ -552,8 +580,9 @@ func check_value_type(node: int, context: CheckContext) -> int {
         compiler_check_set_origin(node, compiler_check_origin(subject));
         val fallback = compiler_check_child(node, 1);
         if fallback != 0 {
-            check_escape(fallback, 0);
-            check_require_type(fallback, check_value(fallback, context), context.result);
+            val fallback_type = check_value(fallback, context);
+            if !fresh_result(context) { check_escape(fallback, 0); }
+            check_require_type(fallback, fallback_type, context.result);
         } else {
             val target = context.result;
             if compiler_check_type_kind(target) != wrapped_kind ||
@@ -640,7 +669,7 @@ func check_block_contents(node: int, wants_value: bool, context: CheckContext, b
         if wants_value {
             type = check_value(tail, context);
             if compiler_check_type_kind(type) == 7 { compiler_check_error(tail, "arena name can only be used by alloc"); }
-            if compiler_check_result_lifetime(context.function) == 0 || context.scope_depth != 1 {
+            if context.scope_depth != 1 || (compiler_check_result_lifetime(context.function) == 0 && !fresh_result(context)) {
                 check_escape(tail, context.scope_depth - 1);
             }
             check_move(tail, type, context);
@@ -731,7 +760,7 @@ func check_statement(node: int, context: CheckContext, boundary: int) {
         if expression != 0 {
             if compiler_check_result_lifetime(context.function) != 0 {
                 compiler_check_return_arena(expression, context.function);
-            } else { check_escape(expression, 0); }
+            } else if !fresh_result(context) { check_escape(expression, 0); }
         }
         check_require_type(node, actual, context.result);
         compiler_check_set_stops(node, true);
@@ -783,7 +812,7 @@ func check_constant(node: int) {
 
 func check_defaults(function: int) {
     val result = compiler_check_result(function);
-    if compiler_check_is_scoped(result) && compiler_check_result_lifetime(function) == 0 {
+    if compiler_check_is_scoped(result) && compiler_check_type_kind(result) != 8 && compiler_check_result_lifetime(function) == 0 {
         compiler_check_span_error(compiler_check_function_span(function), "cannot return a scoped value");
     }
     val context = CheckContext { result: result, function: function, in_loop: false, scope_depth: 1, loop_depth: 0 };

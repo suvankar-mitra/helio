@@ -24,6 +24,7 @@ build:
 	mkdir -p $@
 
 test: helio docs-check
+	CC="$(CC)" sh tests/placement.sh
 	CC="$(CC)" sh tests/suite.sh ./helio
 
 docs-check:
