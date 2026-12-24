@@ -1,0 +1,20 @@
+// Execute: ./helio run doc/examples/memory/arena-relocation.hlo
+// Promote allocations from a completed inner arena into its enclosing owner.
+// Expected output (exit 0):
+// kept!
+// 9
+func main() {
+    arena retained {
+        var values: owned[int] = alloc(retained, 1, 1);
+        arena scratch {
+            val promoted = alloc(scratch, 3, 9);
+            val buffer = buffer_new(scratch);
+            buffer_append(buffer, "kept");
+            relocate(scratch, retained);
+            values = promoted;
+            buffer_append(buffer, "!");
+            println(buffer_string(buffer));
+        }
+        println(values[2]);
+    }
+}

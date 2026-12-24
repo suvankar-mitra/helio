@@ -128,6 +128,26 @@ func check_memory_call(node: int, allocates: bool, context: CheckContext) -> int
     compiler_check_scoped_type(9, compiler_check_element(base));
 }
 
+func check_relocate(node: int, context: CheckContext) -> int {
+    val source = compiler_check_child(node, 0);
+    val destination = if source == 0 { 0; } else { compiler_check_child(source, 3); };
+    if source == 0 || destination == 0 || compiler_check_child(destination, 3) != 0 ||
+        compiler_check_kind(source) == "named_arg" || compiler_check_kind(destination) == "named_arg" {
+        compiler_check_error(node, "relocate expects two positional arena names");
+    }
+    val source_type = check_value(source, context);
+    val destination_type = check_value(destination, context);
+    if compiler_check_type_kind(source_type) != 7 || compiler_check_type_kind(destination_type) != 7 ||
+        compiler_check_kind(source) != "name" || compiler_check_kind(destination) != "name" {
+        compiler_check_error(node, "relocate expects two lexical arena names");
+    }
+    if compiler_check_binding_depth(source, false) != compiler_check_binding_depth(destination, false) + 1 {
+        compiler_check_error(node, "relocation destination must be the enclosing arena");
+    }
+    compiler_check_relocate(source, destination);
+    compiler_check_primitive(0);
+}
+
 func buffer_borrow(name: string) -> bool {
     name == "buffer_len" || name == "buffer_capacity" || name == "buffer_clear" || name == "buffer_pop" ||
     name == "buffer_push" || name == "buffer_append" || name == "buffer_string";
@@ -151,6 +171,7 @@ func check_call(node: int, context: CheckContext) -> int {
     }
     val name = compiler_check_text(node);
     if name == "alloc" || name == "slice" { return check_memory_call(node, name == "alloc", context); }
+    if name == "relocate" { return check_relocate(node, context); }
     val first = compiler_check_params(target);
     var positional = first;
     var named = false;
@@ -457,7 +478,8 @@ func check_value_type(node: int, context: CheckContext) -> int {
         if type == 0 && compiler_check_math_constant(node) { return compiler_check_primitive(2); }
         if type == 0 { compiler_check_error(node, "undefined binding '" + compiler_check_text(node) + "'"); }
         if compiler_check_moved(node) {
-            val moved_kind = if compiler_check_type_kind(type) == 8 { "owned handle"; } else { "tagged value"; };
+            val moved_kind = if compiler_check_type_kind(type) == 7 { "arena owner"; }
+                else if compiler_check_type_kind(type) == 8 { "owned handle"; } else { "tagged value"; };
             compiler_check_error(node, "use of moved " + moved_kind + " '" + compiler_check_text(node) + "'");
         }
         compiler_check_set_origin(node, compiler_check_binding_depth(node, true));

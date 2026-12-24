@@ -49,8 +49,29 @@ its arena. For reassignment, the relevant scope is the binding's declaration
 scope. Scoped handles cannot be direct array elements or struct fields.
 Moving an owned handle does not move or destroy its backing arena.
 
-Arena relocation and transferable arena *owners* are not supported. Passing
-a capability delegates allocation access, not responsibility for teardown.
+## Relocating an arena owner
+
+`relocate(source, destination);` consumes an active inner arena owner and
+promotes all of its allocations to its immediately enclosing arena. No data is
+copied: existing `owned[T]` handles and `view[T]` values remain valid, now for
+the destination arena's lifetime. The source name is moved and cannot be used
+again. Its normal lexical teardown is transferred to the destination.
+
+```helio
+arena retained {
+    arena scratch {
+        val items = alloc(scratch, 2, 7);
+        relocate(scratch, retained);
+        println(items[1]);
+    }
+}
+```
+
+Relocation is deliberately constrained to an active arena and its immediately
+enclosing owner. This preserves deterministic LIFO cleanup while giving a
+completed scratch arena a safe, zero-copy promotion path. Passing an `arena`
+parameter remains a borrow: it delegates allocation access, never teardown
+responsibility.
 
 ## Examples
 
@@ -58,3 +79,4 @@ a capability delegates allocation access, not responsibility for teardown.
 - [Allocating through another function](../../examples/memory/transitive-arena-allocation.hlo)
 - [Multiple arena capabilities](../../examples/memory/multiple-arena-capabilities.hlo)
 - [Scope exits](../../examples/memory/arena_lifetimes_and_scope_exits.hlo)
+- [Arena relocation](../../examples/memory/arena-relocation.hlo)

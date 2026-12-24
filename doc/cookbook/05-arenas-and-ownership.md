@@ -88,3 +88,9 @@ It is valid after later buffer mutations and after the arena ends. See the
 Binding, assigning, or passing an owned handle transfers it. The source cannot then be read, including for `.len`. A view is copyable and can outlive a handle move because its arena owns the storage. A value backed by an inner arena cannot escape to an outer scope.
 
 Functions may receive `owned[T]` or `view[T]`. Returning caller-owned storage requires a provenance contract such as `func make(memory: arena) -> owned[int] in memory`. Read [associated returns](../examples/memory/arena-associated-returns.hlo), [associated parameters](../examples/memory/arena-associated-parameters.hlo), and [arena scope exits](../examples/memory/arena_lifetimes_and_scope_exits.hlo). Leaving through `return`, `break`, or `continue` tears down every arena crossed.
+
+When a scratch result should survive, promote the scratch arena before leaving
+it: `relocate(scratch, retained);` transfers its allocations to the immediately
+enclosing owner without copying. The scratch name is then consumed; see
+[the relocation example](../examples/memory/arena-relocation.hlo) and the
+[canonical contract](../reference/builtins/relocate.md).

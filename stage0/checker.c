@@ -91,6 +91,7 @@ void install_builtins(Program *p) {
         {"exit_code", "h_exit_code", T_VOID, 1, {T_INT}, false},
         {"alloc", "h_arena_fill", T_VOID, 0, {0}, false},
         {"slice", "h_view_slice", T_VOID, 0, {0}, false},
+        {"relocate", "h_arena_relocate", T_VOID, 0, {0}, false},
         {"compiler_text_size", "h_text_size", T_INT, 1, {T_STRING}, true},
         {"compiler_text_byte", "h_text_byte", T_INT, 2, {T_STRING, T_INT}, true},
         {"compiler_text_slice", "h_text_slice", T_STRING, 3, {T_STRING, T_INT, T_INT}, true},
@@ -146,6 +147,7 @@ void install_builtins(Program *p) {
         {"compiler_check_set_provenance", "h_compiler_check_set_provenance", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_check_bind_provenance", "h_compiler_check_bind_provenance", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_check_memory_provenance", "h_compiler_check_memory_provenance", T_VOID, 2, {T_INT, T_INT}, true},
+        {"compiler_check_relocate", "h_compiler_check_relocate", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_check_require_parameter_arena", "h_compiler_check_require_parameter_arena", T_VOID, 3, {T_INT, T_INT, T_INT}, true},
         {"compiler_check_call_provenance", "h_compiler_check_call_provenance", T_VOID, 1, {T_INT}, true},
         {"compiler_check_return_arena", "h_compiler_check_return_arena", T_VOID, 2, {T_INT, T_INT}, true},
@@ -672,6 +674,20 @@ void h_compiler_check_memory_provenance(int64_t node_handle, int64_t arena_handl
     Node *arena = check_record(arena_handle, HANDLE_NODE);
     node->arena = arena->arena;
 }
+void h_compiler_check_relocate(int64_t source_handle, int64_t destination_handle) {
+    Node *source = check_record(source_handle, HANDLE_NODE);
+    Node *destination = check_record(destination_handle, HANDLE_NODE);
+    Symbol *from = source->symbol, *to = destination->symbol;
+    if (from == to || from->scope_depth != to->scope_depth + 1)
+        error(current_check()->program, source->span, "relocation destination must be the enclosing arena");
+    for (Symbol *symbol = current_check()->scope; symbol; symbol = symbol->next) {
+        if (symbol != from && symbol->arena == from) {
+            symbol->arena = to;
+            symbol->origin_depth = to->origin_depth;
+        }
+    }
+    from->moved = true;
+}
 void h_compiler_check_require_parameter_arena(int64_t node_handle, int64_t parameter_handle,
                                               int64_t arena_argument_handle) {
     Node *node = check_record(node_handle, HANDLE_NODE);
@@ -1057,6 +1073,30 @@ static Type *memory_call(Check *ctx, Node *node, bool allocates) {
     return scoped_type(p, T_VIEW, base->element);
 }
 
+static Type *relocate_call(Check *ctx, Node *node) {
+    Program *p = ctx->program;
+    Node *source = node->a, *destination = source ? source->next : NULL;
+    if (!source || !destination || destination->next || source->kind == N_NAMED_ARG ||
+        destination->kind == N_NAMED_ARG)
+        error(p, node->span, "relocate expects two positional arena names");
+    Type *from_type = value(ctx, source);
+    Type *to_type = value(ctx, destination);
+    if (from_type->kind != T_ARENA || to_type->kind != T_ARENA ||
+        source->kind != N_NAME || destination->kind != N_NAME)
+        error(p, node->span, "relocate expects two lexical arena names");
+    Symbol *from = source->symbol, *to = destination->symbol;
+    if (from == to || from->scope_depth != to->scope_depth + 1)
+        error(p, node->span, "relocation destination must be the enclosing arena");
+    for (Symbol *symbol = ctx->scope; symbol; symbol = symbol->next) {
+        if (symbol != from && symbol->arena == from) {
+            symbol->arena = to;
+            symbol->origin_depth = to->origin_depth;
+        }
+    }
+    from->moved = true;
+    return primitive(p, T_VOID);
+}
+
 static Type *call(Check *ctx, Node *node) {
     Program *p = ctx->program;
     Function *target = NULL;
@@ -1074,6 +1114,7 @@ static Type *call(Check *ctx, Node *node) {
     node->function = target;
     if (is(node->span, "alloc") || is(node->span, "slice"))
         return memory_call(ctx, node, is(node->span, "alloc"));
+    if (is(node->span, "relocate")) return relocate_call(ctx, node);
     Field *positional = target->params;
     bool named = false;
     for (Node *arg = node->a; arg; arg = arg->next) {
@@ -1212,6 +1253,7 @@ static Type *value(Check *ctx, Node *node) {
             error(p, node->span, "undefined binding '%.*s'", (int)node->span.len, node->span.data);
         if (node->symbol->moved)
             error(p, node->span, "use of moved %s '%.*s'",
+                  node->symbol->type->kind == T_ARENA ? "arena owner" :
                   node->symbol->type->kind == T_OWNED ? "owned handle" : "tagged value",
                   (int)node->span.len, node->span.data);
         node->origin_depth = node->symbol->origin_depth;

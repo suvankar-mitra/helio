@@ -1275,6 +1275,13 @@ positive arena-views "$suite/arena-views.hlo" 'true 2 0 0 11
 
 positive arena-associated-returns "$examples/memory/arena-associated-returns.hlo" '14
 '
+positive arena-relocation "$examples/memory/arena-relocation.hlo" 'kept!
+9
+'
+negative arena-relocation-source-use 'func main() { arena outer { arena inner { relocate(inner, outer); alloc(inner, 1, 0); } } }' 1:73 \
+    "use of moved arena owner 'inner'" 'func main() { arena outer { arena inner { relocate(inner, outer); alloc(inner, 1, 0); } } }' '                                                                        ^^^^^'
+negative arena-relocation-non-enclosing 'func main() { arena outer { arena middle { arena inner { relocate(inner, outer); } } } }' 1:58 \
+    'relocation destination must be the enclosing arena' 'func main() { arena outer { arena middle { arena inner { relocate(inner, outer); } } } }' '                                                         ^^^^^^^^'
 positive arena-associated-parameters "$examples/memory/arena-associated-parameters.hlo" '9
 '
 positive transitive-arena-allocation "$examples/memory/transitive-arena-allocation.hlo" '42

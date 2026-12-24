@@ -52,6 +52,10 @@ typedef struct HArenaChunk {
 struct HArena {
     struct HArena *outer;
     HArenaChunk *chunks;
+    /* A consumed arena forwards future buffer growth to its new owner. */
+    struct HArena *forward;
+    /* Consumed arena records reclaimed when this owner is destroyed. */
+    struct HArena *relocated;
 };
 
 typedef struct {
@@ -97,7 +101,7 @@ static inline void h_fail(const char *message) {
 static inline HArena *h_arena_init(void) {
     HArena *arena = malloc(sizeof(*arena));
     if (!arena) h_fail("out of memory");
-    *arena = (HArena){h_arenas, NULL};
+    *arena = (HArena){h_arenas, NULL, NULL, NULL};
     h_arenas = arena;
     return arena;
 }
@@ -115,12 +119,39 @@ static inline void h_arena_destroy(HArena *arena) {
     if (arena != h_arenas) h_fail("internal error: arena teardown out of order");
     h_arena_reset(arena);
     h_arenas = arena->outer;
+    while (arena->relocated) {
+        HArena *relocated = arena->relocated;
+        arena->relocated = relocated->relocated;
+        free(relocated);
+    }
     free(arena);
+}
+
+/* Promote an active inner arena into its enclosing owner. Chunks are linked,
+   never copied, so existing owned handles and views keep stable addresses. */
+static inline void h_arena_relocate(HArena *source, HArena *destination) {
+    if (!source || !destination || source == destination || source != h_arenas ||
+        source->outer != destination)
+        h_fail("invalid arena relocation");
+    if (source->chunks) {
+        HArenaChunk *tail = source->chunks;
+        while (tail->next) tail = tail->next;
+        tail->next = destination->chunks;
+        destination->chunks = source->chunks;
+        source->chunks = NULL;
+    }
+    HArena *tail = source;
+    while (tail->relocated) tail = tail->relocated;
+    tail->relocated = destination->relocated;
+    destination->relocated = source;
+    source->forward = destination;
+    h_arenas = destination;
 }
 
 // malloc aligns the chunk base for C99 object types. alignment is an
 // offset multiple that preserves the alignment required by the object.
 static inline void *h_arena_alloc(HArena *arena, size_t size, size_t alignment) {
+    while (arena->forward) arena = arena->forward;
     HArenaChunk *chunk = arena->chunks;
     if (!size || !alignment) h_fail("internal error: invalid arena allocation");
     if (chunk) {

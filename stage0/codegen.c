@@ -5,6 +5,7 @@
 
 typedef struct ArenaScope {
     const char *name;
+    Symbol *symbol;
     struct ArenaScope *outer;
 } ArenaScope;
 
@@ -305,6 +306,12 @@ static const char *call(Code *code, Node *node) {
     }
     if (node->function->native && (strcmp(name, "h_arena_fill") == 0 || strcmp(name, "h_view_slice") == 0))
         return memory_call(code, node, name);
+    if (node->function->native && strcmp(name, "h_arena_relocate") == 0) {
+        const char *source = freeze(code, node->a);
+        const char *destination = freeze(code, node->a->next);
+        line(code, "h_arena_relocate(%s, %s);", source, destination);
+        return NULL;
+    }
     if (node->function->native &&
         (strcmp(name, "h_text_byte_checked") == 0 || strcmp(name, "h_text_slice_checked") == 0 ||
          strcmp(name, "h_parse_int") == 0 || strcmp(name, "h_parse_float") == 0 ||
@@ -522,7 +529,7 @@ static Loop loop_labels(Code *code) {
 
 static void teardown(Code *code, ArenaScope *boundary) {
     for (ArenaScope *arena = code->arena; arena != boundary; arena = arena->outer)
-        line(code, "h_arena_destroy(%s);", arena->name);
+        if (!arena->symbol->moved) line(code, "h_arena_destroy(%s);", arena->name);
 }
 
 static void loop_body(Code *code, Node *body, Loop *loop) {
@@ -556,7 +563,7 @@ static void statement(Code *code, Node *node) {
         line(code, "}");
         break;
     case N_ARENA: {
-        ArenaScope arena = {.name = symbol_name(node->symbol), .outer = code->arena};
+        ArenaScope arena = {.name = symbol_name(node->symbol), .symbol = node->symbol, .outer = code->arena};
         line(code, "{");
         code->indent++;
         line(code, "HArena *%s = h_arena_init();", arena.name);

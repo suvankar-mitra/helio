@@ -1,0 +1,25 @@
+# `relocate`
+
+`relocate(source: arena, destination: arena)`
+
+Consumes an active inner lexical arena and transfers its allocations to its
+immediately enclosing arena. It returns `void`. Existing owned handles and
+views keep their addresses and are subsequently associated with the destination
+arena; growable buffers also allocate future replacement backing storage there.
+
+Both arguments must be positional lexical arena names. `source` becomes moved
+and cannot be used after the call. The destination must be the source's direct
+enclosing arena, so cleanup remains deterministic and LIFO ordered.
+
+```helio
+arena retained {
+    arena scratch {
+        val values = alloc(scratch, 2, 7);
+        relocate(scratch, retained);
+        println(values[1]);
+    }
+}
+```
+
+See [arenas and lifetimes](../concepts/arenas-and-lifetimes.md#relocating-an-arena-owner)
+and the [runnable relocation example](../../examples/memory/arena-relocation.hlo).
