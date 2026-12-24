@@ -49,6 +49,28 @@ its arena. For reassignment, the relevant scope is the binding's declaration
 scope. Scoped handles cannot be direct array elements or struct fields.
 Moving an owned handle does not move or destroy its backing arena.
 
+## Temporary text
+
+String concatenation (`+`) and interpolation evaluated inside an arena create
+an immutable `string` whose bytes belong to that arena. This is useful for
+long-running programs that build short-lived messages: the allocations are
+released together when the block exits. The normal `string` APIs accept the
+temporary value while the arena is active.
+
+```helio
+func main() {
+    arena message {
+        val label = "item" + " #" + "7";
+        println("built: $label");
+    }
+}
+```
+
+Temporary text cannot escape into an outer binding or ordinary return. A
+function can return it with the same `in arena_parameter` association used by
+other scoped values. Concatenation and interpolation outside an arena retain
+their existing process-lifetime allocation behavior.
+
 ## Relocating an arena owner
 
 `relocate(source, destination);` consumes an active inner arena owner and

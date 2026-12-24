@@ -220,6 +220,34 @@ moved length: 4, view still reads: 8
 positive arena-lifetimes-and-scope-exits "$examples/memory/arena_lifetimes_and_scope_exits.hlo" '7
 2
 '
+cat > "$suite/scoped-temporary-text.hlo" <<'PROGRAM'
+func main() {
+    arena scratch {
+        val name = "Helio";
+        val greeting = "hello, " + name;
+        println("$greeting!");
+        println("${greeting.len} bytes");
+    }
+}
+PROGRAM
+positive scoped-temporary-text "$suite/scoped-temporary-text.hlo" 'hello, Helio!
+12 bytes
+'
+cat > "$suite/scoped-temporary-text-return.hlo" <<'PROGRAM'
+func decorate(memory: arena, name: string) -> string in memory {
+    "hello, " + name;
+}
+
+func main() {
+    arena memory { println(decorate(memory, "Helio")); }
+}
+PROGRAM
+positive scoped-temporary-text-associated-return "$suite/scoped-temporary-text-return.hlo" 'hello, Helio
+'
+negative scoped-temporary-text-escape 'func main() { var saved = ""; arena scratch { saved = "hello, " + "Helio"; } }' 1:65 \
+    'scoped value would escape its arena' 'func main() { var saved = ""; arena scratch { saved = "hello, " + "Helio"; } }' '                                                                ^'
+negative scoped-temporary-text-return 'func make() -> string { arena scratch { return "hello, " + "Helio"; } } func main() {}' 1:58 \
+    'scoped value would escape its arena' 'func make() -> string { arena scratch { return "hello, " + "Helio"; } } func main() {}' '                                                         ^'
 positive reusable-buffers "$examples/memory/reusable_buffers.hlo" 'Helio
 111
 Heli

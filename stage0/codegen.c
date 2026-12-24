@@ -76,6 +76,15 @@ static const char *symbol_name(Symbol *symbol) {
     return format("h_v_%.*s_%u", (int)symbol->name.len, symbol->name.data, symbol->id);
 }
 
+/* A lexical arena wins.  Otherwise the checker associates temporary text in a
+   capability-taking function with the innermost visible arena parameter. */
+static const char *text_arena(Code *code) {
+    if (code->arena) return code->arena->name;
+    for (Symbol *symbol = code->function->symbols; symbol; symbol = symbol->next)
+        if (symbol->type->kind == T_ARENA) return symbol_name(symbol);
+    return NULL;
+}
+
 static const char *field_name(Span name) {
     return format("h_m_%.*s", (int)name.len, name.data);
 }
@@ -218,11 +227,12 @@ static void match(Code *code, Node *node, const char *result) {
 }
 
 #ifdef HELIO_HOSTED
-HString h_f_emit_binary(HString op, int64_t type, HString left, HString right, HString message);
+HString h_f_emit_binary(HString op, int64_t type, HString left, HString right, HString message,
+                        HString arena);
 HString h_f_emit_unit(HString types, HString declarations, HString functions, bool entry_int,
                       bool internal, bool math);
 HString h_f_emit_interpolation_part(int64_t kind, HString value, HString storage);
-HString h_f_emit_interpolation(HString parts, int64_t count);
+HString h_f_emit_interpolation(HString parts, int64_t count, HString arena);
 HString h_f_emit_memory_call(HString name, HString first, HString second, HString third,
                              HString element, HString message);
 #endif
@@ -236,10 +246,12 @@ static const char *binary(Code *code, Span span, int op, Type *type,
     const char *message = type->kind == T_INT && arithmetic ?
         trap(code, span, op == '/' || op == '%' ? "integer division by zero or overflow" : "integer overflow") : "";
     const char *operator = spelling(op);
+    const char *arena = text_arena(code);
 #ifdef HELIO_HOSTED
     return h_f_emit_binary(h_string(operator, strlen(operator)), type->kind,
         h_string(left, strlen(left)), h_string(right, strlen(right)),
-        h_string(message, strlen(message))).data;
+        h_string(message, strlen(message)),
+        h_string(arena ? arena : "", arena ? strlen(arena) : 0)).data;
 #else
     if (type->kind == T_INT && arithmetic) {
         const char *helper = op == '+' ? "add" : op == '-' ? "sub" : op == '*' ? "mul" :
@@ -247,7 +259,8 @@ static const char *binary(Code *code, Span span, int op, Type *type,
         return format("h_%s(%s, %s, %s)", helper, left, right, message);
     }
     if (type->kind == T_STRING) {
-        if (op == '+') return format("h_concat(%s, %s)", left, right);
+        if (op == '+') return arena ? format("h_concat_in(%s, %s, %s)", arena, left, right) :
+            format("h_concat(%s, %s)", left, right);
         return format("(h_compare(%s, %s) %s 0)", left, right, operator);
     }
     return format("(%s %s %s)", left, operator, right);
@@ -373,6 +386,7 @@ static const char *call(Code *code, Node *node) {
 
 static const char *interpolation(Code *code, Node *node) {
     Buffer parts = {0};
+    const char *arena = text_arena(code);
     int64_t count = 0;
     for (Node *part = node->a; part; part = part->next) {
         const char *value = expression(code, part);
@@ -394,9 +408,11 @@ static const char *interpolation(Code *code, Node *node) {
         append(&parts, "%s%s", count++ ? ", " : "", save(code, node->type, value));
     }
 #ifdef HELIO_HOSTED
-    return h_f_emit_interpolation(h_string(parts.data, parts.len), count).data;
+    return h_f_emit_interpolation(h_string(parts.data, parts.len), count,
+        h_string(arena ? arena : "", arena ? strlen(arena) : 0)).data;
 #else
-    return format("h_interpolate((HString[]){%s}, %" PRId64 ")", parts.data, count);
+    return arena ? format("h_interpolate_in(%s, (HString[]){%s}, %" PRId64 ")", arena, parts.data, count) :
+        format("h_interpolate((HString[]){%s}, %" PRId64 ")", parts.data, count);
 #endif
 }
 

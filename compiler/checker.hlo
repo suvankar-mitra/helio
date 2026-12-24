@@ -83,6 +83,13 @@ func check_binary(node: int, op: string, left: int, right: int) -> int {
     left;
 }
 
+// The host finds the active lexical arena, if any, and records its identity
+// on this string-producing expression.  The return value is its scope depth.
+func check_temporary_text(node: int) {
+    val origin = compiler_check_temporary_text(node);
+    if origin != 0 { compiler_check_set_origin(node, origin); }
+}
+
 func check_move(node: int, type: int, context: CheckContext) {
     if compiler_check_is_move_only(type) && compiler_check_kind(node) == "name" {
         if compiler_check_binding_depth(node, false) < context.loop_depth {
@@ -237,6 +244,11 @@ func check_call(node: int, context: CheckContext) -> int {
     if name == "buffer_new" || name == "buffer_with_capacity" {
         compiler_check_set_origin(node, compiler_check_origin(compiler_check_child(node, 0)));
     }
+    if name == "text_slice" {
+        val source = compiler_check_child(node, 0);
+        compiler_check_set_provenance(node, source);
+        compiler_check_set_origin(node, compiler_check_origin(source));
+    }
     compiler_check_result(specialized);
 }
 
@@ -249,6 +261,7 @@ func check_interpolation(node: int, context: CheckContext) -> int {
         }
         part = compiler_check_child(part, 3);
     }
+    check_temporary_text(node);
     compiler_check_primitive(4);
 }
 
@@ -338,8 +351,10 @@ func check_assignment(node: int, context: CheckContext) -> int {
     val op = compiler_check_op(node);
     if op != "=" { check_binary(node, if op == "+=" { "+"; } else { "-"; }, target, actual); }
     check_require_type(node, actual, target);
+    // Temporary strings share the same escape rule as scoped handles even
+    // though their public type remains `string`.
+    check_escape(right, compiler_check_binding_depth(root, false));
     if compiler_check_is_scoped(target) {
-        check_escape(right, compiler_check_binding_depth(root, false));
         check_move(right, actual, context);
         if compiler_check_is_move_only(target) {
             if compiler_check_moved(root) { compiler_check_error(node, "cannot move an owned handle into itself"); }
@@ -539,7 +554,9 @@ func check_value_type(node: int, context: CheckContext) -> int {
         if reason != "" { compiler_check_error(node, reason); }
         return left;
     }
-    check_binary(node, op, left, check_value(compiler_check_child(node, 1), context));
+    val result = check_binary(node, op, left, check_value(compiler_check_child(node, 1), context));
+    if op == "+" && compiler_check_type_kind(result) == 4 { check_temporary_text(node); }
+    result;
 }
 
 func check_value(node: int, context: CheckContext) -> int {

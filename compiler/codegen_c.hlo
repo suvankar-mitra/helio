@@ -1,6 +1,6 @@
 // The traversal supplies ordered operands and typed declarations to the C99 emitter.
 func emit_binary(operation: string, kind: int, left: string, right: string,
-                 diagnostic: string) -> string {
+                 diagnostic: string, target: string) -> string {
     if kind == 1 && diagnostic != "" {
         if operation == "<<" { return "h_shl(" + left + ", " + right + ", " + diagnostic + ")"; }
         if operation == ">>" { return "h_shr(" + left + ", " + right + ", " + diagnostic + ")"; }
@@ -12,7 +12,10 @@ func emit_binary(operation: string, kind: int, left: string, right: string,
         return "h_" + helper + "(" + left + ", " + right + ", " + diagnostic + ")";
     }
     if kind == 4 {
-        if operation == "+" { return "h_concat(" + left + ", " + right + ")"; }
+        if operation == "+" {
+            return if target == "" { "h_concat(" + left + ", " + right + ")"; }
+                   else { "h_concat_in(" + target + ", " + left + ", " + right + ")"; };
+        }
         return "(h_compare(" + left + ", " + right + ") " + operation + " 0)";
     }
     "(" + left + " " + operation + " " + right + ")";
@@ -49,8 +52,9 @@ func emit_interpolation_part(kind: int, value: string, storage: string) -> strin
     value;
 }
 
-func emit_interpolation(parts: string, count: int) -> string {
-    "h_interpolate((HString[]){$parts}, $count)";
+func emit_interpolation(parts: string, count: int, target: string) -> string {
+    if target == "" { return "h_interpolate((HString[]){$parts}, $count)"; }
+    "h_interpolate_in(" + target + ", (HString[]){$parts}, $count)";
 }
 
 func emit_memory_call(name: string, first: string, second: string, third: string,

@@ -23,8 +23,9 @@ prevent references from being used after its lifetime, and generated code
 performs teardown. A garbage-collected runtime would typically identify
 unreachable objects during execution; Helio instead releases the arena at
 the appropriate scope exit, so there is no need to trace reachable objects.
-Not every allocation is arena-managed: ordinary runtime-created strings
-currently remain allocated until program exit.
+Not every allocation is arena-managed: ordinary runtime-created strings made
+outside an arena remain allocated until program exit. Concatenation and
+interpolation inside an arena are temporary strings and are reclaimed with it.
 
 ## Choose between an array, an owned handle, and a view
 
@@ -229,7 +230,32 @@ handle. An immutable handle is not the same thing as immutable buffer bytes.
 This facility grows **bytes**, not arbitrary typed arrays. A growable typed
 collection is planned, but current `owned[T]` allocations have a fixed
 runtime-chosen length. Keeping buffers in short-lived arenas and reusing
-capacity is especially useful while scoped temporary strings remain planned.
+capacity is especially useful for larger incremental byte construction.
+
+### Build short-lived messages in an arena
+
+Concatenation and interpolation inside an arena produce immutable strings that
+belong to that arena. Use this for messages and labels needed only during one
+task. You can print them or pass them to ordinary string parameters while the
+arena is active; the compiler prevents saving them outside it.
+
+```helio
+func main() {
+    arena message {
+        val name = "Helio";
+        val greeting = "hello, " + name;
+        println("$greeting!");
+    }
+}
+```
+
+```text
+hello, Helio!
+```
+
+The `greeting` bytes are released when `message` ends. A literal such as
+`"Helio"` remains an ordinary static string. To keep built text after the
+arena exits, construct it outside the arena instead.
 
 ## Follow ownership and lifetime rules
 

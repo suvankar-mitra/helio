@@ -47,6 +47,8 @@ contracts; the book shows how to use them.
 | --- | --- |
 | Native compilation and CLI | [Native compilation](00-getting-started.md#what-does-native-compilation-mean), [look behind an executable](07-c99-and-debugging.md#look-behind-a-native-executable) |
 | Static typing and local type inference | [Primitive types](01-basics-and-ergonomics.md#meet-the-primitive-types), [static types and inference](01-basics-and-ergonomics.md#static-types-and-inference-are-not-opposites) |
+| Explicit numeric conversions | [Static types and inference](01-basics-and-ergonomics.md#static-types-and-inference-are-not-opposites) |
+| Integer bitwise operations and checked shifts | [Static types and inference](01-basics-and-ergonomics.md#static-types-and-inference-are-not-opposites) |
 | Named arguments and defaults | [Self-explanatory calls](03-functions-and-data.md#make-calls-self-explanatory) |
 | Expression-oriented conditionals | [Conditionals as expressions](02-control-flow.md#conditionals-as-expressions) |
 | Value structs and fixed arrays | [Pass and return arrays](03-functions-and-data.md#pass-and-return-arrays-in-functions), [independent struct copies](03-functions-and-data.md#copies-are-independent-values) |
@@ -59,6 +61,7 @@ contracts; the book shows how to use them.
 | Garbage collector-free memory management and lexical arenas | [Understand an arena](05-arenas-and-ownership.md#understand-an-arena-before-using-it) |
 | Scoped ownership and move checking | [Moving a handle](05-arenas-and-ownership.md#moving-a-handle-does-not-move-the-storage), [lifetime mistakes](05-arenas-and-ownership.md#lifetime-mistakes-and-scope-exits) |
 | Zero-copy nested arena relocation | [Promote a nested arena](05-arenas-and-ownership.md#promote-a-nested-arena-without-copying) |
+| Scoped temporary strings | [Build short-lived messages in an arena](05-arenas-and-ownership.md#build-short-lived-messages-in-an-arena) |
 | Runtime-sized typed storage | [Allocate using a runtime size](05-arenas-and-ownership.md#allocate-using-a-size-decided-at-runtime) |
 | Source modules and public exports | [Local modules](08-local-modules.md) |
 | Standard streams and file I/O | [I/O and recoverable errors](04-io-and-errors.md) |
@@ -77,9 +80,7 @@ their priorities; this book will teach them when implemented.
 
 | Missing capability | What you can use today |
 | --- | --- |
-| Direct numeric casts; bitwise operations and shifts | [Numeric rules](06-math-and-algorithms.md) and fallible text parsing (not general casts) |
 | First-class transferable arena owners | [Caller-provided capabilities](05-arenas-and-ownership.md#let-a-function-allocate-in-the-callers-arena) and constrained nested relocation |
-| Scoped temporary strings | [Reusable byte buffers](05-arenas-and-ownership.md#reuse-a-growable-buffer); immutable copies live until process exit |
 | Growable typed collections, general type generics, maps and sets | [Fixed arrays](03-functions-and-data.md#understand-fixed-size-arrays) and runtime-sized arena allocations; implement small lookup algorithms yourself |
 | Expanded filesystem, time, networking and serialization APIs | [Existing file and stream operations](04-io-and-errors.md#read-and-write-an-entire-file) |
 | Public foreign C calls | [Generated C99](07-c99-and-debugging.md#look-behind-a-native-executable) for inspection only |

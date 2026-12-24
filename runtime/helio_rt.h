@@ -469,12 +469,40 @@ static inline HString h_interpolate(const HString *parts, size_t count) {
     return h_string(result.data, result.len);
 }
 
+/* Temporary text is immutable like ordinary HString text, but its bytes are
+   reclaimed with the supplied lexical arena. */
+static inline HString h_interpolate_in(HArena *arena, const HString *parts, size_t count) {
+    if (!arena) h_fail("invalid text arena");
+    size_t length = 0;
+    for (size_t i = 0; i < count; i++) {
+        if (parts[i].len > SIZE_MAX - length) h_fail("string too large");
+        length += parts[i].len;
+    }
+    char *data = h_arena_alloc(arena, length ? length : 1, 1);
+    size_t offset = 0;
+    for (size_t i = 0; i < count; i++) {
+        if (parts[i].len) memcpy(data + offset, parts[i].data, parts[i].len);
+        offset += parts[i].len;
+    }
+    return h_string(data, length);
+}
+
 static inline HString h_concat(HString lhs, HString rhs) {
     if (lhs.len > SIZE_MAX - rhs.len) h_fail("string too large");
     size_t len = lhs.len + rhs.len;
     char *data = h_allocate(len);
     memcpy(data, lhs.data, lhs.len);
     memcpy(data + lhs.len, rhs.data, rhs.len);
+    return h_string(data, len);
+}
+
+static inline HString h_concat_in(HArena *arena, HString lhs, HString rhs) {
+    if (!arena) h_fail("invalid text arena");
+    if (lhs.len > SIZE_MAX - rhs.len) h_fail("string too large");
+    size_t len = lhs.len + rhs.len;
+    char *data = h_arena_alloc(arena, len ? len : 1, 1);
+    if (lhs.len) memcpy(data, lhs.data, lhs.len);
+    if (rhs.len) memcpy(data + lhs.len, rhs.data, rhs.len);
     return h_string(data, len);
 }
 

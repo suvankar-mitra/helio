@@ -78,9 +78,11 @@ moving on. Priorities may be revised when implementation dependencies emerge.
 - [x] **1. Numeric utilities.** Explicit `int`/`float` conversions define
   range and rounding behavior; integer bitwise operations and shifts have
   defined semantics while preserving strict typing and checked arithmetic.
-- [ ] **2. Scoped temporary text.** Provide a way to build text whose storage
-  is reclaimed at scope exit. Concatenation and interpolation currently retain
-  their allocations until the program exits, limiting long-running programs.
+- [x] **2. Scoped temporary text.** Concatenation and interpolation within a
+  lexical `arena` allocate immutable temporary text in that arena. The checker
+  tracks its provenance, rejects escapes, and permits an associated return
+  only through the owning arena capability. Outside an arena, ordinary text
+  remains process-lifetime.
 - [ ] **3. Growable typed arrays.** Introduce arena-backed, runtime-resizable
   typed collections beyond the existing byte buffers and fixed-size arrays.
   Define growth, ownership, bounds checks and view validity without requiring

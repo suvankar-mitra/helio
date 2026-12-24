@@ -54,6 +54,7 @@ int64_t h_compiler_check_binding(int64_t handle);
 void h_compiler_check_set_provenance(int64_t node, int64_t source);
 void h_compiler_check_bind_provenance(int64_t owner, int64_t source);
 void h_compiler_check_memory_provenance(int64_t node, int64_t arena);
+int64_t h_compiler_check_temporary_text(int64_t node);
 void h_compiler_check_relocate(int64_t source, int64_t destination);
 void h_compiler_check_require_parameter_arena(int64_t node, int64_t parameter, int64_t arena_argument);
 void h_compiler_check_call_provenance(int64_t call);

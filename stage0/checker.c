@@ -149,6 +149,7 @@ void install_builtins(Program *p) {
         {"compiler_check_set_provenance", "h_compiler_check_set_provenance", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_check_bind_provenance", "h_compiler_check_bind_provenance", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_check_memory_provenance", "h_compiler_check_memory_provenance", T_VOID, 2, {T_INT, T_INT}, true},
+        {"compiler_check_temporary_text", "h_compiler_check_temporary_text", T_INT, 1, {T_INT}, true},
         {"compiler_check_relocate", "h_compiler_check_relocate", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_check_require_parameter_arena", "h_compiler_check_require_parameter_arena", T_VOID, 3, {T_INT, T_INT, T_INT}, true},
         {"compiler_check_call_provenance", "h_compiler_check_call_provenance", T_VOID, 1, {T_INT}, true},
@@ -367,6 +368,16 @@ static void move_value(Check *ctx, Node *node, Type *type) {
 static void check_escape(Check *ctx, Node *node, int64_t depth) {
     if (node->origin_depth > depth)
         error(ctx->program, node->span, "scoped value would escape its arena");
+}
+
+static void temporary_text(Check *ctx, Node *node) {
+    for (Symbol *symbol = ctx->scope; symbol; symbol = symbol->next) {
+        if (symbol->type->kind == T_ARENA) {
+            node->arena = symbol->arena;
+            node->origin_depth = symbol->origin_depth;
+            return;
+        }
+    }
 }
 
 static Type *block_type(Check *ctx, Node *block, bool function_body, bool wants_value) {
@@ -680,6 +691,16 @@ void h_compiler_check_memory_provenance(int64_t node_handle, int64_t arena_handl
     Node *node = check_record(node_handle, HANDLE_NODE);
     Node *arena = check_record(arena_handle, HANDLE_NODE);
     node->arena = arena->arena;
+}
+int64_t h_compiler_check_temporary_text(int64_t node_handle) {
+    Node *node = check_record(node_handle, HANDLE_NODE);
+    for (Symbol *symbol = current_check()->scope; symbol; symbol = symbol->next) {
+        if (symbol->type->kind == T_ARENA) {
+            node->arena = symbol->arena;
+            return symbol->origin_depth;
+        }
+    }
+    return 0;
 }
 void h_compiler_check_relocate(int64_t source_handle, int64_t destination_handle) {
     Node *source = check_record(source_handle, HANDLE_NODE);
@@ -1189,6 +1210,10 @@ static Type *call(Check *ctx, Node *node) {
         node->arena = bound_argument(node, target->result_lifetime)->arena;
     if (is(node->span, "buffer_new") || is(node->span, "buffer_with_capacity"))
         node->origin_depth = bound_argument(node, target->result_lifetime)->origin_depth;
+    if (is(node->span, "text_slice")) {
+        node->arena = node->arguments[0]->arena;
+        node->origin_depth = node->arguments[0]->origin_depth;
+    }
     return target->result;
 }
 
@@ -1249,6 +1274,7 @@ static Type *value(Check *ctx, Node *node) {
                 error(p, part->span, "interpolation requires int, float, bool, or string");
         }
         type = primitive(p, T_STRING);
+        temporary_text(ctx, node);
         break;
     case N_NAME:
         node->symbol = lookup(ctx->scope, NULL, node->span);
@@ -1339,6 +1365,7 @@ static Type *value(Check *ctx, Node *node) {
         Type *left = value(ctx, node->a);
         Type *right = value(ctx, node->b);
         type = binary_type(ctx, node->span, node->op, left, right);
+        if (node->op == '+' && type->kind == T_STRING) temporary_text(ctx, node);
         break;
     }
     case N_ASSIGN: {
@@ -1350,9 +1377,9 @@ static Type *value(Check *ctx, Node *node) {
         Type *actual = value(ctx, node->b);
         if (node->op != '=') binary_type(ctx, node->span, node->op == ADD_EQ ? '+' : '-', target, actual);
         require_type(ctx, node->span, actual, target);
+        check_escape(ctx, node->b, root->scope_depth);
         type = target;
         if (type_is_scoped(target)) {
-            check_escape(ctx, node->b, root->scope_depth);
             move_value(ctx, node->b, actual);
             if (type_is_move_only(target)) {
                 if (root->moved) error(p, node->span, "cannot move an owned handle into itself");
@@ -1487,8 +1514,8 @@ static void resolve_lifetimes(Program *p, Function *function) {
         if (same(candidate->name, function->result_lifetime_name)) function->result_lifetime = candidate;
     if (!function->result_lifetime || function->result_lifetime->type->kind != T_ARENA)
         error(p, function->result_lifetime_name, "return lifetime must name an arena parameter");
-    if (!type_is_scoped(function->result))
-        error(p, function->name, "only arena-backed return types may use an in clause");
+    if (!type_is_scoped(function->result) && function->result->kind != T_STRING)
+        error(p, function->name, "only arena-backed or temporary string return types may use an in clause");
 }
 
 #ifndef HELIO_HOSTED

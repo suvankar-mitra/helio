@@ -129,7 +129,7 @@ but is not implemented; **Partial** means a more restricted facility exists.
 | Built-in lexical arenas | Yes | No | No | No |
 | Zero-copy nested lexical arena relocation | Yes | No | No | No |
 | First-class transferable arena owners | Planned (nested relocation only today) | Manual allocation | No built-in arena owner | No built-in arena owner |
-| Scoped temporary string storage | Planned (process-lifetime text today) | Manual storage | GC-managed | Yes (owned strings) |
+| Scoped temporary string storage | Yes (arena-local `+` and interpolation) | Manual storage | GC-managed | Yes (owned strings) |
 | Runtime-sized typed storage | Yes (arena allocation) | Yes | Yes | Yes |
 | Growable typed collections | Planned (byte buffers only today) | Manual | Yes | Yes |
 | General-purpose type generics | Planned | No | Yes | Yes |
@@ -200,9 +200,10 @@ Other POSIX systems are unverified, and native Windows is unsupported.
 
 Helio has no package manager, garbage collector, or stack-unwinding
 exceptions. Nested lexical arena relocation is supported, but first-class
-transferable arena owners are not yet supported. Ordinary concatenated and
-interpolated strings retain their allocations until process exit. The
-[feature checklist](doc/features.md) describes remaining work.
+transferable arena owners are not yet supported. Concatenated and interpolated
+text built inside a lexical arena is reclaimed with that arena; outside one,
+ordinary generated text remains process-lifetime. The [feature checklist](doc/features.md)
+describes remaining work.
 
 ## Contributing and authorship
 
