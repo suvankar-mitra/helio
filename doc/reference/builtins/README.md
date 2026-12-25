@@ -1,7 +1,7 @@
 # Builtins
 
-Builtins are callable without an import unless marked `math`. They take only
-positional arguments. Their signatures and edge cases below are canonical.
+Builtins are callable without an import unless marked `math`. Ordinary builtins take only
+positional arguments. The [math library](../concepts/math-library.md) also supports named calls for functions defined in Helio.
 
 ## Output and process
 

@@ -9,3 +9,17 @@ A mutable binding from `alloc` supports [typed array growth](../builtins/array-p
 
 A helper can return a [fresh collection](../concepts/arenas-and-lifetimes.md#returning-fresh-owned-collections)
 without an arena argument. The caller receives the move-only handle.
+
+## Example
+
+Assignment transfers the handle to `current`. This prints `5`. Trying to read `original[0]` after the transfer is a compile-time error.
+
+```helio
+func main() {
+    val original: owned[int] = alloc(2, 5);
+    val current = original;
+    println(current[0]);
+}
+```
+
+[Complete example](../../examples/memory/arena_allocation_and_owned_moves.hlo)

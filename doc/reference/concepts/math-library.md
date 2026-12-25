@@ -22,3 +22,15 @@ cc -std=c99 -I runtime /tmp/helio-math.c -o /tmp/helio-math -lm
 Examples: [integer helpers](../../examples/math/integer_math_helpers.hlo),
 [float functions and constants](../../examples/math/float_math_and_constants.hlo),
 [named arguments and defaults](../../examples/math/named_arguments_in_math.hlo).
+
+## Example
+
+The import supplies both `PI` and `cos`. A half turn gives `-1`.
+
+```helio
+import math;
+
+func main() {
+    println(cos(PI));
+}
+```

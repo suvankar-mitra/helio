@@ -44,3 +44,17 @@ field. See [functions](../keywords/func.md).
 - [String operations](../../examples/basics/string_operations_and_interpolation.hlo)
 
 See also [expressions and operators](../concepts/expressions-and-operators.md).
+
+## Example
+
+This prints `tea: 3, paid=true`. `$item` inserts a binding directly. Braces let you evaluate an expression, including the explicit conversion from `int` to `float`.
+
+```helio
+func main() {
+    val item: string = "tea";
+    val count: int = 2;
+    val price: float = 1.5;
+    val paid: bool = true;
+    println("$item: ${float(count) * price}, paid=$paid");
+}
+```

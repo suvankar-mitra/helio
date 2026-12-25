@@ -18,3 +18,18 @@ This requires no extra source argument. Explicit arena parameters and
 associated return contracts retain their declared meaning.
 
 See the [named/default argument example](../../examples/functions/named_and_default_arguments.hlo).
+
+## Example
+
+The first call uses the default and prints `5`. The second overrides `step` by name and prints `7`.
+
+```helio
+func advance(n: int, step: int = 1) -> int {
+    n + step;
+}
+
+func main() {
+    println(advance(4));
+    println(advance(4, step: 3));
+}
+```

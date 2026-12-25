@@ -29,3 +29,17 @@ allocation no longer affect earlier slices. Old allocations remain in
 the arena even without a live slice.
 
 [Run a sensor readings example](../../examples/memory/growable_arrays.hlo).
+
+## Example
+
+The first push grows an empty array. Popping removes `42` but retains the slot for reuse. This prints `42`, `0` and `1` on separate lines.
+
+```helio
+func main() {
+    var values = alloc(0, 0);
+    array_push(values, 42);
+    println(array_pop(values));
+    println(values.len);
+    println(array_capacity(values));
+}
+```

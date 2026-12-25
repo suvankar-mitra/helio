@@ -11,6 +11,15 @@ require_page() {
         printf 'missing canonical reference page: %s\n' "$page" >&2
         exit 1
     fi
+    case "$page" in
+        *README.md) example_pattern="" ;;
+        cli/*) example_pattern='^```sh$' ;;
+        *) example_pattern='^```helio$' ;;
+    esac
+    if [ -n "$example_pattern" ] && ! grep -q "$example_pattern" "$reference/$page"; then
+        printf 'missing inline example: %s\n' "$page" >&2
+        exit 1
+    fi
     count=$((count + 1))
 }
 
@@ -19,7 +28,7 @@ for name in val var func struct if else for in break continue return true false 
     require_page "keywords/$name.md"
 done
 
-for name in print println eprint eprintln read-line read-file write-file \
+for name in int float relocate print println eprint eprintln read-line read-file write-file \
     file-open-read file-open-write file-open-append file-read-line file-write file-close \
     arg-count arg-at exit-code text-byte text-slice parse-int parse-float arena-new arena-destroy alloc slice array-push array-pop array-capacity \
     buffer-new buffer-with-capacity buffer-len buffer-capacity buffer-clear buffer-pop \

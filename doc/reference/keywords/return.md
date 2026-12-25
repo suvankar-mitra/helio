@@ -13,5 +13,11 @@ or an explicit `in` contract. A returned view needs an explicit contract.
 
 ```helio
 func pick(ok: bool) -> int { if ok { return 1; } return 2; }
-func main() { println(pick(false)); }
+func main() {
+    println(pick(false));
+}
 ```
+
+`false` skips the first return, so this prints `2`.
+
+[Complete example](../../examples/functions/explicit_and_final_expression_returns.hlo)

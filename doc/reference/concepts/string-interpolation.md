@@ -66,3 +66,17 @@ An explicit arena continues to own its strings until its own lifetime ends.
 
 See [keeping a label after a loop](../../examples/memory/iteration-text.hlo)
 and [local text and slices](../../examples/memory/local-text.hlo).
+
+## Example
+
+This prints `tea: 3, paid=true`. `$item` inserts a binding directly. Braces let you evaluate an expression, including the explicit conversion from `int` to `float`.
+
+```helio
+func main() {
+    val item: string = "tea";
+    val count: int = 2;
+    val price: float = 1.5;
+    val paid: bool = true;
+    println("$item: ${float(count) * price}, paid=$paid");
+}
+```

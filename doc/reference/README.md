@@ -10,6 +10,7 @@ teaches the same features in a beginner-friendly order, and
 
 - [Program structure and `main`](concepts/programs-and-main.md)
 - [Values and types](types/README.md)
+- Convert text to [integers](builtins/parse-int.md) or [floats](builtins/parse-float.md) and [handle missing values](keywords/match.md)
 - [Expressions and operators](concepts/expressions-and-operators.md)
 - [Functions and calls](concepts/functions-and-calls.md)
 - [Automatic text storage](concepts/string-interpolation.md#automatic-text-storage) and [explicit arenas](concepts/arenas-and-lifetimes.md)

@@ -19,3 +19,13 @@ and the [associated-return example](../../examples/memory/arena-associated-retur
 In an arena block, `in` introduces a [scoped borrow](../types/arena-owner.md).
 In a [move-only struct](../types/structs.md#move-only-owner-structs), it
 identifies the owner field responsible for a handle’s allocation.
+
+## Example
+
+The index takes the values `1` and `2`. The upper bound `3` is excluded.
+
+```helio
+func main() {
+    for i in 1..3 { println(i); }
+}
+```

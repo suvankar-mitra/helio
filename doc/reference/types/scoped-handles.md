@@ -51,3 +51,15 @@ See [local collections](../../examples/memory/local-collections.hlo).
 - [Arena allocation and owned moves](../../examples/memory/arena_allocation_and_owned_moves.hlo)
 - [Read-only views and subslices](../../examples/memory/read_only_views_and_subslices.hlo)
 - [Reusable buffers](../../examples/memory/reusable_buffers.hlo)
+
+## Example
+
+Assignment transfers the handle to `current`. This prints `5`. Trying to read `original[0]` after the transfer is a compile-time error.
+
+```helio
+func main() {
+    val original: owned[int] = alloc(2, 5);
+    val current = original;
+    println(current[0]);
+}
+```

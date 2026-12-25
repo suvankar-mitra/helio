@@ -15,7 +15,14 @@ or expression determines the terminator. For example, inside a call the `if`
 expression is followed directly by the argument separator or closing `)`.
 
 ```helio
-func main() { val n = 3; println(if n > 0 { "positive"; } else { "not positive"; }); }
+func main() {
+    val n = 3;
+    println(if n > 0 { "positive"; } else { "not positive"; });
+}
 ```
 
 See [conditionals](../concepts/conditionals.md).
+
+Because `3 > 0`, the first block supplies `positive` to `println`.
+
+[Complete example](../../examples/control-flow/if_statements_and_expressions.hlo)

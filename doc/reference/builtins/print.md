@@ -8,5 +8,12 @@ exact bytes, including NUL bytes. Aggregate, scoped, and void values are
 rejected.
 
 ```helio
-func main() { print("Helio"); println("!"); }
+func main() {
+    print("Helio");
+    println("!");
+}
 ```
+
+Both calls share a line, producing `Helio!`.
+
+[Complete example](../../examples/io/printing_to_stdout.hlo)

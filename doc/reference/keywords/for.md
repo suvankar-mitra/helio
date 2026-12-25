@@ -16,7 +16,10 @@ Temporary text used only by one iteration follows the
 [iteration storage rules](../concepts/string-interpolation.md#iteration-storage).
 
 ```helio
-func main() { for i in 0..3 { println(i); } }
+func main() {
+    for i in 0..3 { println(i);
+    }
+}
 ```
 
 Use [`break`](break.md) or [`continue`](continue.md) for loop control. See the

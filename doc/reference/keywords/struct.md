@@ -15,7 +15,14 @@ can contain handles associated with that owner.
 
 ```helio
 struct Point { x: int, y: int }
-func main() { val point = Point { x: 2, y: 3 }; println(point.x); }
+func main() {
+    val point = Point { x: 2, y: 3 };
+    println(point.x);
+}
 ```
 
 See [structs](../types/structs.md).
+
+The field access `point.x` selects the first coordinate and prints `2`.
+
+[Complete example](../../examples/aggregates/struct_fields_and_value_copies.hlo)

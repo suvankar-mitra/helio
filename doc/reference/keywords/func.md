@@ -15,7 +15,9 @@ returns `void` or `int`.
 
 ```helio
 func add(a: int, b: int = 1) -> int { a + b; }
-func main() { println(add(4, b: 2)); }
+func main() {
+    println(add(4, b: 2));
+}
 ```
 
 See [functions and calls](../concepts/functions-and-calls.md).
@@ -24,3 +26,7 @@ Parameters of type `arena` permit allocation into caller-owned storage.
 An `owned[T]` or `owned[buffer]` result without `in` must be
 [fresh](../concepts/arenas-and-lifetimes.md#returning-fresh-owned-collections).
 Other scoped results require an explicit `in arena_parameter` clause.
+
+The named argument overrides the default, so this prints `6`. Omitting it would print `5`.
+
+[Complete example](../../examples/functions/named_and_default_arguments.hlo)

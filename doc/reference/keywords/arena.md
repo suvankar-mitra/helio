@@ -13,7 +13,12 @@ backing allocations are reclaimed when its block exits normally or through
 would outlive its arena.
 
 ```helio
-func main() { arena scratch { val values = alloc(scratch, 1, 7); println(values[0]); } }
+func main() {
+    arena scratch {
+        val values = alloc(scratch, 1, 7);
+        println(values[0]);
+    }
+}
 ```
 
 See [arenas and lifetimes](../concepts/arenas-and-lifetimes.md).

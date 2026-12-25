@@ -11,3 +11,16 @@ Growth uses the same arena.
 
 Buffer operations borrow the handle. Assigning it or passing it to an
 ordinary function moves it. See [local collections](../../examples/memory/local-collections.hlo).
+
+## Example
+
+Push a single byte (`72` encodes `H`), then append a whole string. The same buffer now holds `Hello`, which the last line prints.
+
+```helio
+func main() {
+    val word = buffer_new();
+    buffer_push(word, 72);
+    buffer_append(word, "ello");
+    println(buffer_string(word));
+}
+```

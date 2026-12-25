@@ -13,14 +13,18 @@ enclosing arena. A block borrowing an [arena owner](../types/arena-owner.md)
 can receive a relocation but cannot be its source.
 
 ```helio
-arena retained {
-    arena scratch {
-        val values = alloc(scratch, 2, 7);
-        relocate(scratch, retained);
-        println(values[1]);
+func main() {
+    arena retained {
+        arena scratch {
+            val values = alloc(scratch, 2, 7);
+            relocate(scratch, retained);
+            println(values[1]);
+        }
     }
 }
 ```
+
+This prints `7` because the transferred allocation stays live in `retained`.
 
 See [arenas and lifetimes](../concepts/arenas-and-lifetimes.md#relocating-an-arena-owner)
 and the [runnable relocation example](../../examples/memory/arena-relocation.hlo).
