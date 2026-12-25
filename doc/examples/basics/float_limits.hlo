@@ -1,0 +1,10 @@
+// Execute: ./helio run doc/examples/basics/float_limits.hlo
+// Behavior: Check the signs and symmetry of the finite floating-point bounds.
+// Expected output (exit 0):
+// true
+// true
+
+func main() {
+    println(float.min_value < 0.0);
+    println(float.max_value > 0.0 && float.min_value == -float.max_value);
+}

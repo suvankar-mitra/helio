@@ -406,7 +406,13 @@ static Node *expression(Program *p, int minimum) {
             break;
         case '.': {
             Span member = expect(p, ID);
-            if (is(member, "parse_int") || is(member, "parse_float")) {
+            if (left->kind == N_NAME && (is(left->span, "int") || is(left->span, "float")) &&
+                (is(member, "max_value") || is(member, "min_value"))) {
+                result = node(is(left->span, "int") ? N_INT : N_REAL, member);
+                result->op = is(member, "min_value") ? '-' : '+';
+                left = result;
+                continue;
+            } else if (is(member, "parse_int") || is(member, "parse_float")) {
                 if (accept(p, '(')) expect(p, ')');
                 result = node(N_CALL, member);
             } else result = node(N_FIELD, member);

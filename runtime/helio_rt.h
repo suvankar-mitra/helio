@@ -3,6 +3,7 @@
 
 #include <inttypes.h>
 #include <errno.h>
+#include <float.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>

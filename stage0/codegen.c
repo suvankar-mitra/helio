@@ -560,12 +560,16 @@ static const char *raw_expression(Code *code, Node *node) {
     switch (node->kind) {
     case N_INT: {
         if (node->op == '-') return "INT64_MIN";
+        if (node->op == '+') return "INT64_MAX";
         const char *digits = node->span.data;
         size_t len = node->span.len;
         while (len > 1 && *digits == '0') { digits++; len--; }
         return format("INT64_C(%.*s)", (int)len, digits);
     }
-    case N_REAL: return format("%a", strtod(node->span.data, NULL));
+    case N_REAL:
+        if (node->op == '-') return "(-DBL_MAX)";
+        if (node->op == '+') return "DBL_MAX";
+        return format("%a", strtod(node->span.data, NULL));
     case N_BOOL: return node->op == TRUE ? "true" : "false";
     case N_STRING: case N_TEXT: return string_literal(node->span, node->kind == N_STRING);
     case N_INTERPOLATION: return interpolation(code, node);

@@ -363,6 +363,17 @@ func parse_expression(source: string, minimum: int) -> ParseNode {
             val module_width = left.width;
             val member = parse_expect(source, "identifier");
             val member_name = compiler_text_slice(source, member.start, member.start + member.width);
+            val receiver_name = if left.kind == "name" {
+                compiler_text_slice(source, left.start, left.start + left.width);
+            } else { ""; };
+            if left.kind == "name" &&
+                (receiver_name == "int" || receiver_name == "float") &&
+                (member_name == "max_value" || member_name == "min_value") {
+                val result = parse_node(if receiver_name == "int" { "int"; } else { "real"; }, member);
+                compiler_node_detail(result.id, if member_name == "min_value" { lex_kind("-"); } else { lex_kind("+"); }, 0, false);
+                left = result;
+                continue;
+            }
             if member_name == "parse_int" || member_name == "parse_float" {
                 if parse_accept(source, "(") {
                     if !parse_at(")") { parse_error(parse_current(), "parsing extension takes no arguments"); }

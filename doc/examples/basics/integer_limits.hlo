@@ -1,0 +1,10 @@
+// Execute: ./helio run doc/examples/basics/integer_limits.hlo
+// Behavior: Print the two signed integer bounds.
+// Expected output (exit 0):
+// -9223372036854775808
+// 9223372036854775807
+
+func main() {
+    println(int.min_value);
+    println(int.max_value);
+}

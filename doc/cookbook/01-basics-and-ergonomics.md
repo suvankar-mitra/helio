@@ -46,6 +46,49 @@ digits is still text. Helio does not silently convert one type into another.
 For complete representation and arithmetic rules, see
 [primitive values](../reference/types/primitive-values.md).
 
+An integer has a smallest and largest possible value. The properties
+`int.min_value` and `int.max_value` let you use those bounds directly.
+For example, when looking for the largest number in a nonempty collection,
+you can start with the smallest integer and replace it whenever you find
+a larger one. The bounds are finite, and adding one to the maximum traps.
+
+```helio
+func main() {
+    val largest = int.max_value;
+    val smallest = int.min_value;
+    println(smallest);
+    println(largest);
+}
+```
+
+```text
+-9223372036854775808
+9223372036854775807
+```
+
+Try comparing a parsed integer against either bound. See the
+[integer limit reference](../reference/types/primitive-values.md#integer-limits)
+for the exact values and overflow behavior.
+
+Floating-point numbers also have finite bounds. Use `float.min_value` for
+the most negative finite value and `float.max_value` for the largest.
+The minimum is negative. It is not the smallest positive floating-point value.
+
+```helio
+func main() {
+    println(float.min_value < 0.0);
+    println(float.max_value > 0.0 && float.min_value == -float.max_value);
+}
+```
+
+```text
+true
+true
+```
+
+Try changing the comparisons to check each bound against zero. See the
+[floating-point limit reference](../reference/types/primitive-values.md#floating-point-limits).
+
 ## Declare variables using val and var
 
 A binding gives a value a name. Read the declaration from left to right:

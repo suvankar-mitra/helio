@@ -20,6 +20,29 @@ Use [`float`](../builtins/float.md) to convert an `int` to `float`, or
 [`int`](../builtins/int.md) to convert a `float` by truncating toward zero.
 Conditions and logical operators require `bool`, not integer truth values.
 
+### Integer limits
+
+`int.min_value` is `-9223372036854775808` and `int.max_value` is
+`9223372036854775807`. Both are compile-time `int` constants. Use them
+without parentheses, for example to initialize a running minimum or maximum.
+They are finite bounds and have no integer infinity semantics. Arithmetic
+outside the range still traps on overflow. These properties belong to the
+`int` type and cannot be assigned to.
+
+See [integer limits](../../examples/basics/integer_limits.hlo).
+
+### Floating-point limits
+
+`float.max_value` is the largest finite positive `float`.
+`float.min_value` is the most negative finite `float`, its negation.
+On IEEE 754 binary64 systems these are approximately
+1.7976931348623157e308 and -1.7976931348623157e308.
+Both properties are compile-time `float` constants and take no parentheses.
+The minimum is the lower bound, not the smallest positive representable value.
+Floating-point infinities and NaN are outside these finite bounds.
+
+See [floating-point limits](../../examples/basics/float_limits.hlo).
+
 ## Strings
 
 Strings support concatenation, byte-order comparison, and interpolation of

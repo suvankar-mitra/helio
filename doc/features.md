@@ -13,6 +13,8 @@ Checked items are implemented on the development branch. See the
 
 - [x] Signed 64-bit `int`, double-precision `float`, `bool`, byte `string`, and
   `void`, with explicit types and local type inference.
+- [x] Compile-time `int.min_value` and `int.max_value` constants.
+- [x] Compile-time finite `float.min_value` and `float.max_value` constants.
 - [x] Lexical scopes, immutable `val`, mutable `var`, and shadowing.
 - [x] Arithmetic, comparisons, and short-circuit boolean operators. Integer
   arithmetic traps on overflow and division by zero.

@@ -100,6 +100,12 @@ positive aggregates "$examples/aggregates/array_of_structs.hlo" '15
 positive length-independent-arrays "$examples/aggregates/length_independent_parameters.hlo" '6
 150
 '
+positive float-limits "$examples/basics/float_limits.hlo" 'true
+true
+'
+positive integer-limits "$examples/basics/integer_limits.hlo" '-9223372036854775808
+9223372036854775807
+'
 positive primitive-values-and-scopes "$examples/basics/primitive_values_and_scopes.hlo" 'inner count: 1
 3 items at rate 12
 true

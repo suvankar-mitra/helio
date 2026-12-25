@@ -120,6 +120,8 @@ but is not implemented; **Partial** means a more restricted facility exists.
 | --- | --- | --- | --- | --- |
 | Native compilation | Yes (via C99) | Yes | Yes | Yes |
 | Static typing | Yes | Yes | Yes | Yes |
+| Integer limit constants | Yes (`int.min_value`, `int.max_value`) | Yes (limits macros) | Yes (math constants) | Yes (`i64::MIN`, `i64::MAX`) |
+| Floating-point limit constants | Yes (`float.min_value`, `float.max_value`) | Yes (`float.h`) | Yes (`math` constants) | Yes (`f64::MIN`, `f64::MAX`) |
 | Local type inference | Yes | No | Yes | Yes |
 | Named arguments and default parameters | Yes | No | No | No |
 | Expression-oriented conditionals | Yes | Ternary operator | No | Yes |
