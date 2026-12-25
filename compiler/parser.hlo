@@ -361,7 +361,19 @@ func parse_expression(source: string, minimum: int) -> ParseNode {
         } else if op.kind == lex_kind(".") {
             val module_start = left.start;
             val module_width = left.width;
-            var result = parse_node("field", parse_expect(source, "identifier"));
+            val member = parse_expect(source, "identifier");
+            val member_name = compiler_text_slice(source, member.start, member.start + member.width);
+            if member_name == "parse_int" || member_name == "parse_float" {
+                if parse_accept(source, "(") {
+                    if !parse_at(")") { parse_error(parse_current(), "parsing extension takes no arguments"); }
+                    parse_expect(source, ")");
+                }
+                val result = parse_node("call", member);
+                compiler_node_children(result.id, left.id, 0, 0);
+                left = result;
+                continue;
+            }
+            var result = parse_node("field", member);
             compiler_node_children(result.id, left.id, 0, 0);
             result.module_start = module_start;
             result.module_width = module_width;

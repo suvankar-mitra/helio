@@ -2,6 +2,14 @@
 
 `parse_float(text: string) -> option[float]`
 
+`text.parse_float` and `text.parse_float()` are equivalent calls. Both return
+`option[float]` and preserve the behavior of `parse_float(text)`. The receiver
+is evaluated once. These forms are the initial built-in extension support;
+user-defined extensions are still planned.
+For now, `.parse_float` selects this builtin even if a struct or module defines
+a member named `parse_float`; avoid that member name until general extension
+resolution is implemented.
+
 Parses complete C99 decimal floating syntax. Empty text, whitespace, embedded
 NUL, trailing data, non-finite results, overflow, and underflow return `none`.
 
@@ -26,3 +34,4 @@ func main() {
 ```
 
 [Complete example](../../examples/basics/text_inspection_and_parsing.hlo)
+[Receiver forms](../../examples/basics/parsing_extensions.hlo)

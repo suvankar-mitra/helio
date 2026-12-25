@@ -1,0 +1,26 @@
+// Execute: ./helio run doc/examples/basics/parsing_extensions.hlo
+// Behavior: The string parsing extensions and original functions return the same option values.
+// Expected output (exit 0):
+// 12
+// 134
+// 0.45000000000000001
+// 287.89999999999998
+// invalid
+// 12
+// once
+// 7
+
+func source() -> string {
+    println("once");
+    "7";
+}
+
+func main() {
+    match "12".parse_int { some(value) { println(value); } none { println("invalid"); } }
+    match "134".parse_int() { some(value) { println(value); } none { println("invalid"); } }
+    match "0.45".parse_float { some(value) { println(value); } none { println("invalid"); } }
+    match "0287.90".parse_float() { some(value) { println(value); } none { println("invalid"); } }
+    match "oops".parse_int { some(value) { println(value); } none { println("invalid"); } }
+    match parse_int("12") { some(value) { println(value); } none { println("invalid"); } }
+    match source().parse_int { some(value) { println(value); } none { println("invalid"); } }
+}

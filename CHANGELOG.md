@@ -7,6 +7,8 @@ snapshot.
 
 ## Unreleased (after v0.2.0)
 
+- String parsing accepts `text.parse_int` and `text.parse_float`, with or
+  without empty parentheses. The original function calls remain available.
 - Automatic arrays preserve strings inside structs, fixed arrays, options and results across writes, reads and removal.
 - Helpers can return fresh `owned[T]` arrays and
   `owned[buffer]` values. Callers supply storage automatically.

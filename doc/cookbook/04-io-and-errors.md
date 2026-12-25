@@ -413,10 +413,12 @@ outside the signed 64-bit range produce `none`.
 The result has type `option[int]`. Match it first. Inside `some(count)`
 you can use `count` in arithmetic. Then check the rules of your application.
 A negative number parses successfully even if you cannot sell negative tickets.
+You can also call it as `text.parse_int` or `text.parse_int()`; both return the
+same `option[int]` as `parse_int(text)`.
 
 ```helio
 func tickets(text: string) {
-    match parse_int(text) {
+    match text.parse_int() {
         some(count) {
             if count < 0 { println("negative count"); }
             else { println("tickets: $count"); }
@@ -448,10 +450,12 @@ a typing mistake. Try `" 3"` and `"3.0"` to see why the whole string matters.
 Use [`parse_float`](../reference/builtins/parse-float.md) for fractional
 values or scientific notation. A length of `"1.25e2"` metres is 125 metres
 because the exponent scales 1.25 by 100. Keep the unit out of the input.
+`text.parse_float` and `text.parse_float()` are equivalent to
+`parse_float(text)`. In every form, match the result before using the number.
 
 ```helio
 func centimetres(text: string) {
-    match parse_float(text) {
+    match text.parse_float {
         some(metres) { println(metres * 100.0); }
         none { println("invalid length"); }
     }

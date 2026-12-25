@@ -44,8 +44,9 @@ These are research directions without an approved design or delivery order.
 ## Language and standard library direction
 
 The [prioritized backlog](doc/features.md#remaining-work-in-priority-order)
-starts with general-purpose generics, then extension functions, maps and
-sets, checked C interoperability and wider standard library coverage.
+starts with extensions on concrete receiver types, then general-purpose
+generics (including generic receivers), maps and sets, checked C
+interoperability and wider standard library coverage.
 The collection proposal builds on existing `owned[T]` handles and does
 not require user-defined generic types.
 

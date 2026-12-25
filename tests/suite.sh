@@ -170,6 +170,15 @@ not an int
 float: 125
 not a float
 '
+positive parsing-extensions "$examples/basics/parsing_extensions.hlo" '12
+134
+0.45000000000000001
+287.89999999999998
+invalid
+12
+once
+7
+'
 positive if-statements-and-expressions "$examples/control-flow/if_statements_and_expressions.hlo" 'cool
 bring a jacket
 nonzero reading

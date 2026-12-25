@@ -142,6 +142,7 @@ but is not implemented; **Partial** means a more restricted facility exists.
 | Automatic allocation for growable arrays and byte buffers | [Yes · copyable elements including strings](doc/features.md#phase-5-milestones) | Manual | Yes | Yes |
 | Growable typed collections | Yes ([arena-backed owned arrays](doc/reference/builtins/array-push.md), push and pop) | Manual | Yes | Yes |
 | General-purpose type generics | Planned | No | Yes | Yes |
+| Extension functions | Partial ([string parsing receiver forms and proposed conversions](doc/features.md#extensions)) | No | Yes (methods) | Yes (methods and extensions) |
 | Standard maps and sets | Planned | No | Maps; sets via maps | Yes |
 | Source modules and public exports | Yes (local files) | Headers and translation units | Yes | Yes |
 | Standard streams and file I/O | Yes | Yes | Yes | Yes |

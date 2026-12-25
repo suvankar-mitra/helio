@@ -132,14 +132,17 @@ The language and standard library backlog retains this order. Verify each
 milestone with regression tests, documentation and bootstrap checks before
 marking it complete.
 
+- [ ] **Extension functions.** Allow functions declared outside a type to
+  be called with receiver syntax such as `value.transform()`. Start with
+  concrete receiver types and resolve calls at compile time. Define how imports
+  and name conflicts interact with module-qualified calls. Keep existing
+  function forms available until equivalent extensions pass behavior and
+  compatibility tests; only then consider retiring single-purpose forms.
 - [ ] **General-purpose generics.** Support reusable, type-safe functions
   and value types parameterized by types, building on existing compile-time
   array-length specialization. Define constraints and specialization limits
-  while preserving deterministic C99 emission and ownership rules.
-- [ ] **Extension functions.** Allow functions declared outside a type to
-  be called with receiver syntax such as `value.transform()`. Support generic
-  receivers and resolve calls at compile time. Define how imports and name
-  conflicts interact with module-qualified calls.
+  while preserving deterministic C99 emission and ownership rules. Extend
+  extension receivers to generic types as part of this milestone.
 - [ ] **Maps and sets.** Add practical typed associative and membership
   collections, preferably implemented in Helio using the preceding collection
   and generic facilities. Define key equality, hashing, and memory ownership.
@@ -151,6 +154,94 @@ marking it complete.
   math, text, and file I/O with filesystem operations, time, networking, and
   serialization. Prefer Helio implementations where practical, use thin host
   bridges where needed, and preserve structured recoverable errors.
+
+### Extensions
+Extensions are ordinary functions associated with a receiver type, providing
+receiver-oriented syntax without requiring classes, inheritance, or dynamic
+dispatch.
+
+Only the string parsing receiver forms in the first row are currently
+implemented; the other spellings are proposed. Existing function calls remain
+available throughout the extension rollout. Retire a single-purpose function
+only after its extension has matching checked behavior,
+including errors, evaluation order, mutability, moves and lifetimes, and the
+compatibility transition has been documented.
+
+The first slice is built-in parsing shorthand. General extension declarations,
+static member resolution and conflict handling remain open. In particular,
+`parse_int` and `parse_float` after a dot currently select the parsing builtin,
+so those names should not be used for struct fields or module exports yet.
+
+| Existing function | Proposed receiver syntax |
+| --- | --- |
+| `parse_int(text)`, `parse_float(text)` | Implemented: `text.parse_int`, `text.parse_float` (also `()`) |
+| `text_byte(text, i)`, `text_slice(text, a, b)` | `text.byte(i)`, `text.slice(a, b)` |
+| `array_push(xs, value)`, `array_pop(xs)`, `array_capacity(xs)` | `xs.push(value)`, `xs.pop`, `xs.capacity` |
+| `slice(xs, a, b)` | `xs.slice(a, b)` |
+| `buffer_len`, `buffer_capacity`, `buffer_clear`, `buffer_pop`, `buffer_push`, `buffer_append`, `buffer_string` | `buf.len`, `buf.capacity`, `buf.clear`, `buf.pop`, `buf.push(byte)`, `buf.append(text)`, `buf.string` |
+| `int(x)`, `float(x)` | `x.to_int`, `x.to_float` |
+| `abs_int`, `isqrt`, `clamp_int`, `clamp_float` | `n.abs`, `n.isqrt`, `n.clamp(low, high)` |
+| `sqrt`, `floor`, `ceil`, `round`, `sin`, `cos`, `fabs` | `x.sqrt`, `x.floor`, `x.ceil`, `x.round`, `x.sin`, `x.cos`, `x.abs` |
+
+`pow`, `gcd`, `lcm`, `min_int`, and `max_int` remain ordinary functions for now:
+neither operand is an obvious receiver. File operations also remain functions
+until file handles have a distinct type; today's handles are plain `int`.
+Constructors, process I/O, and arena relocation need separate design decisions.
+
+- [ ] Support built-in and user-defined extensions on applicable types,
+      including primitives, strings, arrays, structs, and collections.
+- [x] Support both string parsing receiver forms, including parenthesis-free
+      calls, with the existing `option[int]` and `option[float]` results.
+- [ ] Support extensions with zero or more explicitly declared parameters.
+- [ ] Invoke extensions using dot notation:
+      - `numbers.len`
+      - `numbers.pop`
+      - `numbers.push(42)`
+      - `numbers.insert(1, 42)`
+- [ ] Allow parentheses to be omitted when no explicit arguments are supplied.
+      `numbers.pop` and `numbers.pop()` must be semantically equivalent.
+      Access without parentheses invokes the extension immediately rather
+      than producing a function reference.
+- [ ] Support ordinary function capabilities, including typed parameters,
+      return values, named arguments, default parameters, recursion, and
+      overloading. Extensions must reuse the ordinary function-overload
+      resolution rules.
+- [ ] Support extensions that inspect, transform, mutate, borrow, or consume
+      their receiver. Extensions may return a value or be void and may
+      perform side effects.
+- [ ] Enforce receiver mutability at compile time. Mutating extensions
+      require a mutable receiver; read-only extensions may operate on
+      both immutable and mutable receivers.
+- [ ] Support ownership-consuming extensions such as `.transfer`, which
+      produces an `owned[T]` value and invalidates the source according
+      to Helio's ownership and move-tracking rules.
+- [ ] Enforce existing ownership, borrowing, lifetime, and escape-analysis
+      rules for receivers, arguments, and returned values.
+- [ ] Integrate allocating extensions with compiler-managed implicit arenas.
+      Explicit arena declarations must not be required for ordinary usage.
+- [ ] Support extension chaining, resolving each subsequent extension
+      against the preceding expression's result type and evaluating
+      the receiver expression exactly once.
+- [ ] Reject chaining after void-returning extensions and reject any
+      chain that violates mutability, ownership, or lifetime rules.
+- [ ] Treat struct members and extensions as sharing the same member-access
+      namespace for a receiver type. Reject extensions whose names conflict
+      with existing struct members, regardless of parameter signatures,
+      declaration order, or module origin.
+- [ ] Resolve extensions statically at compile time using the receiver type,
+      extension name, and applicable argument signature. Reject ambiguous
+      overloads at compile time.
+- [ ] Unify existing built-in dot-access operations, such as `.len`, under
+      the extension mechanism while preserving their existing behaviour.
+- [ ] Lower extensions through the ordinary function infrastructure wherever
+      possible, using an implicit receiver parameter or compiler intrinsics
+      where necessary. Do not introduce runtime method lookup.
+- [ ] Finalize user-defined extension declaration syntax, receiver-effect
+      modifiers, visibility, and module-resolution rules.
+- [ ] Add positive and negative regression tests, preserve bootstrap parity,
+      and update the language reference, Helio Book, examples, editor
+      syntax highlighting, and README capability matrix.
+
 
 Keep the language small: classes, inheritance, concurrency, asynchronous
 programming, and metaprogramming are not part of this prioritized backlog.

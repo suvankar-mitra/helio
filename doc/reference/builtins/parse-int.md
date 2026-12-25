@@ -2,6 +2,14 @@
 
 `parse_int(text: string) -> option[int]`
 
+`text.parse_int` and `text.parse_int()` are equivalent calls. Both return
+`option[int]` and preserve the behavior of `parse_int(text)`. The receiver is
+evaluated once. These forms are the initial built-in extension support;
+user-defined extensions are still planned.
+For now, `.parse_int` selects this builtin even if a struct or module defines
+a member named `parse_int`; avoid that member name until general extension
+resolution is implemented.
+
 Parses a complete decimal integer, including an optional leading sign. Empty
 text, whitespace, embedded NUL, trailing data, and out-of-range values return
 `none` rather than trapping.
@@ -27,6 +35,7 @@ func main() {
 ```
 
 [Complete example](../../examples/basics/text_inspection_and_parsing.hlo)
+[Receiver forms](../../examples/basics/parsing_extensions.hlo)
 
 ## Choosing a conversion
 

@@ -27,6 +27,7 @@ guided path, see the [cookbook](../cookbook/README.md).
 | [line_and_block_comments.hlo](basics/line_and_block_comments.hlo) | Line comments, multi-line block comments, inline block comments, and comment delimiters inside strings. |
 | [string_operations_and_interpolation.hlo](basics/string_operations_and_interpolation.hlo) | Concatenation, byte comparison, embedded NUL, escapes, and interpolation of all four primitive value types. |
 | [text_inspection_and_parsing.hlo](basics/text_inspection_and_parsing.hlo) | Byte length, checked byte access and slices, and fallible integer and float parsing with `option`. |
+| [parsing_extensions.hlo](basics/parsing_extensions.hlo) | Initial string parsing receiver forms with and without parentheses, alongside the original function call. |
 
 ## Control flow
 

@@ -404,10 +404,15 @@ static Node *expression(Program *p, int minimum) {
             result->b = expression(p, 1);
             expect(p, ']');
             break;
-        case '.':
-            result = node(N_FIELD, expect(p, ID));
+        case '.': {
+            Span member = expect(p, ID);
+            if (is(member, "parse_int") || is(member, "parse_float")) {
+                if (accept(p, '(')) expect(p, ')');
+                result = node(N_CALL, member);
+            } else result = node(N_FIELD, member);
             result->a = left;
             break;
+        }
         case '?':
             result = node(N_TRY, op.span);
             result->a = left;
