@@ -70,7 +70,7 @@ guided path, see the [cookbook](../cookbook/README.md).
 | [read_only_views_and_subslices.hlo](memory/read_only_views_and_subslices.hlo) | `slice` on buffers and views, empty views, checked indexing, and aliasing across a write or move. |
 | [arena_lifetimes_and_scope_exits.hlo](memory/arena_lifetimes_and_scope_exits.hlo) | Arena teardown on fallthrough, `return`, `break`, and `continue`, and returning a copied element. |
 | [arena-associated-returns.hlo](memory/arena-associated-returns.hlo) | Allocating into a caller capability and returning an `owned` handle with an explicit arena contract. |
-| [lexical-and-owned-arenas.hlo](memory/lexical-and-owned-arenas.hlo) | Free temporary readings each day and transfer the daily totals. [Walkthrough](../cookbook/05-arenas-and-ownership.md#keep-the-totals-and-free-the-readings) |
+| [lexical-and-owned-arenas.hlo](memory/lexical-and-owned-arenas.hlo) | Free temporary readings each day and transfer the daily totals. [Walkthrough](../cookbook/05-d-advanced-arenas.md#keep-the-totals-and-free-the-readings) |
 | [arena-owner-struct.hlo](memory/arena-owner-struct.hlo) | Pass an arena, growable array and slice together and read them after transfer. |
 | [arena-owner.hlo](memory/arena-owner.hlo) | Borrow and transfer an arena, then release two arenas out of creation order. |
 | [arena-relocation.hlo](memory/arena-relocation.hlo) | Promoting an inner arena's allocations into its enclosing owner without copying. |

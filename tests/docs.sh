@@ -58,6 +58,18 @@ done
 
 printf 'ok - %s canonical reference pages present\n' "$count"
 
+# Each lookup row pairs a chapter section with its canonical reference.
+for entry in "$reference"/keywords/*.md "$reference"/builtins/*.md; do
+    case "$entry" in */README.md) continue ;; esac
+    page=${entry#"$reference"/}
+    if ! grep -F "](../reference/$page)" "$root/doc/cookbook/README.md" |
+        grep -Eq '^\| .*\]\([0-9][0-9]-[^)]*\.md#[^)]+'; then
+        printf 'missing cookbook lesson for %s\n' "$page" >&2
+        exit 1
+    fi
+done
+printf 'ok - cookbook indexes cover keywords and builtins\n'
+
 # Check inline repository-relative Markdown targets. External URLs are not
 # fetched, and fenced program text is not interpreted as documentation links.
 (

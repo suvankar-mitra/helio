@@ -5,12 +5,131 @@ main returns process status 0. An integer main result, or `exit_code(n)`, is
 reduced modulo 256. I/O builtins operate on primitive values, standard streams,
 and binary files.
 
+## Represent an expected absence or failure
+
+Not every operation can produce a useful value. Instead of using a special
+integer such as `-1` to signal failure, Helio provides two tagged types:
+
+| Type | Possible values | When to use it |
+| --- | --- | --- |
+| `option[T]` | `some(T)` or `none` | A value might not exist. |
+| `result[T, E]` | `ok(T)` or `err(E)` | An operation succeeds or gives a reason for failure. |
+
+`T` is the type of the useful value. `E` is the type of the error, for example
+a `string` describing the problem. `none` is a variant of an option, not a
+general-purpose null value. Construct variants with `tag`, then use `match`
+to handle both possibilities. The payload binding is available inside its arm.
+
+```helio
+func lookup(index: int) -> option[string] {
+    val names = ["Ada", "Grace"];
+    if index < 0 || index >= names.len {
+        return tag option[string].none();
+    }
+    tag option[string].some(names[index]);
+}
+
+func main() {
+    val found: option[string] = lookup(1);
+    match found {
+        some(name) { println(name); }
+        none { println("not found"); }
+    }
+}
+```
+
+```text
+Grace
+```
+
+### Choose `option` or `result`
+
+An option answers "is there a value?" A result answers "did this operation
+succeed, and if not, why?" Both are ordinary typed values. The *tag* is the
+variant name; the *payload* is the value carried by that variant. Neither is
+a thrown exception. `match` exposes the payload only in the applicable arm.
+
+The following function may divide two integers, or return a message explaining
+why it cannot. `match` can be an expression as well as a statement, just like
+the `if` expressions you learned in Chapter 02.
+
+```helio
+func divide(a: int, b: int) -> result[int, string] {
+    if b == 0 {
+        return tag result[int, string].err("division by zero");
+    }
+    tag result[int, string].ok(a / b);
+}
+
+func describe(value: result[int, string]) -> string {
+    match value {
+        ok(number) { "answer: $number"; }
+        err(reason) { "error: $reason"; }
+    };
+}
+
+func main() {
+    println(describe(divide(12, 3)));
+    println(describe(divide(12, 0)));
+}
+```
+
+```text
+answer: 4
+error: division by zero
+```
+
+The `match` is *exhaustive*: it handles every variant of the supplied type.
+The compiler rejects a missing `err` or `ok` arm, missing `some` or `none`,
+and wrong payload types. For a value-producing match, the arms that continue
+must produce the same type. This means a caller cannot accidentally read a
+success payload from an error or an absent option. The divide example handles
+zero explicitly; signed integer overflow remains a checked runtime trap.
+
+### Represent more than two possible states
+
+Sometimes a successful operation still might not yield data. A sensor query,
+for example, could succeed with a measurement, succeed with no reading, or fail
+because the sensor is unavailable. Use `result[option[int], string]`: the
+inner option describes the reading, while the outer result describes whether
+the query succeeded.
+
+```helio
+func show(reading: result[option[int], string]) {
+    match reading {
+        ok(optional) {
+            match optional {
+                some(value) { println("reading: $value"); }
+                none { println("no reading"); }
+            }
+        }
+        err(message) { println(message); }
+    }
+}
+
+func main() {
+    show(tag result[option[int], string].ok(tag option[int].some(7)));
+    show(tag result[option[int], string].ok(tag option[int].none()));
+    show(tag result[option[int], string].err("sensor unavailable"));
+}
+```
+
+```text
+reading: 7
+no reading
+sensor unavailable
+```
+
+The outer match checks success versus failure. Only the success arm has an
+option payload, so that is where the inner match belongs. The [nested tag example](../examples/recoverable-errors/nested_tags_and_scoped_payloads.hlo)
+also shows arena-backed payloads, which you will learn about in Chapter 05.
+
 ## Print and receive command-line arguments
 
 `print(value)` writes no newline; `println(value)` adds one. `eprint` and
 `eprintln` provide the same formatting on stderr. All four accept an `int`,
 `float`, `bool`, or `string`. `read_line()` returns `some(line)` for each stdin
-line and `none` at EOF. `arg_count()` excludes the executable name and
+line and `none` at the end of input (EOF). `arg_count()` excludes the executable name and
 `arg_at(i)` returns a zero-based argument; invalid indices trap.
 `helio run` supplies no program arguments, so build an executable when you
 need them. The [printing](../examples/io/printing_to_stdout.hlo) and
@@ -88,7 +207,7 @@ stderr: world
 The shell uses `>` for stdout and `2>` for stderr. `read_line` removes the line
 ending newline, so `println` adds it back. An empty input line is still
 `some("")`; `none` means clean end of input. Read failure is a runtime trap,
-not clean EOF. The tagged-type lesson below explains `match` in detail.
+not clean EOF.
 
 ### Pass arguments and return process status
 
@@ -282,148 +401,119 @@ it will hold both lines afterward. The stream routines do not automatically
 append newline characters; they write exactly the bytes you give them. For
 all modes and failures, consult the [file builtins](../reference/builtins/README.md).
 
-## Represent an expected absence or failure
-
-Not every operation can produce a useful value. Instead of using a special
-integer such as `-1` to signal failure, Helio provides two tagged types:
-
-| Type | Possible values | When to use it |
-| --- | --- | --- |
-| `option[T]` | `some(T)` or `none` | A value might not exist. |
-| `result[T, E]` | `ok(T)` or `err(E)` | An operation succeeds or gives a reason for failure. |
-
-`T` is the type of the useful value. `E` is the type of the error, for example
-a `string` describing the problem. `none` is a variant of an option, not a
-general-purpose null value. Construct variants with `tag`, then use `match`
-to handle both possibilities. The payload binding is available inside its arm.
-
-```helio
-func lookup(index: int) -> option[string] {
-    val names = ["Ada", "Grace"];
-    if index < 0 || index >= names.len {
-        return tag option[string].none();
-    }
-    tag option[string].some(names[index]);
-}
-
-func main() {
-    val found: option[string] = lookup(1);
-    match found {
-        some(name) { println(name); }
-        none { println("not found"); }
-    }
-}
-```
-
-```text
-Grace
-```
-
-### Choose `option` or `result`
-
-An option answers "is there a value?" A result answers "did this operation
-succeed, and if not, why?" Both are ordinary typed values. The *tag* is the
-variant name; the *payload* is the value carried by that variant. Neither is
-a thrown exception. `match` exposes the payload only in the applicable arm.
-
-The following function may divide two integers, or return a message explaining
-why it cannot. `match` can be an expression as well as a statement, just like
-the `if` expressions you learned in Chapter 02.
-
-```helio
-func divide(a: int, b: int) -> result[int, string] {
-    if b == 0 {
-        return tag result[int, string].err("division by zero");
-    }
-    tag result[int, string].ok(a / b);
-}
-
-func describe(value: result[int, string]) -> string {
-    match value {
-        ok(number) { "answer: $number"; }
-        err(reason) { "error: $reason"; }
-    };
-}
-
-func main() {
-    println(describe(divide(12, 3)));
-    println(describe(divide(12, 0)));
-}
-```
-
-```text
-answer: 4
-error: division by zero
-```
-
-The `match` is *exhaustive*: it handles every variant of the supplied type.
-The compiler rejects a missing `err` or `ok` arm, missing `some` or `none`,
-and wrong payload types. For a value-producing match, the arms that continue
-must produce the same type. This means a caller cannot accidentally read a
-success payload from an error or an absent option. The divide example handles
-zero explicitly; signed integer overflow remains a checked runtime trap.
-
-### Represent more than two possible states
-
-Sometimes a successful operation still might not yield data. A sensor query,
-for example, could succeed with a measurement, succeed with no reading, or fail
-because the sensor is unavailable. Use `result[option[int], string]`: the
-inner option describes the reading, while the outer result describes whether
-the query succeeded.
-
-```helio
-func show(reading: result[option[int], string]) {
-    match reading {
-        ok(optional) {
-            match optional {
-                some(value) { println("reading: $value"); }
-                none { println("no reading"); }
-            }
-        }
-        err(message) { println(message); }
-    }
-}
-
-func main() {
-    show(tag result[option[int], string].ok(tag option[int].some(7)));
-    show(tag result[option[int], string].ok(tag option[int].none()));
-    show(tag result[option[int], string].err("sensor unavailable"));
-}
-```
-
-```text
-reading: 7
-no reading
-sensor unavailable
-```
-
-The outer match checks success versus failure. Only the success arm has an
-option payload, so that is where the inner match belongs. The [nested tag example](../examples/recoverable-errors/nested_tags_and_scoped_payloads.hlo)
-also shows arena-backed payloads, which you will learn about in Chapter 05.
-
 ## Inspect and parse text
 
-`parse_int` and `parse_float` convert text to numeric values when possible.
-They return `option[int]` and `option[float]` rather than crashing on invalid
-input. A `match` lets the caller choose what to do when parsing fails.
+### Parse whole numbers
+
+Use [`parse_int`](../reference/builtins/parse-int.md) when you have text
+such as a ticket count. It reads the entire string as a decimal integer.
+A leading `+` or `-` is allowed. Spaces, fractions, trailing units and values
+outside the signed 64-bit range produce `none`.
+
+The result has type `option[int]`. Match it first. Inside `some(count)`
+you can use `count` in arithmetic. Then check the rules of your application.
+A negative number parses successfully even if you cannot sell negative tickets.
 
 ```helio
+func tickets(text: string) {
+    match parse_int(text) {
+        some(count) {
+            if count < 0 { println("negative count"); }
+            else { println("tickets: $count"); }
+        }
+        none { println("enter a whole number"); }
+    }
+}
+
 func main() {
-    match parse_int("-42") {
-        some(value) { println(value); }
-        none { println("not an integer"); }
-    }
-    match parse_int("hello") {
-        some(value) { println(value); }
-        none { println("not an integer"); }
-    }
+    tickets("+03");
+    tickets("0");
+    tickets("-1");
+    tickets("3px");
 }
 ```
 
 ```text
--42
-not an integer
+tickets: 3
+tickets: 0
+negative count
+enter a whole number
 ```
+
+Zero is a valid count. Using it as a fallback for every failure would hide
+a typing mistake. Try `" 3"` and `"3.0"` to see why the whole string matters.
+
+### Parse measurements
+
+Use [`parse_float`](../reference/builtins/parse-float.md) for fractional
+values or scientific notation. A length of `"1.25e2"` metres is 125 metres
+because the exponent scales 1.25 by 100. Keep the unit out of the input.
+
+```helio
+func centimetres(text: string) {
+    match parse_float(text) {
+        some(metres) { println(metres * 100.0); }
+        none { println("invalid length"); }
+    }
+}
+
+func main() {
+    centimetres("2.5");
+    centimetres("1.25e2");
+    centimetres("2.5m");
+}
+```
+
+```text
+250
+12500
+invalid length
+```
+
+The multiplier is `100.0` because both operands must be floats.
+Whitespace, overflow, underflow and non-finite inputs also yield `none`.
+Use [numeric conversion](01-basics-and-ergonomics.md#convert-between-integers-and-floats)
+when you already have a number.
+
+### Read a count from the terminal
+
+Save this program as `tickets.hlo`. The outer match checks whether a line
+arrived. The inner match in `tickets` checks what that line means. An empty
+line reaches the parser, while the end of input stops the loop.
+
+```
+func tickets(text: string) {
+    match parse_int(text) {
+        some(n) {
+            if n < 0 { println("negative count"); }
+            else { println("tickets: $n"); }
+        }
+        none { println("enter a whole number"); }
+    }
+}
+
+func main() {
+    for true {
+        match read_line() {
+            some(line) { tickets(line); }
+            none { break; }
+        }
+    }
+}
+```
+
+```sh
+printf '2\n\n-1\n0\n' | ./helio run tickets.hlo
+```
+
+```text
+tickets: 2
+enter a whole number
+negative count
+tickets: 0
+```
+
+### Inspect bytes and slice text
 
 For byte-level text inspection, `text_byte(text, index)` returns `option[int]`
 and `text_slice(text, start, end)` returns `option[string]`. Unlike array
@@ -431,8 +521,8 @@ indexing, these operations return `none` when their bounds are invalid.
 See [text inspection and parsing](../examples/basics/text_inspection_and_parsing.hlo)
 and the [tagged types reference](../reference/types/tagged-types.md).
 
-Scratch the surface of byte-oriented text by looking up one byte, extracting
-a half-open substring, and parsing a fractional number. A byte lookup returns
+Look up one byte and extract
+a half-open substring. A byte lookup returns
 its numeric byte value, not a one-character string. The slice includes its
 start and excludes its end.
 
@@ -452,10 +542,6 @@ func main() {
         some(part) { println(part); }
         none { println("invalid slice"); }
     }
-    match parse_float("2.5") {
-        some(value) { println(value * 2.0); }
-        none { println("not a number"); }
-    }
 }
 ```
 
@@ -464,7 +550,6 @@ func main() {
 72
 eli
 invalid slice
-5
 ```
 
 Helio strings hold bytes, including embedded NUL bytes. `text.len` counts
@@ -581,6 +666,8 @@ division by zero, I/O failure, or allocation failure is a runtime trap. Use
 [builtin reference](../reference/builtins/README.md) for I/O behavior.
 
 ## Practice
+
+- Read measurements until the end of input. Print centimetres for valid lines and count invalid lines separately.
 
 - Build the arguments program and try zero, one, and several arguments.
 - Write a function returning `option[int]` for a checked array lookup.

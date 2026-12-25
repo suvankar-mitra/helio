@@ -108,6 +108,105 @@ the result cannot fit in `int`. Numeric text parsing in
 work uses `~`, `&`, `^`, `|`, `<<`, and `>>`; see the
 [operator reference](../reference/concepts/expressions-and-operators.md).
 
+## Pack a shipment and schedule deliveries
+
+A shop ordered 26 boxes, has 20 in stock and needs to reserve two for
+returns. Use `min_int` to cap the shipment at the available stock.
+Use `max_int` to keep the shortage at zero if you have extra stock.
+When both limits matter, `clamp_int` keeps a request inside a range.
+
+```helio
+import math;
+
+func main() {
+    val order = 26;
+    val stock = 20;
+    println(min_int(order, stock));
+    println(max_int(order - stock, 0));
+    println(clamp_int(order, 0, stock - 2));
+    println(abs_int(stock - order));
+    println(gcd(18, 24));
+    println(lcm(4, 6));
+    println(isqrt(stock));
+}
+```
+
+```text
+20
+6
+18
+6
+6
+12
+4
+```
+
+- Reserving two boxes leaves 18 available. `abs_int` measures the size of the discrepancy even when stock exceeds demand. It loses the sign, so use the shortage formula to decide how much to reorder.
+- For lots of 18 and 24, `gcd` gives the largest equal pack size that divides both lots exactly. For deliveries every four and six days starting today, `lcm` gives the next shared delivery day.
+- To display 20 boxes in a square, `isqrt` gives four per side. Five per side would need 25 boxes.
+
+## Estimate materials for a floor
+
+A rectangular floor measures 3 by 4 metres. Calculate the diagonal with
+the Pythagorean theorem. One carton covers 2.5 square metres. The area
+divided by coverage tells you how many cartons you would use if you
+could buy part of a carton.
+
+```helio
+import math;
+
+func main() {
+    val width = 3.0;
+    val depth = 4.0;
+    println(sqrt(pow(width, 2.0) + pow(depth, 2.0)));
+    val cartons = width * depth / 2.5;
+    println(floor(cartons));
+    println(round(cartons));
+    println(ceil(cartons));
+    println(fabs(width - 3.25));
+    println(clamp_float(13.0 / (width * depth), 0.0, 1.0));
+}
+```
+
+```text
+5
+4
+5
+5
+0.25
+1
+```
+
+- `pow` squares each length. `sqrt` turns the sum of squares into a length of five metres.
+- Of the 4.8 cartons needed, `floor` counts four full cartons used. `round` gives a rough estimate. Buy `ceil(cartons)` so you always have enough. Try coverage of 2.9 to see where the estimate falls short.
+- `fabs` measures the gap between the plan and a measured width of 3.25 metres. `clamp_float` keeps the displayed completion fraction at 1 even if someone records 13 square metres for a 12-square-metre job.
+
+## Locate a point on a circle
+
+For a point six units from the centre, `cos` gives the horizontal fraction
+of the radius and `sin` gives the vertical fraction. Measure the angle
+counterclockwise from the positive horizontal axis. Convert degrees to
+radians by multiplying by `PI / 180.0`.
+
+```helio
+import math;
+
+func main() {
+    val angle = 90.0 * PI / 180.0;
+    println(round(6.0 * cos(angle)));
+    println(round(6.0 * sin(angle)));
+}
+```
+
+```text
+0
+6
+```
+
+A quarter turn places the point directly above the centre. Floating-point
+approximations can leave a tiny horizontal component. Round only for
+display and keep the original coordinates for further calculations.
+
 ## Put the pieces together: test for primality
 
 A prime is an integer greater than one with no positive divisors except
@@ -154,6 +253,10 @@ runtime-sized buffer for the duration of the computation.
 Run [integer helpers](../examples/math/integer_math_helpers.hlo) and [floating-point math](../examples/math/float_math_and_constants.hlo) for the full inventory. The [primality](../examples/algorithms/primality_by_trial_division.hlo) and [sieve](../examples/algorithms/sieve_of_eratosthenes.hlo) programs combine loops, checked arithmetic, arenas, and views in complete algorithms.
 
 ## Practice
+
+- Change the stock to 30 and compare shortage with absolute difference.
+- Find a coverage where rounding to the nearest carton leaves the floor unfinished.
+- Predict the coordinates for zero degrees and check them.
 
 - Find the integer square root of 100 and 101 and compare the results.
 - Use `clamp_float` to limit a fraction to the interval from 0.0 to 1.0.

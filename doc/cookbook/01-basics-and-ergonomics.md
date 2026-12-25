@@ -162,33 +162,70 @@ operations even inside code that would not be executed at runtime.
 | `val fixed = 1; fixed = 2;` | An immutable binding cannot be updated. |
 | `val answer = println(42);` | Printing returns `void`, which cannot be stored. |
 
-When you intentionally need a different numeric type, use `float` or `int`.
-`float` may round a large integer because a floating value has limited
-precision. `int` discards the fractional part toward zero and traps when its
-argument is non-finite or outside the `int` range. These are conversions, not
-text parsing; Chapter 04 covers parsing numeric text.
+
+## Convert between integers and floats
+
+Seven litres shared between two containers gives 3.5 litres each. Convert
+both counts before dividing. If you convert after integer division, you
+have already lost the fraction.
 
 ```helio
 func main() {
-    val count = int(7.9);
-    println(float(count) / 2.0);
-    println((5 & 3) | 8);
-    println(1 << 4);
+    val litres = 7;
+    val containers = 2;
+    println(float(litres) / float(containers));
+    println(float(litres / containers));
+    println(int(-3.9));
 }
 ```
 
 ```text
 3.5
-9
-16
+3
+-3
 ```
 
-For integer flags and packed values, Helio also provides `~`, `&`, `^`, `|`,
-`<<`, and `>>`. They accept only `int`; shifts require a count from 0 through
-63, trap for an invalid count, and left shifts also trap on overflow. See the
-[operator reference](../reference/concepts/expressions-and-operators.md) and
-the [`int`](../reference/builtins/int.md) and [`float`](../reference/builtins/float.md)
-reference pages for the exact contract.
+[`float`](../reference/builtins/float.md) can round large integers.
+[`int`](../reference/builtins/int.md) drops the fraction toward zero.
+It traps for non-finite values or results outside the integer range.
+For a string like `"7"`, use [parse_int](04-io-and-errors.md#parse-whole-numbers).
+
+## Combine flags with bitwise operators
+
+A bit stores one yes-or-no choice. Starting on the right, the places in
+a binary number have values 1, 2, 4, 8 and so on. Shifting 1 left by two
+places gives 4. Give each setting its own place so that turning one on
+leaves the other settings alone.
+
+```helio
+func main() {
+    val sound = 1;
+    val captions = 1 << 1;
+    val hints = 1 << 2;
+    var settings = sound | hints;
+    println(settings);
+    println((settings & captions) != 0);
+    settings = settings ^ captions;
+    settings = settings & ~sound;
+    println(settings);
+    println((settings & hints) >> 2);
+}
+```
+
+```text
+5
+false
+6
+1
+```
+
+1. `|` combines sound and hints (1 + 4). `&` keeps only shared bits, so checking captions gives zero.
+2. `^` toggles captions. `~sound` flips every bit of the sound mask, so `& ~sound` clears only sound. Captions and hints remain (2 + 4).
+3. `>>` moves the selected hints bit to the rightmost place.
+
+Use `&&` for two boolean conditions. Bitwise operators take integers.
+[Shifts](../reference/concepts/expressions-and-operators.md) trap if the count
+falls outside 0 through 63 or if a left shift overflows.
 
 ### Avoid unnecessary or unsafe evaluation with boolean logic
 
@@ -296,6 +333,9 @@ explain the code without becoming executable statements. See the
 [comments example](../examples/basics/line_and_block_comments.hlo).
 
 ## Practice and next steps
+
+- Divide 11 by 4 with and without conversion. Predict both results.
+- Toggle captions twice. Check that the second toggle restores the original settings.
 
 - Declare a product name, a quantity, a price, and a boolean using explicit types.
 - Remove the annotations and check that the program still runs.

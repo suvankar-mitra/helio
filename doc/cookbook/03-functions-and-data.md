@@ -241,7 +241,7 @@ Changing the copy does not change the caller's array. This differs from a
 reference-based array in languages such as Java.
 
 When the length is known only at runtime, use the arena-backed buffers and
-views introduced in [Chapter 05](05-arenas-and-ownership.md). A view is not
+views introduced in [Chapter 05](05-b-ownership.md). A view is not
 an implicit conversion from a fixed array.
 
 ## Accept several fixed lengths
@@ -373,7 +373,7 @@ func main() {
 11
 ```
 
-These ordinary structs copy their values. [Chapter 05](05-arenas-and-ownership.md#move-an-arena-with-its-data)
+These ordinary structs copy their values. [Chapter 05](05-d-advanced-arenas.md#move-an-arena-with-its-data)
 introduces move-only structs for carrying dynamic storage and its owner.
 
 ## Combine arrays and structs
