@@ -323,12 +323,13 @@ static const char *index_expression(Code *code, Node *node, const char *array) {
                   array, index, node->a->type->length, message);
 }
 
-static const char *place(Code *code, Node *node) {
+static const char *place_in(Code *code, Node *node, const char **arena) {
     if (node->kind == N_NAME) return symbol_name(node->symbol);
-    const char *base = place(code, node->a);
+    const char *base = place_in(code, node->a, arena);
     if (node->kind == N_FIELD) return format("(%s).%s", base, field_name(node->span));
     if (node->a->type->kind == T_OWNED) {
         base = save(code, node->a->type, base);
+        if (arena) *arena = format("%s.arena", base);
         const char *index = freeze(code, node->b);
         const char *address = temp(code);
         line(code, "%s *%s = h_owned_at(%s, %s, %s);", c_type(node->type), address, base, index,
@@ -341,6 +342,12 @@ static const char *place(Code *code, Node *node) {
     return format("*%s", address);
 }
 
+static const char *place(Code *code, Node *node) {
+    return place_in(code, node, NULL);
+}
+
+static void copy_text(Code *code, Type *type, const char *slot, const char *destination);
+
 static const char *memory_call(Code *code, Node *node, const char *name) {
     bool allocates = strcmp(name, "h_arena_fill") == 0;
     bool automatic = node->collection_form == COLLECTION_AUTOMATIC;
@@ -348,6 +355,7 @@ static const char *memory_call(Code *code, Node *node, const char *name) {
     Node *offset = automatic ? node->a : node->a->next;
     const char *second = freeze(code, offset);
     const char *third = freeze(code, offset->next);
+    if (automatic) copy_text(code, offset->next->type, third, first);
     const char *element = allocates ? c_type(node->type->element) : "";
     const char *message = trap(code, node->span,
         allocates ? "invalid arena allocation count" : "view slice out of bounds");
@@ -383,6 +391,8 @@ static const char *call(Code *code, Node *node) {
         return format("((int64_t)%s.capacity)", freeze(code, node->a));
     if (node->function->native && strcmp(name, "h_array_push") == 0) {
         const char *item = freeze(code, node->a->next);
+        if (node->store_element)
+            copy_text(code, node->a->next->type, item, format("%s.arena", place(code, node->a)));
         line(code, "h_array_push(&%s, &%s, %s);", place(code, node->a), item,
              trap(code, node->span, "array capacity overflow"));
         return NULL;
@@ -507,28 +517,28 @@ static const char *interpolation(Code *code, Node *node) {
 
 /* Copy only the active text leaves of a saved value. Array lengths can be
    large, so emit a loop rather than expanding one assignment per element. */
-static void copy_result_text(Code *code, Type *type, const char *slot) {
+static void copy_text(Code *code, Type *type, const char *slot, const char *destination) {
     if (!type->contains_text) return;
     if (type->kind == T_STRING) {
-        line(code, "%s = h_result_copy(%s, %s);", slot, result_text, slot);
+        line(code, "%s = h_result_copy(%s, %s);", slot, destination, slot);
     } else if (type->kind == T_ARRAY) {
         const char *i = temp(code);
         line(code, "for (size_t %s = 0; %s < %" PRId64 "; ++%s) {", i, i, type->length, i);
         code->indent++;
-        copy_result_text(code, type->element, format("%s.items[%s]", slot, i));
+        copy_text(code, type->element, format("%s.items[%s]", slot, i), destination);
         code->indent--;
         line(code, "}");
     } else if (type->kind == T_STRUCT) {
         for (Field *field = type->fields; field; field = field->next)
             if (field->type->contains_text)
-                copy_result_text(code, field->type, format("%s.%s", slot, field_name(field->name)));
+                copy_text(code, field->type, format("%s.%s", slot, field_name(field->name)), destination);
     } else if (type->kind == T_OPTION || type->kind == T_RESULT) {
         Type *payloads[] = {type->element, type->failure};
         for (unsigned i = 0; i < 2; i++) {
             if (!payloads[i] || !payloads[i]->contains_text) continue;
             line(code, "if (%s.tag == %s) {", slot, i ? "H_TAG_SECOND" : "H_TAG_FIRST");
             code->indent++;
-            copy_result_text(code, payloads[i], format("%s.payload.%s", slot, i ? "second" : "first"));
+            copy_text(code, payloads[i], format("%s.payload.%s", slot, i ? "second" : "first"), destination);
             code->indent--;
             line(code, "}");
         }
@@ -539,9 +549,10 @@ static const char *raw_expression(Code *code, Node *node);
 
 static const char *expression(Code *code, Node *node) {
     const char *value = raw_expression(code, node);
-    if (!node->copy_result) return value;
+    if (!node->copy_result && !node->copy_element) return value;
+    const char *destination = node->copy_result ? result_text : storage_destination(code, node);
     const char *copy = save(code, node->type, value);
-    copy_result_text(code, node->type, copy);
+    copy_text(code, node->type, copy, destination ? destination : "NULL");
     return copy;
 }
 
@@ -585,7 +596,7 @@ static const char *raw_expression(Code *code, Node *node) {
         Type *error = code->function->result->failure;
         if (!node->b && code->function->result_arena && error && error->contains_text) {
             failure = save(code, code->function->result, failure);
-            copy_result_text(code, error, format("%s.payload.second", failure));
+            copy_text(code, error, format("%s.payload.second", failure), result_text);
         } else if (code->arena) failure = save(code, code->function->result, failure);
         teardown(code, NULL);
         line(code, "return %s;", failure);
@@ -615,7 +626,8 @@ static const char *raw_expression(Code *code, Node *node) {
         return binary(code, node, node->op, node->a->type, left, right);
     }
     case N_ASSIGN: {
-        const char *target = place(code, node->a);
+        const char *arena = NULL;
+        const char *target = place_in(code, node->a, node->store_element ? &arena : NULL);
         const char *address = temp(code);
         line(code, "%s *%s = &(%s);", c_type(node->a->type), address, target);
         const char *old = NULL;
@@ -626,6 +638,12 @@ static const char *raw_expression(Code *code, Node *node) {
             line(code, "h_arena_destroy(%s);", owner_slot(node->a->type, format("*%s", address)));
         }
         if (old) value = binary(code, node, node->op == ADD_EQ ? '+' : '-', node->type, old, value);
+        if (node->store_element) {
+            const char *original = save(code, node->type, value);
+            line(code, "*%s = %s;", address, original);
+            copy_text(code, node->type, format("(*%s)", address), arena);
+            return original;
+        }
         line(code, "*%s = %s;", address, value);
         if (node->type->kind == T_VOID) return NULL;
         return format("*%s", address);

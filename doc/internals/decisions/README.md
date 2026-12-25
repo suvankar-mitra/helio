@@ -25,5 +25,6 @@ These retrospective ADRs record durable decisions evidenced by the repository. T
 | [0018](0018-local-collections.md) | Accepted, loop placement superseded by [0019](0019-iteration-collections.md) | Use function storage for local collections. |
 | [0019](0019-iteration-collections.md) | Accepted | Place automatic collections using owner and view lifetimes. |
 | [0020](0020-fresh-results.md) | Accepted | Supply caller storage for fresh owned returns. |
+| [0021](0021-collection-text.md) | Accepted | Preserve text across automatic collection stores and reads. |
 
 When a decision materially changes, add a new ADR that supersedes the old one; do not rewrite accepted history.

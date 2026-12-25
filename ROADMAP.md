@@ -17,15 +17,14 @@ the memory work independently of the language and library backlog.
 | 2. Escape analysis | Implemented | [Use local bindings and slices](doc/examples/memory/local-text.hlo) without naming an arena. |
 | 3. Iteration storage | Implemented | [Reclaim temporary text each iteration](doc/examples/memory/iteration-text.hlo) while preserving values needed by an outer scope. |
 | 4. Caller storage | Implemented | [Return strings](doc/examples/memory/caller-text.hlo) and text inside copyable structs, fixed arrays, options and results. |
-| 5. Dynamic collections | 5A–5D implemented, 5E proposed | Infer storage for growable arrays and byte buffers while preserving explicit arena calls. |
+| 5. Dynamic collections | Implemented | Infer storage for growable arrays and byte buffers while preserving explicit arena calls. |
 
 ### Phase 5 progress
 
-Local arrays without text and byte buffers can omit the arena argument.
+Local arrays of copyable values and byte buffers can omit the arena argument.
 Helio releases temporary collections on iteration or function exit.
 Callers supply storage for [fresh owned results](doc/examples/memory/fresh-collections.hlo).
-The remaining [collection plan](doc/internals/automatic-collections-plan.md)
-covers text-bearing elements.
+[Arrays of strings](doc/examples/memory/collection-text.hlo) preserve text across growth, reads and removal.
 
 ### Open questions after Phase 5
 

@@ -109,7 +109,7 @@ not immediately reclaim its previous bytes.
 
 [Automatic dynamic collections](internals/automatic-collections-plan.md)
 use iteration or function storage for buffers and arrays of copyable elements
-without text. Callers provide storage for fresh owned results. Explicit
+including nested strings. Callers provide storage for fresh owned results. Explicit
 arenas remain available for shorter lifetimes.
 
 - [x] **5A. Shared placement.** Represent automatic collection origins separately
@@ -120,7 +120,7 @@ arenas remain available for shorter lifetimes.
   moves, growth, slices, nested loops and control-flow joins.
 - [x] **5D. Fresh owned results.** Supply a non-null caller destination
   for proven fresh arrays and buffers. Preserve explicit `in` contracts.
-- [ ] **5E. Text elements.** Keep bytes valid across insertion, indexing,
+- [x] **5E. Text elements.** Keep bytes valid across insertion, indexing,
   slicing, growth and removal, including text in nested values.
 
 See [open questions](../ROADMAP.md#open-questions-after-phase-5) for later

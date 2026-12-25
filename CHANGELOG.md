@@ -7,9 +7,10 @@ snapshot.
 
 ## Unreleased (after v0.2.0)
 
-- Helpers can return fresh `owned[T]` arrays without string elements and
+- Automatic arrays preserve strings inside structs, fixed arrays, options and results across writes, reads and removal.
+- Helpers can return fresh `owned[T]` arrays and
   `owned[buffer]` values. Callers supply storage automatically.
-- Local byte buffers and arrays of copyable elements without strings can
+- Local byte buffers and arrays of copyable elements can
   omit their arena argument. Temporary collections are reclaimed after
   each loop iteration. Saved owners and slices keep their backing storage
   in the enclosing iteration or function.

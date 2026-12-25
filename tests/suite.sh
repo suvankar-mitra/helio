@@ -701,6 +701,66 @@ retained 1
     fail "explicit storage must win without redundant iteration arenas"
 check_text_cleanup
 
+positive collection-text "$examples/memory/collection-text.hlo" 'row 1
+edited
+'
+cat >"$suite/element-text.hlo" <<'HELIO'
+struct Row { names: [string; 2], detail: option[string] }
+func initial(n: int) -> Row {
+    println(n);
+    Row { names: ["left $n", ""], detail: tag option[string].some("detail $n") };
+}
+func records(n: int) -> owned[Row] {
+    var rows = alloc(2, initial(n));
+    array_push(rows, rows[0]);
+    rows[0].names[0] = "changed $n";
+    rows[0].names[0] += "!";
+    rows;
+}
+func read(rows: view[Row]) -> string { rows[0].names[0]; }
+func main() {
+    var saved = "";
+    var popped = "";
+    for i in 0..3 {
+        var rows = records(i);
+        saved = read(slice(rows, 0, 1));
+        val row = array_pop(rows);
+        popped = match row.detail { some(s) { s; } none { ""; } };
+        println(row.names[0]);
+        println(row.names[1].len);
+    }
+    println(saved);
+    println(popped);
+    var bytes = alloc(1, "a\0b");
+    array_push(bytes, bytes[0]);
+    println(array_pop(bytes).len);
+    val failure = tag result[int, option[string]].err(tag option[string].some(saved));
+    var results = alloc(1, failure);
+    match array_pop(results) {
+        ok(n) { println(n); }
+        err(reason) { match reason { some(s) { println(s); } none { println("missing"); } } }
+    }
+}
+HELIO
+positive element-text "$suite/element-text.hlo" '0
+left 0
+0
+1
+left 1
+0
+2
+left 2
+0
+changed 2!
+detail 2
+3
+changed 2!
+'
+grep -q "h_result_copy(h_result_owned," "$suite/emitted.c" &&
+    grep -q "h_result_copy(h_v_rows_.*\.arena," "$suite/emitted.c" ||
+    fail "text stores must use the backing arena"
+check_text_cleanup
+
 positive fresh-collections "$examples/memory/fresh-collections.hlo" '7
 row 0
 row 1
@@ -819,8 +879,6 @@ source='func bad() -> owned[int] { return bad(); alloc(1, 0); } func main() {}'
 negative fresh-dead "$source" 1:6 'owned result has no concrete fresh allocation' "$source" '     ^^^'
 source='func bad() -> owned[int] { var x = alloc(1, 0); x = bad(); x; } func main() {}'
 negative fresh-overwritten "$source" 1:6 'owned result has no concrete fresh allocation' "$source" '     ^^^'
-source='func bad() -> owned[string] { alloc(1, "x"); } func main() {}'
-negative fresh-text "$source" 1:40 'array elements containing strings require an explicit arena' "$source" '                                       ^^^'
 source='func f() -> owned[int] { alloc(1, 0); } func main() { val b = f(); val a = b; println(b.len); }'
 negative fresh-moved "$source" 1:87 "use of moved owned handle 'b'" "$source" '                                                                                      ^'
 
@@ -2703,10 +2761,6 @@ source='func main() { alloc(false, 0); }'
 negative automatic-count "$source" 1:21 'type mismatch: expected int, got bool' "$source" '                    ^^^^^'
 source='func main() { buffer_with_capacity("8"); }'
 negative automatic-capacity "$source" 1:36 'type mismatch: expected int, got string' "$source" '                                   ^^^'
-source='func main() { alloc(2, "x"); }'
-negative automatic-text "$source" 1:24 'array elements containing strings require an explicit arena' "$source" '                       ^^^'
-source='struct Entry { name: string } func main() { alloc(1, Entry { name: "a" }); }'
-negative automatic-nested-text "$source" 1:54 'array elements containing strings require an explicit arena' "$source" '                                                     ^^^^^'
 source='func main() { arena m { alloc(m, 3); } }'
 negative incomplete-alloc "$source" 1:25 'expected three positional arguments' "$source" '                        ^^^^^'
 source='func main() { arena m { buffer_with_capacity(m); } }'

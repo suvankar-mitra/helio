@@ -2083,6 +2083,22 @@ static bool produces_text(Node *call) {
                   !strcmp(name, "h_read_line") || !strcmp(name, "h_file_read_line")));
 }
 
+static bool automatic_owner(Node *owner) {
+    if (!owner->origin.sources) return false;
+    for (Producer *p = owner->origin.sources; p; p = p->next)
+        if (!automatic_source(p->source)) return false;
+    return true;
+}
+
+static Node *indexed_owner(Node *target) {
+    while (target->kind == N_FIELD || target->kind == N_INDEX) {
+        if (target->kind == N_INDEX && target->a->type->kind == T_OWNED)
+            return target->a;
+        target = target->a;
+    }
+    return NULL;
+}
+
 static void demand_text(StoragePlan *plan, Node *node, TextDemand use, StorageLoop *loop) {
     if (!node) return;
     if (plan->first) collection_flow(node, &plan->work, loop ? loop->depth : 0);
@@ -2097,8 +2113,6 @@ static void demand_text(StoragePlan *plan, Node *node, TextDemand use, StorageLo
         }
     }
     if (automatic_source(node)) {
-        if (node->collection_form == COLLECTION_AUTOMATIC && node->type->element->contains_text)
-            error(plan->program, node->a->next->span, "array elements containing strings require an explicit arena");
         if (plan->first) plan->changed = true;
         else if (node->placement != STORAGE_RESULT) place_local(plan, node, plan->fallback ? 0 : node->origin.loop_depth, loop);
     }
@@ -2124,6 +2138,13 @@ static void demand_text(StoragePlan *plan, Node *node, TextDemand use, StorageLo
     TextDemand local = {TEXT_LOCAL, loop ? loop->depth : 0};
     TextDemand returned = {plan->function->result_arena ? TEXT_TO_RESULT : TEXT_RETURNED, 0};
     Node *a = node->a, *b = node->b;
+    if (node->type && node->type->contains_text &&
+        ((node->kind == N_INDEX && a->type->kind != T_ARRAY) ||
+         (node->kind == N_CALL && node->function->native && is(node->span, "array_pop")))) {
+        node->copy_element = true;
+        place_text(plan, node, use, loop, false);
+        use = local;
+    }
     // Constructors propagate the destination to their leaves. Stop at an
     // alias and copy its value before teardown, without changing the lifetime
     // demanded by other uses of the same source (including retaining stores).
@@ -2156,10 +2177,13 @@ static void demand_text(StoragePlan *plan, Node *node, TextDemand use, StorageLo
             }
         }
         break;
-    case N_ASSIGN:
+    case N_ASSIGN: {
+        Node *owner = indexed_owner(a);
+        node->store_element = owner && b->type->contains_text && automatic_owner(owner);
         // A projected store may write through a caller-owned handle.
+        if (plan->first && owner) plan->changed = true;
         if (a->kind == N_NAME) use = join_text(use, a->symbol->text_use);
-        else use.flags |= TEXT_RETAINED;
+        else if (!node->store_element && !(plan->first && owner)) use.flags |= TEXT_RETAINED;
         demand_text(plan, a, local, loop);
         if (node->op == ADD_EQ && node->type->kind == T_STRING) {
             // += allocates in the emitter and carries no temporary_text provenance.
@@ -2173,6 +2197,7 @@ static void demand_text(StoragePlan *plan, Node *node, TextDemand use, StorageLo
         }
         demand_text(plan, b, use, loop);
         break;
+    }
     case N_IF_STMT: case N_IF_EXPR:
         demand_text(plan, a, local, loop);
         demand_text(plan, b, use, loop);
@@ -2228,6 +2253,15 @@ static void demand_text(StoragePlan *plan, Node *node, TextDemand use, StorageLo
         break;
     case N_CALL: {
         Function *callee = node->function;
+        bool push = callee->native && is(node->span, "array_push");
+        node->store_element = push && automatic_owner(a);
+        // Wait for origin propagation before marking a pushed value retained.
+        if (plan->first && push) plan->changed = true;
+        if (node->collection_form == COLLECTION_AUTOMATIC || node->store_element ||
+            (plan->first && push)) {
+            for (Node *arg = a; arg; arg = arg->next) demand_text(plan, arg, local, loop);
+            break;
+        }
         if (produces_text(node)) place_text(plan, node, use, loop, false);
         for (Node *arg = a; arg; arg = arg->next)
             demand_text(plan, arg, argument_use(plan, callee, arg, use, local), loop);

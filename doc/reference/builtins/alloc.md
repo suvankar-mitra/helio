@@ -11,8 +11,9 @@ or an allocation failure traps.
 
 The initializer determines the element type. It must be a copyable value.
 Omit the arena for [automatic storage](../types/scoped-handles.md#automatic-local-storage).
-If the element contains a string, even inside a struct, fixed array, option
-or result, supply a lexical arena name or an arena parameter.
+Automatic arrays copy string bytes into their backing storage once per
+initializer, including active strings in structs, fixed arrays, options
+and results. Filled slots can share these immutable bytes.
 
 The result has `.len` and checked indexing. Bind it with `var` to write
 elements or change the length. See [growth and slice validity](array-push.md)

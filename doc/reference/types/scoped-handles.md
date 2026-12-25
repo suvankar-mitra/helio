@@ -26,8 +26,9 @@ array, view or buffer together with its arena.
 
 `alloc(count, initial)`, `buffer_new()` and `buffer_with_capacity(capacity)`
 use a private arena shared with temporary text at the same lifetime.
-An explicit arena block does not change this choice. Arrays containing
-strings require an explicit arena. Byte buffers can hold text in either form.
+An explicit arena block does not change this choice. Automatic arrays can
+contain strings, including those nested in copyable values. Overwriting or
+popping an element can leave its bytes allocated until the arena exits.
 
 An allocation used only in one loop iteration is reclaimed when that
 iteration ends, including a false condition, a jump or an early return.

@@ -29,8 +29,8 @@ checker records omitted arenas with `compiler_check_automatic_collection`.
 After propagation, the shallowest binding reached by each producer sets
 its placement. A second traversal selects the corresponding loop or
 function and checks deferred local escapes against the full producer set.
-Analysis fallback uses function storage. Text-bearing elements still
-require an explicit arena. See [ADR 0019](decisions/0019-iteration-collections.md).
+Analysis fallback uses function storage. [ADR 0021](decisions/0021-collection-text.md)
+explains how automatic stores and dynamic reads copy active text leaves.
 
 Explicit arena identity remains separate from placement. A marked function
 pushes one `CLEAN_FUNCTION` entry below its owners and lexical arenas. The

@@ -8,6 +8,7 @@ Use two positional arguments. The first must name a live `var` of type
 type `T`. Fixed arrays, views and opaque byte buffers cannot be resized this
 way. Moving the owner while evaluating the value is an error. The checker
 also rejects a value with a temporary arena origin, even in the same arena.
+Automatic arrays preserve appended text beyond the producing iteration.
 
 The value evaluates once before growth, so `array_push(xs, xs[0])` copies
 the first element of a nonempty array. The operation borrows the owner,

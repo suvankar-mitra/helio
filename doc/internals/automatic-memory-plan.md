@@ -2,7 +2,7 @@
 
 **Phases 1–4 implemented.** See [function storage](decisions/0014-function-text.md), [local text](decisions/0015-local-text.md), [iteration storage](decisions/0016-iteration-text.md) and [caller-provided results](decisions/0017-result-text.md). The sections below record the implementation sequence. See the [current memory model](memory-model.md) and [arena rules](../reference/concepts/arenas-and-lifetimes.md).
 
-[Phase 5 — automatic allocation for dynamic collections](automatic-collections-plan.md) includes local collections, iteration storage and fresh owned results. Automatic arrays with text-bearing elements remain proposed for 5E.
+[Phase 5 — automatic allocation for dynamic collections](automatic-collections-plan.md) includes local collections, iteration storage and fresh owned results. Arrays can contain nested strings.
 
 Phases 1–4 cover ordinary strings. The following sections preserve their original implementation sequence and acceptance criteria. No phase adds a collector, reference counts or new public lifetime syntax.
 

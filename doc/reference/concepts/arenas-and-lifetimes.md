@@ -36,8 +36,8 @@ after that iteration. A saved slice can keep the backing allocation alive
 longer. See [fresh collections](../../examples/memory/fresh-collections.hlo).
 
 An incoming owner, a view and an allocation made with an explicit arena
-cannot satisfy this promise. Arrays containing strings require an explicit
-arena. Scoped tagged results and views still require a declared lifetime.
+cannot satisfy this promise. Scoped tagged results and views still require
+a declared lifetime. Fresh arrays may contain strings.
 A byte buffer may contain text.
 
 ## Returning arena-backed storage

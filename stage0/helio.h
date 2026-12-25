@@ -107,7 +107,7 @@ struct Node {
     Origin origin;
     StoragePlacement placement;
     Node *storage_iteration;
-    bool needs_storage_arena, copy_result, deferred_escape;
+    bool copy_element, store_element, needs_storage_arena, copy_result, deferred_escape;
     bool mutable, stops;
 #ifdef HELIO_HOSTED
     int64_t check_handle;

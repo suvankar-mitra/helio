@@ -1,0 +1,23 @@
+// Execute: ./helio run doc/examples/memory/collection-text.hlo
+// Behavior: Save a label through a slice before replacing and popping it.
+// Expected output (exit 0):
+// row 1
+// edited
+
+func labels() -> owned[string] {
+    var rows = alloc(0, "");
+    for i in 0..3 {
+        array_push(rows, "row $i");
+    }
+    rows;
+}
+
+func main() {
+    var rows = labels();
+    val first = slice(rows, 0, 2);
+    val saved = first[1];
+    rows[1] = "edited";
+    array_pop(rows);
+    println(saved);
+    println(array_pop(rows));
+}

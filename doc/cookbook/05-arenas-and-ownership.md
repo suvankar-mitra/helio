@@ -182,14 +182,54 @@ through the handle. `buffer_string` takes a snapshot.
 
 For local use outside loops, Helio releases storage when the function exits.
 Omitting the arena inside an explicit block still asks Helio to choose
-the storage. Pass an explicit arena for arrays of strings or records
-containing strings.
+the storage. Arrays may also hold strings or records containing strings.
 You can return a [fresh owner](#return-a-fresh-array-or-buffer). Its slice
 cannot be returned on its own.
 
 **Practice.** Push another number before taking the slice. Change the
 slice to include both entries and print their sum. Try reserving six
 bytes for the label and check that the output stays the same.
+
+### Keep text from an array
+
+Imagine saving a label before editing a list. A slice follows changes
+to the slots it covers. Reading one slot gives you a value you can keep.
+
+```helio
+func labels() -> owned[string] {
+    var rows = alloc(0, "");
+    for i in 0..3 {
+        array_push(rows, "row $i");
+    }
+    rows;
+}
+
+func main() {
+    var rows = labels();
+    val first = slice(rows, 0, 2);
+    val saved = first[1];
+    rows[1] = "edited";
+    array_pop(rows);
+    println(saved);
+    println(array_pop(rows));
+}
+```
+```text
+row 1
+edited
+```
+
+The empty string tells Helio what each slot holds. Each push saves the
+bytes of the new label so they survive the loop and the return from
+`labels`. The same rule covers strings inside records, fixed arrays and
+the active part of an option or result. The first pop removes row 2.
+The next pop returns the edited label. Neither changes the saved string.
+Repeated edits can consume space until the backing arena is released.
+The usual restriction on pushing temporary text from an explicit arena
+still applies.
+
+**Practice.** Print `first[1]` just before the first pop. Explain why it
+differs from `saved`.
 
 ### Reclaim temporary collections in a loop
 

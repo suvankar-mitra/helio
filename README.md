@@ -85,7 +85,7 @@ See [a greeting that survives an explicit block](doc/examples/memory/caller-text
 [Local arrays and byte buffers](doc/examples/memory/local-collections.hlo) can use
 [iteration storage](doc/examples/memory/iteration-collections.hlo) or function
 storage. Callers also provide storage for [fresh owned results](doc/examples/memory/fresh-collections.hlo).
-Pass an arena explicitly for arrays containing strings or to specify the
+[Arrays of strings](doc/examples/memory/collection-text.hlo) work too. Pass an arena explicitly to specify the
 exact destination, as in this example.
 
 ```helio
@@ -139,7 +139,7 @@ but is not implemented; **Partial** means a more restricted facility exists.
 | First-class transferable arena owners | [Move-only structs](doc/reference/types/structs.md#move-only-owner-structs) carry an owner and its data, with scoped borrows and automatic cleanup | Manual allocation | No built-in arena owner | No built-in arena owner |
 | Scoped temporary string storage | Arena-local `+` and interpolation, plus [automatic function, iteration and return storage](doc/reference/concepts/string-interpolation.md) | Manual storage | GC-managed | Yes (owned strings) |
 | Runtime-sized typed storage | Yes (local or explicit arena) | Yes | Yes | Yes |
-| Automatic allocation for growable arrays and byte buffers | [Partial · byte buffers and arrays with no strings in their elements](doc/features.md#phase-5-milestones) | Manual | Yes | Yes |
+| Automatic allocation for growable arrays and byte buffers | [Yes · copyable elements including strings](doc/features.md#phase-5-milestones) | Manual | Yes | Yes |
 | Growable typed collections | Yes ([arena-backed owned arrays](doc/reference/builtins/array-push.md), push and pop) | Manual | Yes | Yes |
 | General-purpose type generics | Planned | No | Yes | Yes |
 | Standard maps and sets | Planned | No | Maps; sets via maps | Yes |

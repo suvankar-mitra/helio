@@ -1,7 +1,7 @@
 # Phase 5 — Automatic allocation for dynamic collections
 
-**5A–5D implemented. 5E proposed.** Phases 1–4 cover [automatic text storage](automatic-memory-plan.md).
-Helio selects storage for growable arrays without text-bearing elements
+**5A–5E implemented.** Phases 1–4 cover [automatic text storage](automatic-memory-plan.md).
+Helio selects storage for growable arrays of copyable values
 and for byte buffers. See the [scoped handle rules](../reference/types/scoped-handles.md)
 for the current language contract.
 
@@ -161,17 +161,17 @@ before releasing its own scratch storage. Tests exercise empty results,
 growth after return, early exits, named and default arguments, recursion
 and caller cleanup.
 
-### 5E — Text-bearing elements (proposed)
+### 5E — Text-bearing elements (implemented)
 
 An array of strings stores descriptors. Growing or copying the array does
 not extend the lifetime of the bytes. Include nested text in structs, fixed
 arrays and active option/result payloads using `Type.contains_text`.
 
-- Model the initializer, `array_push`, indexed writes and nested field
-  writes as stores. Propagate the collection's lifetime to each string
-  producer. For borrowed bytes without sufficient lifetime, copy active
-  text leaves into the actual backing arena before the store. Evaluate the
-  initializer once and share its immutable copy across filled slots.
+[ADR 0021](decisions/0021-collection-text.md) uses a conservative copy at each automatic store.
+The initializer runs once and shares its copied bytes across filled slots.
+Pushes and projected writes use the actual descriptor arena when all
+reaching owners are automatic. Producers can use local scratch storage.
+
 - Track reads through indexing, slices and `array_pop`. If extracted bytes
   must outlive their collection, copy them into the consuming text
   destination while the source is live. Popping and overwriting slots
