@@ -59,6 +59,60 @@ until the base case returns `1`. Multiplications then finish as calls return.
 Large inputs may overflow or exhaust the native stack; this teaching example
 assumes small nonnegative integers.
 
+### Reuse one function for several types
+
+When a helper only passes a value through, declaring a separate version for
+`int`, `string`, and other types repeats the same logic. Put a type parameter
+in square brackets after the function name. `T` stands for the type inferred
+from the argument at each call:
+
+```helio
+func identity[T](value: T) -> T {
+    value;
+}
+
+func main() {
+    println(identity(42));
+    println(identity("hello"));
+}
+```
+
+```text
+42
+hello
+```
+
+The first call creates an `int` version; the second creates a `string`
+version. Both are checked before native compilation. If a type parameter
+appears in two parameter positions, both arguments must have exactly the
+same type. The compiler can also infer `T` from a fixed array:
+
+```helio
+func first[T](values: [T; 2]) -> T { values[0]; }
+
+func main() {
+    println(first([5, 6]));
+    println(first(["red", "blue"]));
+}
+```
+
+```text
+5
+red
+```
+
+`[T]` also accepts different fixed lengths while inferring the element
+type. Once you learn about options and results in Chapter 04, you can use
+`option[T]` and `result[T, E]` in generic function signatures. Generic type
+parameters can appear in returns and local annotations as well. Only copyable
+values are accepted for now; owned handles and arena capabilities need more
+ownership rules. The
+[generic functions reference](../reference/concepts/functions-and-calls.md#generic-functions)
+has the current limits, and the [example](../examples/functions/generic_identity.hlo)
+shows a recursive generic call. As practice, write a `first[T]` function
+that accepts two `T` values and returns the first; then try calling it with
+two different types and read the compiler diagnostic.
+
 ## Supply named arguments and defaults
 
 Parameters may have constant defaults. At a call site, give positional
@@ -375,6 +429,40 @@ func main() {
 
 These ordinary structs copy their values. [Chapter 05](05-d-advanced-arenas.md#move-an-arena-with-its-data)
 introduces move-only structs for carrying dynamic storage and its owner.
+
+### Make a reusable value struct
+
+A generic struct uses a type parameter for one or more fields. Supply the
+actual type in brackets when constructing it. A function can then infer that
+type from a boxed value:
+
+```helio
+struct Box[T] { value: T }
+
+func unbox[T](box: Box[T]) -> T { box.value; }
+
+func main() {
+    val count = Box[int] { value: 12 };
+    val color = Box[string] { value: "blue" };
+    println(unbox(count));
+    println(unbox(color));
+}
+```
+
+```text
+12
+blue
+```
+
+`Box[int]` and `Box[string]` are separate value types. Their fields still
+copy like those of ordinary structs. Type arguments may include other
+copyable generic structs, arrays, options, and results. Define a generic
+struct before using it in the same file; public generic structs can be used
+through a module name. A bare `Box` is incomplete. See the
+[struct rules](../reference/types/structs.md#generic-value-structs) and the
+[nested example](../examples/aggregates/generic_value_structs.hlo).
+As practice, define `Pair[A, B]` with two fields, then construct
+`Pair[int, string]` and read both fields.
 
 ## Combine arrays and structs
 

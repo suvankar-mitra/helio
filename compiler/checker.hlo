@@ -280,7 +280,9 @@ func check_call(node: int, context: CheckContext) -> int {
                 compiler_check_error(expression, "print expects a primitive value");
             }
         } else {
-            check_require_type(expression, actual, expected);
+            if !compiler_check_generic_accepts(node, actual, expected) {
+                check_require_type(expression, actual, expected);
+            }
             if !compiler_check_native(target) || !buffer_borrow(name) { check_move(expression, actual, context); }
         }
         compiler_check_bind_argument(node, parameter, argument);

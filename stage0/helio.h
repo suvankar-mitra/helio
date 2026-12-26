@@ -25,7 +25,7 @@ enum {
 typedef struct { int kind; Span span; } Token;
 
 typedef enum {
-    T_VOID, T_INT, T_FLOAT, T_BOOL, T_STRING, T_ARRAY, T_STRUCT, T_ARENA, T_OWNED, T_VIEW, T_OPTION, T_RESULT, T_OWNER
+    T_VOID, T_INT, T_FLOAT, T_BOOL, T_STRING, T_ARRAY, T_STRUCT, T_ARENA, T_OWNED, T_VIEW, T_OPTION, T_RESULT, T_OWNER, T_GENERIC
 } TypeKind;
 typedef struct Type Type;
 typedef struct Field Field;
@@ -41,6 +41,9 @@ struct Type {
     Type *element, *failure;
     int64_t length;
     Field *fields, *owner_field;
+    Type *generic_params, *template;
+    Type *type_args[8];
+    unsigned type_arg_count;
     Type *next;
     int order;
     bool declared, scoped_payload, owned_payload, contains_text, contains_resource;
@@ -95,6 +98,7 @@ struct Node {
     Span span;
     Node *a, *b, *c, *next, *parent;
     Type *type, *annotation;
+    Type *generic_arguments[8];
     Symbol *symbol;
     Function *function;
     Node **arguments;
@@ -136,6 +140,7 @@ struct Function {
     Producer *return_sources;
     bool planning_storage, storage_planned;
     Type *result;
+    Type *generic_params;
     Field *params;
     size_t param_count;
     Symbol *symbols;
@@ -157,6 +162,7 @@ struct Function {
 typedef HBuffer Buffer;
 
 static inline bool is_specialization_template(Function *function) {
+    if (function->generic_params) return true;
     for (Field *param = function->params; param; param = param->next)
         if (param->type->kind == T_ARRAY && param->type->length == 0) return true;
     return false;
@@ -180,6 +186,7 @@ typedef struct {
     Token current, previous;
     Type primitives[5], arena_type, owner_type, *buffer_type, *types;
     Function *functions, *entry;
+    Type *generic_params;
     unsigned type_id, symbol_id, temp_id;
     int order, depth;
     bool internal;
@@ -219,6 +226,15 @@ const char *math_constant(Program *program, Span name);
 void parse(Program *program, const Source *source);
 void init_program(Program *program);
 Type *named_type(Program *program, Span name);
+Type *declare_generic_type(Program *program, Span name);
+bool type_has_generic(Type *type);
+bool type_uses_generic(Type *type, Type *parameter);
+Type *specialize_type(Program *program, Type *type, Type **arguments);
+bool generic_value_type(Type *type, unsigned depth);
+Type *instantiate_generic_struct(Program *program, Type *base, Type **arguments,
+                                  unsigned count, Span site);
+Type *find_generic_struct(Program *program, Span name);
+void finalize_generic_struct_instances(Program *program, Type *base);
 bool valid_float(Span span);
 void check(Program *program);
 void generate(Program *program, Buffer *output);

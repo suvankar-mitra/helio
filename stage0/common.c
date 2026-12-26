@@ -123,6 +123,8 @@ void init_program(Program *p) {
 }
 
 Type *named_type(Program *p, Span name) {
+    for (Type *type = p->generic_params; type; type = type->next)
+        if (same(type->name, name)) return type;
     if (same(p->owner_type.name, name)) return &p->owner_type;
     if (same(p->arena_type.name, name)) return &p->arena_type;
     for (int i = T_VOID; i <= T_STRING; i++)
@@ -130,10 +132,152 @@ Type *named_type(Program *p, Span name) {
     if (same(p->buffer_type->name, name)) return p->buffer_type;
     Module *module = module_for_source(p, name.source);
     for (Type *type = p->types; type; type = type->next)
-        if (type->kind == T_STRUCT && type->module == module && same(type->name, name)) return type;
+        if (type->kind == T_STRUCT && !type->template &&
+            type->module == module && same(type->name, name)) return type;
     Type *type = allocate(sizeof(*type));
     *type = (Type){.kind = T_STRUCT, .id = ++p->type_id, .name = name, .module = module, .next = p->types};
     p->types = type;
+    return type;
+}
+
+Type *find_generic_struct(Program *p, Span name) {
+    Module *module = module_for_source(p, name.source);
+    for (Type *type = p->types; type; type = type->next)
+        if (type->kind == T_STRUCT && !type->template && type->generic_params &&
+            type->module == module && same(type->name, name)) return type;
+    return NULL;
+}
+
+Type *declare_generic_type(Program *p, Span name) {
+    if (is(name, "void") || is(name, "int") || is(name, "float") || is(name, "bool") ||
+        is(name, "string") || is(name, "arena") || is(name, "arena_owner") ||
+        is(name, "owned") || is(name, "view") || is(name, "option") ||
+        is(name, "result") || is(name, "buffer"))
+        error(p, name, "reserved type parameter name");
+    unsigned count = 0;
+    for (Type *type = p->generic_params; type; type = type->next) {
+        if (same(type->name, name)) error(p, name, "duplicate type parameter");
+        count++;
+    }
+    if (count == 8) error(p, name, "generic function supports at most 8 type parameters");
+    Type *type = allocate(sizeof(*type));
+    *type = (Type){.kind = T_GENERIC, .id = count, .name = name, .declared = true};
+    Type **tail = &p->generic_params;
+    while (*tail) tail = &(*tail)->next;
+    *tail = type;
+    return type;
+}
+
+bool type_uses_generic(Type *type, Type *parameter) {
+    if (type == parameter) return true;
+    if (type->template)
+        for (unsigned i = 0; i < type->type_arg_count; i++)
+            if (type_uses_generic(type->type_args[i], parameter)) return true;
+    if (type->kind == T_ARRAY || type->kind == T_OPTION || type->kind == T_RESULT)
+        return type_uses_generic(type->element, parameter) ||
+               (type->failure && type_uses_generic(type->failure, parameter));
+    return false;
+}
+
+bool type_has_generic(Type *type) {
+    if (type->kind == T_GENERIC) return true;
+    if (type->generic_params) return true;
+    if (type->template)
+        for (unsigned i = 0; i < type->type_arg_count; i++)
+            if (type_has_generic(type->type_args[i])) return true;
+    if (type->kind == T_ARRAY || type->kind == T_OPTION || type->kind == T_RESULT)
+        return type_has_generic(type->element) ||
+               (type->failure && type_has_generic(type->failure));
+    return false;
+}
+
+Type *specialize_type(Program *p, Type *type, Type **arguments) {
+    if (type->kind == T_GENERIC) return arguments[type->id];
+    if (!type_has_generic(type)) return type;
+    if (type->template) {
+        Type *args[8];
+        for (unsigned i = 0; i < type->type_arg_count; i++)
+            args[i] = specialize_type(p, type->type_args[i], arguments);
+        return instantiate_generic_struct(p, type->template, args, type->type_arg_count, type->name);
+    }
+    if (type->kind == T_ARRAY)
+        return array_type(p, specialize_type(p, type->element, arguments), type->length);
+    Type *element = specialize_type(p, type->element, arguments);
+    Type *failure = type->failure ? specialize_type(p, type->failure, arguments) : NULL;
+    return tagged_type(p, element, failure, type->name);
+}
+
+bool generic_value_type(Type *type, unsigned depth) {
+    if (depth > 64 || type->kind == T_VOID || type_forbids_copy(type) || type->contains_resource)
+        return false;
+    if (type->kind == T_ARRAY || type->kind == T_OPTION || type->kind == T_RESULT) {
+        if (!generic_value_type(type->element, depth + 1)) return false;
+        if (type->failure && !generic_value_type(type->failure, depth + 1)) return false;
+    }
+    if (type->kind == T_STRUCT)
+        for (Field *field = type->fields; field; field = field->next)
+            if (!generic_value_type(field->type, depth + 1)) return false;
+    return true;
+}
+
+static void fill_generic_struct_instance(Program *p, Type *type) {
+    Type *base = type->template;
+    Span site = type->name;
+    if (!base->declared || !base->fields) return;
+    if (!base->generic_params) error(p, site, "type is not generic");
+    if (module_for_source(p, site.source) != base->module && !base->public)
+        error(p, site, "private member '%.*s'", (int)site.len, site.data);
+    unsigned arity = 0;
+    for (Type *param = base->generic_params; param; param = param->next) arity++;
+    if (type->type_arg_count != arity)
+        error(p, site, "wrong number of type arguments: expected %u, got %u", arity,
+              type->type_arg_count);
+    for (unsigned i = 0; i < type->type_arg_count; i++)
+        if (!type_has_generic(type->type_args[i]) &&
+            !generic_value_type(type->type_args[i], 0))
+            error(p, site, "generic struct type argument must be a copyable value type");
+    if (type->fields) return;
+    Field **tail = &type->fields;
+    for (Field *field = base->fields; field; field = field->next) {
+        Field *copy = allocate(sizeof(*copy));
+        *copy = *field;
+        copy->type = specialize_type(p, field->type, type->type_args);
+        copy->next = NULL;
+        *tail = copy;
+        tail = &copy->next;
+    }
+}
+
+void finalize_generic_struct_instances(Program *p, Type *base) {
+    for (Type *type = p->types; type; type = type->next)
+        if (type->template == base) fill_generic_struct_instance(p, type);
+}
+
+Type *instantiate_generic_struct(Program *p, Type *base, Type **arguments,
+                                  unsigned count, Span site) {
+    if (base->declared && base->fields && !base->generic_params)
+        error(p, site, "type is not generic");
+    unsigned instances = 0;
+    for (Type *type = p->types; type; type = type->next) {
+        if (type->template != base) continue;
+        if (!type_has_generic(type)) instances++;
+        bool same_args = type->type_arg_count == count;
+        for (unsigned i = 0; same_args && i < count; i++)
+            if (type->type_args[i] != arguments[i]) same_args = false;
+        if (same_args) return type;
+    }
+    bool concrete = true;
+    for (unsigned i = 0; i < count; i++)
+        if (type_has_generic(arguments[i])) concrete = false;
+    if (concrete && instances >= 128)
+        error(p, site, "generic struct specialization limit exceeded (128)");
+    Type *type = allocate(sizeof(*type));
+    *type = (Type){.kind = T_STRUCT, .id = ++p->type_id, .name = site,
+                   .module = base->module, .public = base->public, .declared = true,
+                   .template = base, .type_arg_count = count, .next = p->types};
+    for (unsigned i = 0; i < count; i++) type->type_args[i] = arguments[i];
+    p->types = type;
+    fill_generic_struct_instance(p, type);
     return type;
 }
 
@@ -163,8 +307,10 @@ Module *find_module(Program *p, Span name) {
 Type *module_type(Program *p, Span module_name, Span name) {
     Module *module = find_module(p, module_name);
     for (Type *type = p->types; type; type = type->next)
-        if (type->kind == T_STRUCT && type->module == module && same(type->name, name)) {
-            if (!type->public) error(p, name, "private member '%.*s'", (int)name.len, name.data);
+        if (type->kind == T_STRUCT && !type->template &&
+            type->module == module && same(type->name, name)) {
+            if (type->declared && !type->public)
+                error(p, name, "private member '%.*s'", (int)name.len, name.data);
             return type;
         }
     Type *type = allocate(sizeof(*type));

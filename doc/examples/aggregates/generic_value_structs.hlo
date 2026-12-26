@@ -1,0 +1,38 @@
+// Execute: ./helio run doc/examples/aggregates/generic_value_structs.hlo
+// Behavior: Construct reusable value structs with explicit type arguments.
+// Expected output (exit 0):
+// 12
+// blue
+// 3
+// 5
+// 7
+// red
+// 2
+
+struct Box[T] { value: T; }
+struct Pair[A, B] { first: A; second: B; }
+struct MaybeBox[T] { item: option[T]; }
+
+func unbox[T](box: Box[T]) -> T { box.value; }
+func boxed[T](value: T) -> Box[T] { Box[T] { value: value }; }
+func swap[A, B](pair: Pair[A, B]) -> Pair[B, A] {
+    Pair[B, A] { first: pair.second, second: pair.first };
+}
+
+func main() {
+    val number = Box[int] { value: 12 };
+    val color = Box[string] { value: "blue" };
+    println(unbox(number));
+    println(unbox(color));
+    val pair = Pair[int, Box[int]] { first: 1, second: Box[int] { value: 3 } };
+    println(pair.second.value);
+    val maybe = MaybeBox[int] { item: tag option[int].some(5) };
+    match maybe.item {
+        some(value) { println(value); }
+        none { println(0); }
+    }
+    println(boxed(7).value);
+    val reversed = swap(Pair[int, string] { first: 2, second: "red" });
+    println(reversed.first);
+    println(reversed.second);
+}

@@ -45,6 +45,8 @@ guided path, see the [cookbook](../cookbook/README.md).
 | [explicit_and_final_expression_returns.hlo](functions/explicit_and_final_expression_returns.hlo) | Typed parameters, explicit and final-expression returns, and early void return. |
 | [named_and_default_arguments.hlo](functions/named_and_default_arguments.hlo) | Positional and named calls, constant defaults, and source-order evaluation of named arguments. |
 | [recursive_fibonacci.hlo](functions/recursive_fibonacci.hlo) | Recursion and an `if` expression as the return value. |
+| [generic_identity.hlo](functions/generic_identity.hlo) | Inferred generic function specializations for primitives and fixed arrays, repeated type checks, and recursion. |
+| [generic_nested_types.hlo](functions/generic_nested_types.hlo) | Infer type parameters through arrays, options and results, then return nested generic values. |
 
 ## Arrays and structs
 
@@ -54,6 +56,7 @@ guided path, see the [cookbook](../cookbook/README.md).
 | [length_independent_parameters.hlo](aggregates/length_independent_parameters.hlo) | Compile-time specialization of one array parameter for multiple fixed lengths. |
 | [struct_fields_and_value_copies.hlo](aggregates/struct_fields_and_value_copies.hlo) | Struct declarations, named field initialization, projection, mutation, and value copies. |
 | [array_of_structs.hlo](aggregates/array_of_structs.hlo) | Combining arrays and structs, updating a nested field, and iterating over the array. |
+| [generic_value_structs.hlo](aggregates/generic_value_structs.hlo) | Explicit type arguments for reusable value structs, nested fields, and generic functions over structs. |
 
 ## Arenas, ownership, and views
 
@@ -141,6 +144,8 @@ creates or truncates the output path. The last two commands print statuses
 | --- | --- |
 | [main.hlo](modules/main.hlo) | A relative import, qualified `pub func` call, and construction of a qualified `pub struct`. |
 | [math_utils.hlo](modules/math_utils.hlo) | The exported function and value struct consumed by `main.hlo`. |
+| [generic_main.hlo](modules/generic_main.hlo) | Import a public generic value struct and a generic function. |
+| [generic_box.hlo](modules/generic_box.hlo) | The exported generic declarations consumed by `generic_main.hlo`. |
 
 ## Algorithms
 

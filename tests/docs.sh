@@ -125,6 +125,7 @@ for example in "$root"/doc/examples/*/*.hlo; do
     entry=${example#"$root"/}
     case "$entry" in
         doc/examples/modules/math_utils.hlo) entry=doc/examples/modules/main.hlo ;;
+        doc/examples/modules/generic_box.hlo) entry=doc/examples/modules/generic_main.hlo ;;
     esac
     if ! awk -v command="./helio run $entry" '
         !/^\/\// { exit }

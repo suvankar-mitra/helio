@@ -37,6 +37,8 @@ or reuses a concrete function for the full tuple of argument types. Thus
 `.len` remains a compile-time-known fixed length and calls still copy array
 values. There is no pointer decay, hidden allocation, length metadata, or
 implicit conversion to [`view[T]`](scoped-handles.md).
+`T` may itself be a function type parameter, so `[T]` can infer both the
+element type and the concrete array length from a call.
 
 ```helio
 func sum(values: [int]) -> int {

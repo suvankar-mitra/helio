@@ -95,6 +95,52 @@ positive hello "$examples/basics/hello_world.hlo" 'Hello, Helio!
 '
 positive fib "$examples/functions/recursive_fibonacci.hlo" '55
 '
+positive generic-functions "$examples/functions/generic_identity.hlo" '42
+hello
+true
+7
+2
+3
+'
+positive generic-nested-types "$examples/functions/generic_nested_types.hlo" '4
+yes
+9
+6
+true
+8
+z
+'
+positive generic-value-structs "$examples/aggregates/generic_value_structs.hlo" '12
+blue
+3
+5
+7
+red
+2
+'
+negative generic-repeated-type 'func same[T](a: T, b: T) -> T { a; }
+func main() { same(1, "x"); }' 2:23 \
+    'type mismatch: expected T, got string' 'func main() { same(1, "x"); }' '                      ^^^'
+negative generic-owned-argument 'func identity[T](value: T) -> T { value; }
+func main() { arena scratch { val xs = alloc(scratch, 1, 0); identity(xs); } }' 2:62 \
+    'generic type argument must be a copyable value type' \
+    'func main() { arena scratch { val xs = alloc(scratch, 1, 0); identity(xs); } }' \
+    '                                                             ^^^^^^^^'
+negative generic-nested-mismatch 'func both[T](a: option[T], b: option[T]) -> bool { true; }
+func main() { both(tag option[int].some(1), tag option[string].some("x")); }' 2:64 \
+    'type mismatch: expected option[T], got option[string]' \
+    'func main() { both(tag option[int].some(1), tag option[string].some("x")); }' \
+    '                                                               ^^^^'
+negative generic-struct-arity 'struct Box[T] { value: T; }
+func main() { val box = Box[int, string] { value: 1 }; }' 2:25 \
+    'wrong number of type arguments: expected 1, got 2' \
+    'func main() { val box = Box[int, string] { value: 1 }; }' \
+    '                        ^^^'
+negative generic-struct-owned 'struct Box[T] { value: T; }
+func main() { val x: Box[owned[int]] = 0; }' 2:22 \
+    'generic struct type argument must be a copyable value type' \
+    'func main() { val x: Box[owned[int]] = 0; }' \
+    '                     ^^^'
 positive aggregates "$examples/aggregates/array_of_structs.hlo" '15
 '
 positive length-independent-arrays "$examples/aggregates/length_independent_parameters.hlo" '6
@@ -1820,6 +1866,33 @@ func main() { val pair = util.make(3); println(pair.value + isqrt(9)); }
 PROGRAM
 positive local-modules "$suite/modules/main.hlo" '9
 '
+cat > "$suite/modules/generic.hlo" <<'PROGRAM'
+pub struct Box[T] { value: T; }
+pub func lift[T](value: T) -> Box[T] { Box[T] { value: value }; }
+PROGRAM
+cat > "$suite/modules/generic-main.hlo" <<'PROGRAM'
+import "./generic.hlo";
+func get(box: generic.Box[int]) -> int { box.value; }
+func main() {
+    val number = generic.Box[int] { value: 5 };
+    println(get(number));
+    println(generic.lift("hi").value);
+}
+PROGRAM
+positive generic-modules "$suite/modules/generic-main.hlo" '5
+hi
+'
+cat > "$suite/modules/generic_private.hlo" <<'PROGRAM'
+struct Secret[T] { value: T; }
+PROGRAM
+cat > "$suite/modules/generic_private_main.hlo" <<'PROGRAM'
+import "./generic_private.hlo";
+func main() { val value = generic_private.Secret[int] { value: 1 }; }
+PROGRAM
+status_is 1 env CC="$suite/forbidden-cc" "$compiler" build "$suite/modules/generic_private_main.hlo" -o "$suite/private-output"
+grep -F "private member 'Secret'" "$suite/stderr" >/dev/null || fail "generic-private-access diagnostic"
+[ ! -e "$suite/cc-invoked" ] || fail "generic-private-access reached native compilation"
+pass generic-private-access
 cat > "$suite/modules/private.hlo" <<'PROGRAM'
 func hidden() -> int { 1; }
 PROGRAM

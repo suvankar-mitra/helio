@@ -26,5 +26,7 @@ These retrospective ADRs record durable decisions evidenced by the repository. T
 | [0019](0019-iteration-collections.md) | Accepted | Place automatic collections using owner and view lifetimes. |
 | [0020](0020-fresh-results.md) | Accepted | Supply caller storage for fresh owned returns. |
 | [0021](0021-collection-text.md) | Accepted | Preserve text across automatic collection stores and reads. |
+| [0022](0022-inferred-generic-functions.md) | Accepted | Infer direct copyable type parameters and specialize checked functions. |
+| [0023](0023-generic-value-structs.md) | Accepted | Compose type parameters through arrays, tags and value structs. |
 
 When a decision materially changes, add a new ADR that supersedes the old one; do not rewrite accepted history.

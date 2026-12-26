@@ -242,8 +242,17 @@ void install_builtins(Program *p) {
         {"compiler_node_name", "h_compiler_node_name", T_VOID, 3, {T_INT, T_INT, T_INT}, true},
         {"compiler_branch_statement", "h_compiler_branch_statement", T_VOID, 1, {T_INT}, true},
         {"compiler_named_type", "h_compiler_named_type", T_INT, 2, {T_INT, T_INT}, true},
+        {"compiler_generic_type", "h_compiler_generic_type", T_VOID, 2, {T_INT, T_INT}, true},
+        {"compiler_parse_generic_struct", "h_compiler_parse_generic_struct", T_BOOL, 2, {T_INT, T_INT}, true},
+        {"compiler_type_generic_arity", "h_compiler_type_generic_arity", T_INT, 1, {T_INT}, true},
+        {"compiler_type_generic_params", "h_compiler_type_generic_params", T_VOID, 1, {T_INT}, true},
+        {"compiler_generic_begin", "h_compiler_generic_begin", T_INT, 3, {T_INT, T_INT, T_INT}, true},
+        {"compiler_generic_arg", "h_compiler_generic_arg", T_VOID, 2, {T_INT, T_INT}, true},
+        {"compiler_generic_end", "h_compiler_generic_end", T_INT, 1, {T_INT}, true},
         {"compiler_array_type", "h_compiler_array_type", T_INT, 4, {T_INT, T_INT, T_INT, T_INT}, true},
         {"compiler_parse_is_scoped", "h_compiler_parse_is_scoped", T_BOOL, 1, {T_INT}, true},
+        {"compiler_parse_is_generic", "h_compiler_parse_is_generic", T_BOOL, 1, {T_INT}, true},
+        {"compiler_parse_has_generic", "h_compiler_parse_has_generic", T_BOOL, 1, {T_INT}, true},
         {"compiler_parse_is_open_array", "h_compiler_parse_is_open_array", T_BOOL, 1, {T_INT}, true},
         {"compiler_parse_tagged_type", "h_compiler_parse_tagged_type", T_INT, 4, {T_INT, T_INT, T_INT, T_INT}, true},
         {"compiler_parse_buffer_type", "h_compiler_parse_buffer_type", T_INT, 2, {T_BOOL, T_INT}, true},
@@ -293,6 +302,7 @@ void install_builtins(Program *p) {
         {"compiler_check_mutable", "h_compiler_check_mutable", T_BOOL, 1, {T_INT}, true},
         {"compiler_check_target", "h_compiler_check_target", T_INT, 1, {T_INT}, true},
         {"compiler_check_open_array_accepts", "h_compiler_check_open_array_accepts", T_BOOL, 2, {T_INT, T_INT}, true},
+        {"compiler_check_generic_accepts", "h_compiler_check_generic_accepts", T_BOOL, 3, {T_INT, T_INT, T_INT}, true},
         {"compiler_check_specialize_call", "h_compiler_check_specialize_call", T_INT, 1, {T_INT}, true},
         {"compiler_check_params", "h_compiler_check_params", T_INT, 1, {T_INT}, true},
         {"compiler_check_result", "h_compiler_check_result", T_INT, 1, {T_INT}, true},
@@ -399,6 +409,15 @@ static void bind_argument(Node *call, Field *parameter, Node *argument) {
 }
 
 static const char *type_name(Type *type) {
+    if (type->kind == T_GENERIC) return format("%.*s", (int)type->name.len, type->name.data);
+    if (type->template) {
+        Buffer name = {0};
+        append(&name, "%.*s[", (int)type->name.len, type->name.data);
+        for (unsigned i = 0; i < type->type_arg_count; i++)
+            append(&name, "%s%s", i ? ", " : "", type_name(type->type_args[i]));
+        append(&name, "]");
+        return name.data;
+    }
     if (type->kind == T_ARRAY)
         return format("[%s; %" PRId64 "]", type_name(type->element), type->length);
     if (type->kind == T_OWNED || type->kind == T_VIEW)
@@ -406,6 +425,32 @@ static const char *type_name(Type *type) {
     if (type->kind == T_OPTION) return format("option[%s]", type_name(type->element));
     if (type->kind == T_RESULT) return format("result[%s, %s]", type_name(type->element), type_name(type->failure));
     return format("%.*s", (int)type->name.len, type->name.data);
+}
+
+static void reject_bare_generic_struct(Program *p, Type *type, Span site, unsigned depth) {
+    if (!type || depth > 64) return;
+    if (type->kind == T_STRUCT && type->module &&
+        module_for_source(p, site.source) != type->module &&
+        !(type->template ? type->template->public : type->public))
+        error(p, site, "private member '%.*s'", (int)type->name.len, type->name.data);
+    if (type->kind == T_STRUCT && type->generic_params && !type->template)
+        error(p, site, "generic struct requires type arguments");
+    if (type->kind == T_ARRAY || type->kind == T_OPTION || type->kind == T_RESULT) {
+        reject_bare_generic_struct(p, type->element, site, depth + 1);
+        reject_bare_generic_struct(p, type->failure, site, depth + 1);
+    }
+    if (type->template)
+        for (unsigned i = 0; i < type->type_arg_count; i++)
+            reject_bare_generic_struct(p, type->type_args[i], site, depth + 1);
+}
+
+static void reject_bare_generic_annotations(Program *p, Node *node) {
+    if (!node) return;
+    reject_bare_generic_struct(p, node->annotation, node->span, 0);
+    reject_bare_generic_annotations(p, node->a);
+    reject_bare_generic_annotations(p, node->b);
+    reject_bare_generic_annotations(p, node->c);
+    reject_bare_generic_annotations(p, node->next);
 }
 
 // Move snapshots only contain the visible move-only bindings, innermost first.
@@ -604,6 +649,55 @@ static void *check_record(int64_t handle, HandleKind kind) {
 
 static bool open_array(Type *type) { return type && type->kind == T_ARRAY && type->length == 0; }
 
+static bool generic_accepts(Program *p, Node *call, Type *actual, Type *expected) {
+    if (expected->kind == T_GENERIC) {
+        if (!generic_value_type(actual, 0))
+            error(p, call->span, "generic type argument must be a copyable value type");
+        Type **slot = &call->generic_arguments[expected->id];
+        if (!*slot) *slot = actual;
+        return *slot == actual;
+    }
+    if (!type_has_generic(expected)) return false;
+    if (actual->kind != expected->kind ||
+        (expected->kind == T_ARRAY && expected->length != 0 && actual->length != expected->length)) return false;
+    if (expected->kind == T_ARRAY || expected->kind == T_OPTION || expected->kind == T_RESULT) {
+        bool element = type_has_generic(expected->element) ?
+            generic_accepts(p, call, actual->element, expected->element) :
+            actual->element == expected->element;
+        if (!element) return false;
+        if (expected->failure)
+            return type_has_generic(expected->failure) ?
+                generic_accepts(p, call, actual->failure, expected->failure) :
+                actual->failure == expected->failure;
+        return true;
+    }
+    if (expected->template) {
+        if (actual->template != expected->template) return false;
+        for (unsigned i = 0; i < expected->type_arg_count; i++)
+            if (type_has_generic(expected->type_args[i]) ?
+                !generic_accepts(p, call, actual->type_args[i], expected->type_args[i]) :
+                actual->type_args[i] != expected->type_args[i]) return false;
+        return true;
+    }
+    return false;
+}
+
+static void replace_generic_annotations(Program *p, Node *node, Type **arguments) {
+    if (!node) return;
+    if (node->annotation && type_has_generic(node->annotation))
+        node->annotation = specialize_type(p, node->annotation, arguments);
+    replace_generic_annotations(p, node->a, arguments);
+    replace_generic_annotations(p, node->b, arguments);
+    replace_generic_annotations(p, node->c, arguments);
+    replace_generic_annotations(p, node->next, arguments);
+}
+
+bool h_compiler_check_generic_accepts(int64_t call_id, int64_t actual_id, int64_t expected_id) {
+    Node *call = check_record(call_id, HANDLE_NODE);
+    return generic_accepts(current_check()->program, call,
+                           check_record(actual_id, HANDLE_TYPE), check_record(expected_id, HANDLE_TYPE));
+}
+
 static Node *copy_node(Node *node) {
     if (!node) return NULL;
     Node *copy = allocate(sizeof(*copy));
@@ -626,11 +720,16 @@ static Field *copy_params(Field *field, Node *call) {
             Node *argument = call->arguments[field->param_index];
             Node *expression = argument && argument->kind == N_NAMED_ARG ? argument->a : argument;
             if (!expression || expression->type->kind != T_ARRAY || expression->type->length == 0 ||
-                expression->type->element != field->type->element)
+                expression->type->element !=
+                    specialize_type(current_check()->program, field->type->element,
+                                    call->generic_arguments))
                 error(current_check()->program, expression ? expression->span : call->span,
                       "type mismatch: expected %s, got %s", type_name(field->type),
                       expression ? type_name(expression->type) : "missing argument");
             copy->type = expression->type;
+        } else if (type_has_generic(field->type)) {
+            copy->type = specialize_type(current_check()->program, field->type,
+                                         call->generic_arguments);
         }
         *tail = copy; tail = &copy->next;
     }
@@ -657,6 +756,7 @@ int64_t h_compiler_check_specialize_call(int64_t call_id) {
     Function *base = call->function;
     bool needs = false;
     for (Field *field = base->params; field; field = field->next) if (open_array(field->type)) needs = true;
+    if (base->generic_params) needs = true;
     if (!needs) return host_handle(check_handles(), base, HANDLE_FUNCTION);
     Field *params = copy_params(base->params, call);
     Program *p = current_check()->program;
@@ -669,10 +769,14 @@ int64_t h_compiler_check_specialize_call(int64_t call_id) {
     unsigned count = 0;
     for (Function *candidate = p->functions; candidate; candidate = candidate->next)
         if (candidate->template == base) count++;
-    if (count >= 128) error(p, call->span, "unbounded recursive array specialization");
+    if (count >= 128) error(p, call->span, "specialization limit exceeded (128 per function)");
     Function *special = allocate(sizeof(*special));
     *special = *base;
     special->params = params; special->body = copy_node(base->body); special->symbols = NULL;
+    special->generic_params = NULL;
+    if (type_has_generic(base->result))
+        special->result = specialize_type(p, base->result, call->generic_arguments);
+    replace_generic_annotations(p, special->body, call->generic_arguments);
     special->template = base; special->specialization_id = count + 1; special->next = NULL;
     Function **tail = &p->functions;
     while (*tail) tail = &(*tail)->next;
@@ -1079,6 +1183,49 @@ void h_compiler_check_set_stops(int64_t handle, bool stops) {
 #ifndef HELIO_HOSTED
 static bool seed_open_array(Type *type) { return type && type->kind == T_ARRAY && type->length == 0; }
 
+static bool seed_generic_accepts(Check *ctx, Node *call, Type *actual, Type *expected) {
+    if (expected->kind == T_GENERIC) {
+        if (!generic_value_type(actual, 0))
+            error(ctx->program, call->span, "generic type argument must be a copyable value type");
+        Type **slot = &call->generic_arguments[expected->id];
+        if (!*slot) *slot = actual;
+        return *slot == actual;
+    }
+    if (!type_has_generic(expected)) return false;
+    if (actual->kind != expected->kind ||
+        (expected->kind == T_ARRAY && expected->length != 0 && actual->length != expected->length)) return false;
+    if (expected->kind == T_ARRAY || expected->kind == T_OPTION || expected->kind == T_RESULT) {
+        bool element = type_has_generic(expected->element) ?
+            seed_generic_accepts(ctx, call, actual->element, expected->element) :
+            actual->element == expected->element;
+        if (!element) return false;
+        if (expected->failure)
+            return type_has_generic(expected->failure) ?
+                seed_generic_accepts(ctx, call, actual->failure, expected->failure) :
+                actual->failure == expected->failure;
+        return true;
+    }
+    if (expected->template) {
+        if (actual->template != expected->template) return false;
+        for (unsigned i = 0; i < expected->type_arg_count; i++)
+            if (type_has_generic(expected->type_args[i]) ?
+                !seed_generic_accepts(ctx, call, actual->type_args[i], expected->type_args[i]) :
+                actual->type_args[i] != expected->type_args[i]) return false;
+        return true;
+    }
+    return false;
+}
+
+static void seed_replace_generic_annotations(Program *p, Node *node, Type **arguments) {
+    if (!node) return;
+    if (node->annotation && type_has_generic(node->annotation))
+        node->annotation = specialize_type(p, node->annotation, arguments);
+    seed_replace_generic_annotations(p, node->a, arguments);
+    seed_replace_generic_annotations(p, node->b, arguments);
+    seed_replace_generic_annotations(p, node->c, arguments);
+    seed_replace_generic_annotations(p, node->next, arguments);
+}
+
 static Node *seed_copy_node(Node *node) {
     if (!node) return NULL;
     Node *copy = allocate(sizeof(*copy));
@@ -1091,7 +1238,7 @@ static Node *seed_copy_node(Node *node) {
     return copy;
 }
 
-static Field *seed_copy_params(Field *field, Node *call) {
+static Field *seed_copy_params(Program *program, Field *field, Node *call) {
     Field *first = NULL, **tail = &first;
     for (; field; field = field->next) {
         Field *copy = allocate(sizeof(*copy)); *copy = *field; copy->next = NULL; copy->param_index = 0;
@@ -1099,9 +1246,13 @@ static Field *seed_copy_params(Field *field, Node *call) {
             Node *argument = call->arguments[field->param_index];
             Node *expression = argument && argument->kind == N_NAMED_ARG ? argument->a : argument;
             if (!expression || expression->type->kind != T_ARRAY || expression->type->length == 0 ||
-                expression->type->element != field->type->element)
+                expression->type->element !=
+                    specialize_type(program, field->type->element, call->generic_arguments))
                 h_fail("internal error: invalid array specialization");
             copy->type = expression->type;
+        } else if (type_has_generic(field->type)) {
+            copy->type = specialize_type(program, field->type,
+                                         call->generic_arguments);
         }
         *tail = copy; tail = &copy->next;
     }
@@ -1111,8 +1262,9 @@ static Field *seed_copy_params(Field *field, Node *call) {
 static Function *seed_specialize(Check *ctx, Node *call, Function *base) {
     bool needs = false;
     for (Field *field = base->params; field; field = field->next) if (seed_open_array(field->type)) needs = true;
+    if (base->generic_params) needs = true;
     if (!needs) return base;
-    Field *params = seed_copy_params(base->params, call);
+    Field *params = seed_copy_params(ctx->program, base->params, call);
     for (Function *candidate = ctx->program->functions; candidate; candidate = candidate->next) {
         if (candidate->template != base) continue;
         Field *a = candidate->params, *b = params;
@@ -1122,9 +1274,13 @@ static Function *seed_specialize(Check *ctx, Node *call, Function *base) {
     unsigned count = 0;
     for (Function *candidate = ctx->program->functions; candidate; candidate = candidate->next)
         if (candidate->template == base) count++;
-    if (count >= 128) error(ctx->program, call->span, "unbounded recursive array specialization");
+    if (count >= 128) error(ctx->program, call->span, "specialization limit exceeded (128 per function)");
     Function *copy = allocate(sizeof(*copy)); *copy = *base;
     copy->params = params; copy->body = seed_copy_node(base->body); copy->symbols = NULL;
+    copy->generic_params = NULL;
+    if (type_has_generic(base->result))
+        copy->result = specialize_type(ctx->program, base->result, call->generic_arguments);
+    seed_replace_generic_annotations(ctx->program, copy->body, call->generic_arguments);
     copy->template = base; copy->specialization_id = count + 1; copy->next = NULL;
     Function **tail = &ctx->program->functions; while (*tail) tail = &(*tail)->next; *tail = copy;
     return copy;
@@ -1359,7 +1515,8 @@ static Type *call(Check *ctx, Node *node) {
             const char *reason = rule("print", actual, NULL, false);
             if (*reason) error(p, expression->span, "%s", reason);
         } else {
-            require_type(ctx, expression->span, actual, parameter->type);
+            if (!seed_generic_accepts(ctx, node, actual, parameter->type))
+                require_type(ctx, expression->span, actual, parameter->type);
             bool buffer_borrow = target->native &&
                 (is(node->span, "buffer_len") || is(node->span, "buffer_capacity") ||
                  is(node->span, "buffer_clear") || is(node->span, "buffer_pop") ||
@@ -1682,6 +1839,7 @@ static void statement(Check *ctx, Node *node) {
 #endif
 
 static void order_type(Program *p, Type *type, unsigned depth) {
+    if (type_has_generic(type)) return;
     bool tagged = type->kind == T_OPTION || type->kind == T_RESULT;
     if ((!tagged && type->kind != T_ARRAY && type->kind != T_STRUCT) || type->order > 0) return;
     if (type->order < 0) error(p, type->name, "recursive value type");
@@ -2335,6 +2493,16 @@ void check(Program *p) {
 
     for (Type *type = p->types; type; type = type->next)
         if (!type->declared) error(p, type->name, "undefined type '%.*s'", (int)type->name.len, type->name.data);
+
+    for (Type *type = p->types; type; type = type->next)
+        for (Field *field = type->fields; field; field = field->next)
+            reject_bare_generic_struct(p, field->type, field->name, 0);
+    for (Function *function = p->functions; function; function = function->next) {
+        reject_bare_generic_struct(p, function->result, function->name, 0);
+        for (Field *field = function->params; field; field = field->next)
+            reject_bare_generic_struct(p, field->type, field->name, 0);
+        reject_bare_generic_annotations(p, function->body);
+    }
 
     resolve_owner_fields(p);
     // Validate defaults once in an empty scope before any body can use them.

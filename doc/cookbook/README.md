@@ -61,6 +61,8 @@ contracts; the book shows how to use them.
 | Value structs and fixed arrays | [Pass and return arrays](03-functions-and-data.md#pass-and-return-arrays-in-functions), [independent struct copies](03-functions-and-data.md#copies-are-independent-values) |
 | Bounds-checked indexing | [Bounds checking](03-functions-and-data.md#bounds-checking-protects-memory) |
 | Length-independent fixed-array parameters | [Accept several fixed lengths](03-functions-and-data.md#accept-several-fixed-lengths) |
+| Inferred generic functions for copyable values | [Reuse one function for several types](03-functions-and-data.md#reuse-one-function-for-several-types) |
+| Generic value structs | [Make a reusable value struct](03-functions-and-data.md#make-a-reusable-value-struct) |
 | String interpolation and formatting | [Format different kinds of values](01-basics-and-ergonomics.md#format-different-kinds-of-values) |
 | Tagged optional and result types | [Choose option or result](04-io-and-errors.md#choose-option-or-result) |
 | Exhaustive tagged-value matching | [Choose option or result](04-io-and-errors.md#choose-option-or-result) |
@@ -74,7 +76,7 @@ contracts; the book shows how to use them.
 | Automatic local arrays and buffers | [Grow a local collection](05-arenas-and-ownership.md#grow-a-local-collection), [saving text](05-arenas-and-ownership.md#keep-text-from-an-array), [loop storage](05-arenas-and-ownership.md#reclaim-temporary-collections-in-a-loop) |
 | Fresh owned results | [Return a fresh array or buffer](05-b-ownership.md#return-a-fresh-array-or-buffer) |
 | Runtime-sized typed storage | [Allocate using a runtime size](05-arenas-and-ownership.md#allocate-using-a-size-decided-at-runtime) |
-| Source modules and public exports | [Local modules](08-local-modules.md) |
+| Source modules and public exports | [Local modules](08-local-modules.md), [export a generic value type](08-local-modules.md#export-a-generic-value-type) |
 | Text parsing and validation | [Whole numbers](04-io-and-errors.md#parse-whole-numbers), [measurements](04-io-and-errors.md#parse-measurements), [terminal input](04-io-and-errors.md#read-a-count-from-the-terminal) |
 | Byte inspection | [Read and slice bytes](04-io-and-errors.md#inspect-bytes-and-slice-text) |
 | Math | [Packing and schedules](06-math-and-algorithms.md#pack-a-shipment-and-schedule-deliveries), [materials](06-math-and-algorithms.md#estimate-materials-for-a-floor), [coordinates](06-math-and-algorithms.md#locate-a-point-on-a-circle) |
@@ -95,7 +97,7 @@ their priorities; this book will teach them when implemented.
 
 | Missing capability | What you can use today |
 | --- | --- |
-| General type generics, maps and sets | [Fixed arrays](03-functions-and-data.md#understand-fixed-size-arrays) and runtime-sized arena allocations; implement small lookup algorithms yourself |
+| Ownership-aware generics, maps and sets | [Generic functions](03-functions-and-data.md#reuse-one-function-for-several-types) and [generic value structs](03-functions-and-data.md#make-a-reusable-value-struct); implement small lookup algorithms yourself |
 | Expanded filesystem, time, networking and serialization APIs | [Existing file and stream operations](04-io-and-errors.md#read-and-write-an-entire-file) |
 | Public foreign C calls | [Generated C99](07-c99-and-debugging.md#look-behind-a-native-executable) for inspection only |
 | Built-in concurrency or thread APIs | Sequential code and loops |

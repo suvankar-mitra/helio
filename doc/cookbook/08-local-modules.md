@@ -85,6 +85,41 @@ Try putting a private helper in `math_utils.hlo` and invoking it from a public
 function there. This allows you to change the internal calculation without
 making the helper part of the module's public interface.
 
+### Export a generic value type
+
+The same `pub` rule applies to a generic struct. Put these two files together:
+
+```
+// generic_box.hlo
+pub struct Box[T] { value: T; }
+pub func lift[T](value: T) -> Box[T] { Box[T] { value: value }; }
+```
+
+```
+// generic_main.hlo
+import "./generic_box.hlo";
+
+func main() {
+    val number = generic_box.Box[int] { value: 5 };
+    println(number.value);
+    println(generic_box.lift("hi").value);
+}
+```
+
+Run the [repository pair](../examples/modules/generic_main.hlo) with
+`./helio run doc/examples/modules/generic_main.hlo`. It prints:
+
+```text
+5
+hi
+```
+
+The qualified type `generic_box.Box[int]` supplies an explicit type argument.
+The `lift` call infers its function type argument from `"hi"`. Removing `pub`
+from the struct makes the constructor private, even if a public function in
+the same module returns one. The [generic struct reference](../reference/types/structs.md#generic-value-structs)
+defines the type and visibility rules.
+
 ## Resolution and limits
 
 - Imports precede declarations. `import math;` remains unqualified and fully

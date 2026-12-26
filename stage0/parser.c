@@ -100,6 +100,40 @@ void h_compiler_branch_statement(int64_t id) {
 int64_t h_compiler_named_type(int64_t start, int64_t width) {
     return handle(named_type(bridge->program, compiler_span(start, width)), HANDLE_TYPE);
 }
+void h_compiler_generic_type(int64_t start, int64_t width) {
+    declare_generic_type(bridge->program, compiler_span(start, width));
+}
+bool h_compiler_parse_generic_struct(int64_t start, int64_t width) {
+    return find_generic_struct(bridge->program, compiler_span(start, width)) != NULL;
+}
+int64_t h_compiler_type_generic_arity(int64_t id) {
+    Type *type = record(id, HANDLE_TYPE);
+    int64_t count = 0;
+    for (Type *param = type->generic_params; param; param = param->next) count++;
+    return count;
+}
+void h_compiler_type_generic_params(int64_t id) {
+    ((Type *)record(id, HANDLE_TYPE))->generic_params = bridge->program->generic_params;
+}
+int64_t h_compiler_generic_begin(int64_t base, int64_t start, int64_t width) {
+    Type *pending = allocate(sizeof(*pending));
+    pending->template = record(base, HANDLE_TYPE);
+    pending->name = compiler_span(start, width);
+    return handle(pending, HANDLE_TYPE);
+}
+void h_compiler_generic_arg(int64_t pending_id, int64_t argument) {
+    Type *pending = record(pending_id, HANDLE_TYPE);
+    if (pending->type_arg_count == 8)
+        error(bridge->program, pending->name, "generic type supports at most 8 arguments");
+    pending->type_args[pending->type_arg_count++] = record(argument, HANDLE_TYPE);
+}
+int64_t h_compiler_generic_end(int64_t pending_id) {
+    Type *pending = record(pending_id, HANDLE_TYPE);
+    Type *type = instantiate_generic_struct(bridge->program, pending->template,
+                                            pending->type_args, pending->type_arg_count,
+                                            pending->name);
+    return handle(type, HANDLE_TYPE);
+}
 
 int64_t h_compiler_array_type(int64_t element, int64_t length, int64_t start, int64_t width) {
     Type *type = array_type(bridge->program, record(element, HANDLE_TYPE), length);
@@ -114,6 +148,12 @@ bool h_compiler_type_is_void(int64_t id) {
 
 bool h_compiler_parse_is_scoped(int64_t id) {
     return type_forbids_copy(record(id, HANDLE_TYPE));
+}
+bool h_compiler_parse_is_generic(int64_t id) {
+    return ((Type *)record(id, HANDLE_TYPE))->kind == T_GENERIC;
+}
+bool h_compiler_parse_has_generic(int64_t id) {
+    return type_has_generic(record(id, HANDLE_TYPE));
 }
 bool h_compiler_parse_is_open_array(int64_t id) {
     Type *type = record(id, HANDLE_TYPE);
@@ -146,6 +186,8 @@ void h_compiler_type_public(int64_t id, bool public) { ((Type *)record(id, HANDL
 void h_compiler_type_fields(int64_t id, int64_t first) {
     Type *type = record(id, HANDLE_TYPE);
     type->fields = record(first, HANDLE_FIELD);
+    finalize_generic_struct_instances(bridge->program, type);
+    bridge->program->generic_params = NULL;
 }
 
 bool h_compiler_has_field(int64_t first, int64_t start, int64_t width) {
@@ -193,12 +235,21 @@ void h_compiler_function(int64_t start, int64_t width, int64_t params, int64_t r
     function->name = compiler_span(start, width);
     function->params = record(params, HANDLE_FIELD);
     function->result = result ? record(result, HANDLE_TYPE) : primitive(bridge->program, T_VOID);
+    function->generic_params = bridge->program->generic_params;
+    for (Type *parameter = function->generic_params; parameter; parameter = parameter->next) {
+        bool inferred = false;
+        for (Field *field = function->params; field; field = field->next)
+            if (type_uses_generic(field->type, parameter)) inferred = true;
+        if (!inferred) error(bridge->program, parameter->name,
+                             "type parameter must appear in a function parameter");
+    }
     if (lifetime) function->result_lifetime_name = compiler_span(lifetime >> 32, lifetime & 0xffffffffu);
     function->body = record(body, HANDLE_NODE);
     function->public = public;
     function->module = module_for_source(bridge->program, bridge->source);
     *bridge->function_tail = function;
     bridge->function_tail = &function->next;
+    bridge->program->generic_params = NULL;
 }
 
 void parse(Program *p, const Source *source) {

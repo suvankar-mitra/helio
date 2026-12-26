@@ -145,6 +145,23 @@ static uint64_t integer(Program *p, Span span, uint64_t limit) {
     return value;
 }
 
+static Type *parse_type(Program *p);
+
+static Type *parse_named_type_suffix(Program *p, Span name) {
+    Type *base = named_type(p, name);
+    if (!base->generic_params) return base;
+    expect(p, '[');
+    Type *arguments[8];
+    unsigned count = 0;
+    while (!at(p, ']')) {
+        if (count == 8) error(p, p->current.span, "generic type supports at most 8 arguments");
+        arguments[count++] = parse_type(p);
+        if (!accept(p, ',')) break;
+    }
+    expect(p, ']');
+    return instantiate_generic_struct(p, base, arguments, count, name);
+}
+
 static Type *parse_type(Program *p) {
     if (!accept(p, '[')) {
         Span name;
@@ -152,8 +169,9 @@ static Type *parse_type(Program *p) {
         else name = expect(p, ID);
         bool owned = is(name, "owned");
         bool option = is(name, "option"), result = is(name, "result");
-        if ((!owned && !is(name, "view") && !option && !result) || !accept(p, '['))
-            return named_type(p, name);
+        if (!owned && !is(name, "view") && !option && !result)
+            return parse_named_type_suffix(p, name);
+        if (!accept(p, '[')) return named_type(p, name);
         enter(p);
         Type *element = parse_type(p), *failure = NULL;
         if (result) {
@@ -166,6 +184,8 @@ static Type *parse_type(Program *p) {
         } else if (element->kind == T_VOID || type_forbids_copy(element)) {
             error(p, name, "buffer element must be a value type");
         }
+        if (!option && !result && type_has_generic(element))
+            error(p, name, "generic scoped handles are not supported yet");
         expect(p, ']');
         p->depth--;
         if (option || result) return tagged_type(p, element, failure, name);
@@ -325,10 +345,20 @@ static Node *prefix(Program *p) {
         return result;
     case ID:
         if (is(token.span, "tag") && at(p, ID)) return tag_constructor(p);
+        if (at(p, '[') && find_generic_struct(p, token.span)) {
+            Type *type = parse_named_type_suffix(p, token.span);
+            expect(p, '{');
+            result = node(N_STRUCT, token.span);
+            result->annotation = type;
+            result->a = arguments(p, '}', true);
+            return result;
+        }
         if (starts_struct_literal(p)) {
             advance(p);
             result = node(N_STRUCT, token.span);
             result->annotation = named_type(p, token.span);
+            if (result->annotation->generic_params)
+                error(p, token.span, "generic struct requires type arguments");
             result->a = arguments(p, '}', true);
         } else {
             result = node(N_NAME, token.span);
@@ -545,6 +575,8 @@ static Field *fields(Program *p, int closing, bool structure) {
         *field = (Field){.name = name, .type = type};
         if (structure && accept(p, IN)) field->lifetime_name = expect(p, ID);
         if (!structure && accept(p, '=')) field->default_value = expression(p, 1);
+        if (field->default_value && type_has_generic(type))
+            error(p, name, "generic parameters cannot have defaults");
         *tail = field;
         tail = &field->next;
         if (!accept(p, ',') && !(structure && accept(p, ';'))) break;
@@ -573,21 +605,40 @@ void parse(Program *p, const Source *source) {
             if (type->declared) error(p, name, "duplicate type");
             type->declared = true;
             type->name = name;
+            if (accept(p, '[')) {
+                do { declare_generic_type(p, expect(p, ID)); } while (accept(p, ','));
+                expect(p, ']');
+                type->generic_params = p->generic_params;
+            }
             expect(p, '{');
             type->fields = fields(p, '}', true);
             if (!type->fields) error(p, name, "struct must have at least one field");
+            finalize_generic_struct_instances(p, type);
+            p->generic_params = NULL;
         } else if (accept(p, FUNC)) {
             Span name = expect(p, ID);
             require_new_function(p, name);
             Function *function = allocate(sizeof(*function));
             function->name = name;
+            if (accept(p, '[')) {
+                do { declare_generic_type(p, expect(p, ID)); } while (accept(p, ','));
+                expect(p, ']');
+                function->generic_params = p->generic_params;
+            }
             expect(p, '(');
             function->params = fields(p, ')', false);
             function->result = accept(p, ARROW) ? parse_type(p) : primitive(p, T_VOID);
+            for (Type *parameter = function->generic_params; parameter; parameter = parameter->next) {
+                bool inferred = false;
+                for (Field *field = function->params; field; field = field->next)
+                    if (type_uses_generic(field->type, parameter)) inferred = true;
+                if (!inferred) error(p, parameter->name, "type parameter must appear in a function parameter");
+            }
             if (function->result->kind == T_ARRAY && function->result->length == 0)
                 error(p, function->name, "length-independent arrays are only allowed in function parameters");
             if (accept(p, IN)) function->result_lifetime_name = expect(p, ID);
             function->body = block(p);
+            p->generic_params = NULL;
             *tail = function;
             tail = &function->next;
         } else {

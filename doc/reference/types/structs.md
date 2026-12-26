@@ -36,6 +36,36 @@ Ordinary structs copy on assignment, calls, and returns. Writable fields require
 `var` root; parameters and `val` bindings do not permit field mutation.
 Structs have no equality operators. Use individual fields for comparisons.
 
+## Generic value structs
+
+A copyable struct may declare up to eight type parameters:
+
+```helio
+struct Box[T] { value: T }
+
+func main() {
+    val number = Box[int] { value: 12 };
+    println(number.value);
+}
+```
+
+Use explicit type arguments in a type annotation or constructor, including
+when the arguments are themselves arrays, options, results, or concrete
+generic structs. A bare `Box` is not a type or constructor. A generic struct
+must be declared before use within the same source file. Public structs in
+imported modules may be named as `module.Box[int]` in types and literals.
+Each distinct argument tuple creates one C99 value type; up to 128 concrete
+instances of a struct are allowed. Distinct type arguments produce distinct
+types, even when fields have identical layouts. Field initialization and
+copying follow ordinary struct rules. Generic functions can infer their type
+parameters from an argument such as `Box[int]` and can return `Box[T]`.
+
+Type arguments must be copyable values. `void`, owned handles, views, arena
+capabilities, owners, and values containing those resources are rejected.
+Generic scoped handles and move-only generic structs are not yet supported.
+See the [generic struct example](../../examples/aggregates/generic_value_structs.hlo)
+and [generic function rules](../concepts/functions-and-calls.md#generic-functions).
+
 ## Move-only owner structs
 
 One `arena_owner` field makes a struct move-only. Any number of `owned[T]`

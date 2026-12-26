@@ -27,3 +27,11 @@ func main() {
 ```
 
 [Complete example](../../examples/modules/main.hlo)
+
+Public generic functions and [value structs](../types/structs.md#generic-value-structs)
+follow the same visibility rule. A public `Box[T]` in `tools.hlo` can be
+constructed as `tools.Box[int] { value: 4 }` and named as `tools.Box[int]`
+in a type annotation. A public generic function uses the qualified call
+`tools.make(4)`; its type arguments are inferred. Private generic declarations
+cannot be used from the importer. See the
+[generic module example](../../examples/modules/generic_main.hlo).

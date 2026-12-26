@@ -1,0 +1,9 @@
+// Execute: ./helio run doc/examples/modules/generic_main.hlo
+// Behavior: Export a generic value struct and a function returning it.
+// Expected output (exit 0):
+// 5
+// hi
+
+pub struct Box[T] { value: T; }
+
+pub func lift[T](value: T) -> Box[T] { Box[T] { value: value }; }

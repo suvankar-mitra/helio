@@ -3,7 +3,7 @@
 Declares a top-level function.
 
 ```text
-func name("(" [Param {"," Param} [","]] ")") ["->" Type ["in" arena]] Block
+func name ["[" TypeParam {"," TypeParam} "]"] "(" [Param {"," Param} [","]] ")" ["->" Type ["in" arena]] Block
 Param = name ":" Type ["=" constant Expr]
 ```
 
@@ -21,6 +21,8 @@ func main() {
 ```
 
 See [functions and calls](../concepts/functions-and-calls.md).
+Inferred type parameters on functions follow the
+[generic function rules](../concepts/functions-and-calls.md#generic-functions).
 
 Parameters of type `arena` permit allocation into caller-owned storage.
 An `owned[T]` or `owned[buffer]` result without `in` must be

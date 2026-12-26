@@ -70,15 +70,36 @@ func parse_integer(source: string, token: LexToken, allow_min: bool) -> int {
     value;
 }
 
+func parse_generic_instance(source: string, base: int, site: LexToken) -> int {
+    parse_expect(source, "[");
+    val pending = compiler_generic_begin(base, site.start, site.width);
+    for !parse_at("]") {
+        compiler_generic_arg(pending, parse_type(source));
+        if !parse_accept(source, ",") { break; }
+    }
+    parse_expect(source, "]");
+    compiler_generic_end(pending);
+}
+
 func parse_type(source: string) -> int {
     if !parse_at("[") {
         val name = if parse_at("arena") { parse_advance(source); } else { parse_expect(source, "identifier"); };
         val text = compiler_text_slice(source, name.start, name.start + name.width);
         val option = text == "option";
         val result = text == "result";
-        if (text != "owned" && text != "view" && !option && !result) || !parse_accept(source, "[") {
-            return parse_named_type(name);
+        if text != "owned" && text != "view" && !option && !result {
+            val qualified = parse_accept(source, ".");
+            var site = name;
+            val base = if qualified {
+                site = parse_expect(source, "identifier");
+                parse_module_type(name, site);
+            } else { parse_named_type(name); };
+            if compiler_type_generic_arity(base) != 0 || (qualified && parse_at("[")) {
+                return parse_generic_instance(source, base, site);
+            }
+            return base;
         }
+        if !parse_accept(source, "[") { return parse_named_type(name); }
         parse_enter();
         val element = parse_type(source);
         var failure = 0;
@@ -92,6 +113,9 @@ func parse_type(source: string) -> int {
             }
         } else if compiler_type_is_void(element) || compiler_parse_is_scoped(element) {
             parse_error(name, "buffer element must be a value type");
+        }
+        if !option && !result && compiler_parse_has_generic(element) {
+            parse_error(name, "generic scoped handles are not supported yet");
         }
         parse_expect(source, "]");
         parse_leave();
@@ -264,18 +288,32 @@ func parse_prefix(source: string) -> ParseNode {
         if parse_at("identifier") && compiler_text_slice(source, token.start, token.start + token.width) == "tag" {
             return parse_tag_constructor(source);
         }
+        if parse_at("[") && compiler_parse_generic_struct(token.start, token.width) {
+            val annotation = parse_generic_instance(source, parse_named_type(token), token);
+            parse_expect(source, "{");
+            val result = parse_node("struct", token);
+            compiler_node_children(result.id, parse_arguments(source, "}", structure: true), 0, 0);
+            compiler_node_detail(result.id, 0, annotation, false);
+            return result;
+        }
         if parse_at(".") {
             val qualified_member = parse_peek(source, parse_current());
             if qualified_member.kind == lex_kind("identifier") &&
                 compiler_text_byte(source, qualified_member.start) >= 65 && compiler_text_byte(source, qualified_member.start) <= 90 &&
-                parse_peek(source, qualified_member).kind == lex_kind("{") {
+                (parse_peek(source, qualified_member).kind == lex_kind("{") ||
+                 parse_peek(source, qualified_member).kind == lex_kind("[")) {
                 parse_advance(source);
                 val member = parse_expect(source, "identifier");
+                var annotation = parse_module_type(token, member);
+                if parse_at("[") { annotation = parse_generic_instance(source, annotation, member); }
+                if compiler_type_generic_arity(annotation) != 0 {
+                    parse_error(member, "generic struct requires type arguments");
+                }
                 parse_expect(source, "{");
                 val result = parse_node("struct", member);
                 val args = parse_arguments(source, "}", structure: true);
                 compiler_node_children(result.id, args, 0, 0);
-                compiler_node_detail(result.id, 0, parse_module_type(token, member), false);
+                compiler_node_detail(result.id, 0, annotation, false);
                 return result;
             }
         }
@@ -283,6 +321,9 @@ func parse_prefix(source: string) -> ParseNode {
         parse_advance(source);
         val result = parse_node("struct", token);
         val annotation = parse_named_type(token);
+        if compiler_type_generic_arity(annotation) != 0 {
+            parse_error(token, "generic struct requires type arguments");
+        }
         val args = parse_arguments(source, "}", structure: true);
         compiler_node_children(result.id, args, 0, 0);
         compiler_node_detail(result.id, 0, annotation, false);
@@ -520,6 +561,7 @@ func parse_fields(source: string, closing: string, structure: bool) -> int {
             compiler_field_lifetime(field, owner.start, owner.width);
         }
         if !structure && parse_accept(source, "=") {
+            if compiler_parse_has_generic(field_type) { parse_error(name, "generic parameters cannot have defaults"); }
             compiler_field_default(field, parse_expression(source, 1).id);
         }
         list = parse_append(list, field, true);
@@ -551,6 +593,15 @@ func parse_source(source: string) {
             if compiler_type_declared(type_id) { parse_error(name, "duplicate type"); }
             compiler_declare_type(type_id, name.start, name.width);
             compiler_type_public(type_id, exported);
+            if parse_accept(source, "[") {
+                for true {
+                    val parameter = parse_expect(source, "identifier");
+                    compiler_generic_type(parameter.start, parameter.width);
+                    if !parse_accept(source, ",") { break; }
+                }
+                parse_expect(source, "]");
+                compiler_type_generic_params(type_id);
+            }
             parse_expect(source, "{");
             val fields = parse_fields(source, "}", true);
             if fields == 0 { parse_error(name, "struct must have at least one field"); }
@@ -558,6 +609,14 @@ func parse_source(source: string) {
         } else if parse_accept(source, "func") {
             val name = parse_expect(source, "identifier");
             compiler_require_new_function(name.start, name.width);
+            if parse_accept(source, "[") {
+                for true {
+                    val parameter = parse_expect(source, "identifier");
+                    compiler_generic_type(parameter.start, parameter.width);
+                    if !parse_accept(source, ",") { break; }
+                }
+                parse_expect(source, "]");
+            }
             parse_expect(source, "(");
             val params = parse_fields(source, ")", false);
             val result = if parse_accept(source, "->") { parse_type(source); } else { 0; };

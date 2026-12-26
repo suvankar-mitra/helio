@@ -3,7 +3,7 @@
 Declares a named value type with named fields.
 
 ```text
-struct Name "{" Field {("," | ";") Field} [("," | ";")] "}"
+struct Name ["[" TypeParam {"," TypeParam} "]"] "{" Field {("," | ";") Field} [("," | ";")] "}"
 Field = name ":" Type ["in" owner_field]
 ```
 
@@ -22,6 +22,7 @@ func main() {
 ```
 
 See [structs](../types/structs.md).
+Parameterized structs follow the [generic value struct rules](../types/structs.md#generic-value-structs).
 
 The field access `point.x` selects the first coordinate and prints `2`.
 

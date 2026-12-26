@@ -1,0 +1,15 @@
+// Execute: ./helio run doc/examples/modules/generic_main.hlo
+// Behavior: Use a public generic struct and function from a local module.
+// Expected output (exit 0):
+// 5
+// hi
+
+import "./generic_box.hlo";
+
+func get(box: generic_box.Box[int]) -> int { box.value; }
+
+func main() {
+    val number = generic_box.Box[int] { value: 5 };
+    println(get(number));
+    println(generic_box.lift("hi").value);
+}

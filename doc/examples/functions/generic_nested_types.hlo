@@ -1,0 +1,44 @@
+// Execute: ./helio run doc/examples/functions/generic_nested_types.hlo
+// Behavior: Infer type parameters through fixed arrays, options and results.
+// Expected output (exit 0):
+// 4
+// yes
+// 9
+// 6
+// true
+// 8
+// z
+
+func first[T](items: [T; 2]) -> T { items[0]; }
+
+func any_first[T](items: [T]) -> T { items[0]; }
+
+func keep_option[T](value: option[T]) -> option[T] { value; }
+
+func keep_result[T](value: result[T, string]) -> result[T, string] { value; }
+
+func duplicate[T](value: T) -> [T; 2] { [value, value]; }
+
+func wrap[T](value: T) -> option[T] { tag option[T].some(value); }
+
+func main() {
+    println(first([4, 5]));
+    val answer = keep_option(tag option[string].some("yes"));
+    match answer {
+        some(text) { println(text); }
+        none { println("missing"); }
+    }
+    val outcome = keep_result(tag result[int, string].ok(9));
+    match outcome {
+        ok(number) { println(number); }
+        err(reason) { println(reason); }
+    }
+    val copies = duplicate(6);
+    println(copies[1]);
+    match wrap(true) {
+        some(flag) { println(flag); }
+        none { println(false); }
+    }
+    println(any_first([8]));
+    println(any_first(["z", "y", "x"]));
+}

@@ -1,0 +1,29 @@
+// Execute: ./helio run doc/examples/functions/generic_identity.hlo
+// Behavior: Infer and check reusable function specializations.
+// Expected output (exit 0):
+// 42
+// hello
+// true
+// 7
+// 2
+// 3
+struct Pair { left: int; right: int; }
+
+func identity[T](value: T) -> T { value; }
+
+func choose[T](left: T, right: T, count: int) -> T {
+    if count == 0 { return left; }
+    val selected: T = choose(right, left, count - 1);
+    selected;
+}
+
+func main() {
+    println(identity(42));
+    println(identity("hello"));
+    println(identity(true));
+    println(choose(7, 9, 2));
+    val numbers = identity([1, 2]);
+    println(numbers[1]);
+    val pair = identity(Pair { left: 3, right: 4 });
+    println(pair.left);
+}
