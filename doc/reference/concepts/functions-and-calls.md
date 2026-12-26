@@ -19,6 +19,10 @@ associated return contracts retain their declared meaning.
 
 See the [named/default argument example](../../examples/functions/named_and_default_arguments.hlo).
 
+Functions can also return [multiple primitive results](tuple-assignment.md)
+with a nested return shape. A caller destructures the whole call, and a
+matching function can forward it with `return other();`.
+
 ## Generic functions
 
 A function may declare up to eight type parameters after its name:

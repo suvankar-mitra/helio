@@ -29,5 +29,6 @@ These retrospective ADRs record durable decisions evidenced by the repository. T
 | [0022](0022-inferred-generic-functions.md) | Accepted, inference and copyability restrictions superseded by [0024](0024-explicit-and-owned-generics.md) | Infer type parameters and specialize checked functions. |
 | [0023](0023-generic-value-structs.md) | Accepted, resource restriction superseded by [0024](0024-explicit-and-owned-generics.md) | Compose type parameters through arrays, tags and value structs. |
 | [0024](0024-explicit-and-owned-generics.md) | Accepted | Add explicit and defaulted type arguments with guarded owner and scoped handle specialization. |
+| [0025](0025-syntax-only-multiple-returns.md) | Accepted for primitive leaves | Use signature-only return shapes and shape-specific C99 result structs. |
 
 When a decision materially changes, add a new ADR that supersedes the old one; do not rewrite accepted history.

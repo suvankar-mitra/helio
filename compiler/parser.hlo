@@ -494,6 +494,95 @@ func parse_expression(source: string, minimum: int) -> ParseNode {
     left;
 }
 
+func parse_tuple_pattern(source: string) -> int {
+    parse_enter();
+    val opener = parse_expect(source, "(");
+    val group = parse_node("tuple", opener);
+    var items = parse_empty_list();
+    var count = 0;
+    for true {
+        val item = if parse_at("(") { parse_tuple_pattern(source); }
+            else { parse_node("name", parse_expect(source, "identifier")).id; };
+        items = parse_append(items, item, false);
+        count += 1;
+        if !parse_accept(source, ",") { break; }
+    }
+    if count < 2 {
+        parse_error(opener, "tuple pattern needs at least two elements");
+    }
+    parse_expect(source, ")");
+    parse_leave();
+    compiler_node_children(group.id, items.first, 0, 0);
+    group.id;
+}
+
+func parse_return_shape(source: string) -> int {
+    parse_enter();
+    val opener = parse_expect(source, "(");
+    val shape = compiler_return_shape(opener.start, opener.width);
+    var count = 0;
+    for true {
+        val site = parse_current();
+        val part = if parse_at("(") { parse_return_shape(source); } else { parse_type(source); };
+        compiler_return_part(shape, part, site.start, site.width);
+        count += 1;
+        if !parse_accept(source, ",") { break; }
+    }
+    if count < 2 { parse_error(opener, "return shape needs at least two elements"); }
+    parse_expect(source, ")");
+    parse_leave();
+    shape;
+}
+
+func parse_tuple_rhs(source: string) -> int {
+    parse_enter();
+    val opener = parse_expect(source, "(");
+    val group = parse_node("tuple", opener);
+    var items = parse_empty_list();
+    var count = 0;
+    for true {
+        val item = if parse_at("(") && parse_starts_tuple_rhs(source) { parse_tuple_rhs(source); }
+            else { parse_expression(source, 1).id; };
+        items = parse_append(items, item, false);
+        count += 1;
+        if !parse_accept(source, ",") { break; }
+    }
+    if count < 2 {
+        parse_error(opener, "tuple literal needs at least two elements");
+    }
+    parse_expect(source, ")");
+    parse_leave();
+    compiler_node_children(group.id, items.first, 0, 0);
+    group.id;
+}
+
+func parse_starts_tuple_rhs(source: string) -> bool {
+    var token = parse_current();
+    var depth = 0;
+    for token.kind != lex_kind("end of file") {
+        if token.kind == lex_kind("(") { depth += 1; }
+        else if token.kind == lex_kind(")") { depth -= 1; }
+        else if token.kind == lex_kind(",") && depth == 1 { return true; }
+        if depth == 0 { return false; }
+        token = parse_peek(source, token);
+    }
+    false;
+}
+
+func parse_starts_tuple_assignment(source: string) -> bool {
+    var token = parse_current();
+    var depth = 0;
+    for token.kind != lex_kind("end of file") {
+        if token.kind == lex_kind("(") { depth += 1; }
+        else if token.kind == lex_kind(")") { depth -= 1; }
+        else if token.kind != lex_kind("identifier") && token.kind != lex_kind(",") { return false; }
+        if depth < 0 { return false; }
+        token = parse_peek(source, token);
+        if depth == 0 { return token.kind == lex_kind("="); }
+    }
+    false;
+}
+
 func parse_statement(source: string) -> int {
     val start = parse_current();
     if parse_at("{") { return parse_block(source); }
@@ -505,6 +594,16 @@ func parse_statement(source: string) -> int {
     }
     if parse_at("val") || parse_at("var") {
         parse_advance(source);
+        if parse_at("(") {
+            val result = parse_node("destruct", start);
+            val pattern = parse_tuple_pattern(source);
+            parse_expect(source, "=");
+            compiler_node_children(result.id, pattern,
+                if parse_at("(") && parse_starts_tuple_rhs(source) { parse_tuple_rhs(source); } else { parse_expression(source, 1).id; }, 0);
+            compiler_node_detail(result.id, 0, 0, start.kind == lex_kind("var"));
+            parse_expect(source, ";");
+            return result.id;
+        }
         val result = parse_node("bind", parse_expect(source, "identifier"));
         val annotation = if parse_accept(source, ":") { parse_type(source); } else { 0; };
         if annotation != 0 && compiler_parse_is_open_array(annotation) {
@@ -543,8 +642,19 @@ func parse_statement(source: string) -> int {
     if parse_accept(source, "return") {
         val result = parse_node("return", start);
         if !parse_at(";") && !parse_at("}") {
-            compiler_node_children(result.id, parse_expression(source, 1).id, 0, 0);
+            compiler_node_children(result.id,
+                if parse_at("(") && parse_starts_tuple_rhs(source) { parse_tuple_rhs(source); } else { parse_expression(source, 1).id; }, 0, 0);
         }
+        parse_expect(source, ";");
+        return result.id;
+    }
+    if parse_at("(") && parse_starts_tuple_assignment(source) {
+        val result = parse_node("destruct", start);
+        val pattern = parse_tuple_pattern(source);
+        parse_expect(source, "=");
+        compiler_node_children(result.id, pattern,
+            if parse_at("(") && parse_starts_tuple_rhs(source) { parse_tuple_rhs(source); } else { parse_expression(source, 1).id; }, 0);
+        compiler_node_detail(result.id, lex_kind("="), 0, false);
         parse_expect(source, ";");
         return result.id;
     }
@@ -652,7 +762,9 @@ func parse_source(source: string) {
             }
             parse_expect(source, "(");
             val params = parse_fields(source, ")", false);
-            val result = if parse_accept(source, "->") { parse_type(source); } else { 0; };
+            val result = if parse_accept(source, "->") {
+                if parse_at("(") { parse_return_shape(source); } else { parse_type(source); };
+            } else { 0; };
             if result != 0 && compiler_parse_is_open_array(result) {
                 parse_error(name, "length-independent arrays are only allowed in function parameters");
             }

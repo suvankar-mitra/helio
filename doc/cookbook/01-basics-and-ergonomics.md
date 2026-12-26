@@ -128,6 +128,39 @@ required for both binding forms.
 See [bindings and mutability](../reference/concepts/bindings-and-mutability.md)
 for the precise rules.
 
+## Update several variables at once
+
+When two values must change places, separate assignments lose one original
+value. A tuple assignment reads every expression first, then updates the
+bindings. Use `var` for names you intend to update. Use `_` for an unwanted
+position; its expression still runs.
+
+```helio
+func main() {
+    var (left, (right, _)) = (1, (2, 99));
+    (left, (right, _)) = (right, (left, 0));
+    println(left);
+    println(right);
+}
+```
+
+```text
+2
+1
+```
+
+The nested shapes on both sides match. The compiler infers `int` for `left`
+and `right`, checks they are mutable during reassignment, and captures the
+old values before either write. `val (a, b) = (1, 2);` also works when no
+later update is needed. Try changing the RHS to `(true, (left, 0))` and
+observe the type error. Then put a printing function call in the wildcard
+position to confirm that it still runs. The current form handles `int`,
+`float`, and `bool`; functions can also return these shapes, as the
+[function lesson](03-functions-and-data.md#return-several-values) shows. Read the
+[tuple assignment reference](../reference/concepts/tuple-assignment.md) for
+the complete current rules and run the
+[longer example](../examples/basics/tuple_assignment.hlo).
+
 ## Understand scopes
 
 Names are visible within the block that declares them. An inner block can

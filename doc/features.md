@@ -134,6 +134,18 @@ The language and standard library backlog retains this order. Verify each
 milestone with regression tests, documentation and bootstrap checks before
 marking it complete.
 
+- [ ] **Syntax-only tuple destructuring and multiple returns.** Add nested
+  return shapes, declaration and assignment patterns, wildcard targets, and
+  parallel assignment literals. These are syntax, not first-class tuple values;
+  multi-return calls cannot initialize one binding. See the
+  [technical design](internals/tuple-destructuring-plan.md) and
+  [current reference](reference/concepts/tuple-assignment.md).
+  - [x] **Milestone 1. Primitive tuple syntax and multiple returns.** Nested
+    declaration and assignment patterns, wildcards, parallel tuple literals,
+    multiple returns, forwarding, and tuple-returning calls work with `int`,
+    `float`, or `bool` leaves.
+  - [ ] **Remaining leaves.** Add text and resource leaves with their complete
+    ownership and lifetime rules.
 - [ ] **Extension functions.** Allow functions declared outside a type to
   be called with receiver syntax such as `value.transform()`. Start with
   concrete receiver types and resolve calls at compile time. Define how imports

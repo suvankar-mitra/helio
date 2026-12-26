@@ -9,6 +9,7 @@ This section is for compiler contributors. The [language reference](../reference
 - [Semantic analysis](semantic-analysis.md) and [type system](type-system.md): checking policy and representations.
 - [Memory model](memory-model.md), [C99 code generation](c99-code-generation.md), and [runtime](runtime.md): generated-program implementation.
 - [Automatic text implementation](automatic-memory-plan.md) and [Phase 5 collection plan](automatic-collections-plan.md) cover the implementation sequence and test gates.
+- [Syntax-only tuple and multiple-return plan](tuple-destructuring-plan.md) records the implemented primitive milestone and remaining leaf types.
 - [Standard library](standard-library.md), [bootstrap](bootstrap.md), and [testing](testing.md): public bridges and verification.
 
 When modifying a feature, start at its reference page, then trace its parser, checker, codegen/runtime, tests, and bootstrap effect. Keep this implementation documentation descriptive: a behavior change must first have a deliberate language contract and tests.

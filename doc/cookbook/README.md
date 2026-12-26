@@ -44,7 +44,7 @@ Find a lesson by [keyword](#keyword-index) or [builtin](#builtin-index), includi
 
 ## Where to learn each capability
 
-Use this guide alongside the [README capability matrix](../../README.md#language-capability-comparison).
+Use this guide alongside the [capability matrix](../language-capability-comparison.md).
 Every currently implemented capability (including restricted forms of larger
 features) is taught in the linked lessons, with runnable examples or a
 complete multi-file or interactive program. The reference defines the exact
@@ -54,6 +54,7 @@ contracts; the book shows how to use them.
 | --- | --- |
 | Native compilation and CLI | [Native compilation](00-getting-started.md#what-does-native-compilation-mean), [look behind an executable](07-c99-and-debugging.md#look-behind-a-native-executable) |
 | Static typing and local type inference | [Primitive types](01-basics-and-ergonomics.md#meet-the-primitive-types), [static types and inference](01-basics-and-ergonomics.md#static-types-and-inference-are-not-opposites) |
+| Primitive tuple assignment and multiple returns | [Update several variables at once](01-basics-and-ergonomics.md#update-several-variables-at-once), [return several values](03-functions-and-data.md#return-several-values) |
 | Explicit numeric conversions | [Convert numbers](01-basics-and-ergonomics.md#convert-between-integers-and-floats) |
 | Integer bitwise operations and checked shifts | [Combine flags](01-basics-and-ergonomics.md#combine-flags-with-bitwise-operators) |
 | Named arguments and defaults | [Self-explanatory calls](03-functions-and-data.md#make-calls-self-explanatory) |

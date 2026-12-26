@@ -1,0 +1,34 @@
+// Execute: ./helio run doc/examples/functions/multiple_returns.hlo
+// Behavior: A nested return shape can be forwarded and destructured; a call runs once.
+// Expected output (exit 0):
+// 4
+// 5
+// true
+// 3.5
+// 0
+// 1
+// false
+// 3.5
+// 1
+// true
+func measure(n: int) -> (int, (bool, float)) {
+    println(n);
+    return (n + 1, (n > 0, 3.5));
+}
+
+func forward(n: int) -> (int, (bool, float)) {
+    return measure(n);
+}
+
+func main() {
+    var (count, (ready, weight)) = forward(4);
+    println(count);
+    println(ready);
+    println(weight);
+    (count, (ready, weight)) = measure(0);
+    println(count);
+    println(ready);
+    println(weight);
+    val (_, (positive, _)) = forward(1);
+    println(positive);
+}

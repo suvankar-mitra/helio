@@ -31,6 +31,44 @@ The [function returns example](../examples/functions/explicit_and_final_expressi
 shows explicit returns and an early void return; [fibonacci](../examples/functions/recursive_fibonacci.hlo)
 shows recursion.
 
+### Return several values
+
+When a helper computes several small results, put their types in a return
+shape. The caller uses a matching pattern to give each result a name. A nested
+shape groups related results; `_` discards a result you do not need.
+
+```helio
+func measure(n: int) -> (int, (bool, float)) {
+    return (n + 1, (n > 0, 3.5));
+}
+
+func forward(n: int) -> (int, (bool, float)) {
+    return measure(n);
+}
+
+func main() {
+    val (count, (ready, _)) = forward(4);
+    println(count);
+    println(ready);
+}
+```
+
+```text
+5
+true
+```
+
+`measure` returns three primitive results in a nested shape. `forward`
+passes the whole result directly to its caller. The call runs once, and the
+pattern names its first two leaves. A multiple return function needs an
+explicit `return`; its final expression cannot supply the shape. Return
+shapes currently accept only `int`, `float`, and `bool`, and the nesting must
+match at the call site. Try replacing `(count, (ready, _))` with `(count,
+ready)` to see the shape error. See the
+[multiple return example](../examples/functions/multiple_returns.hlo) and
+[reference](../reference/concepts/tuple-assignment.md) for assignment and
+placement rules.
+
 ### Reuse a function, including from itself
 
 A parameter is the input name declared in a function; an argument is the value

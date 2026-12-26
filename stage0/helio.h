@@ -25,7 +25,7 @@ enum {
 typedef struct { int kind; Span span; } Token;
 
 typedef enum {
-    T_VOID, T_INT, T_FLOAT, T_BOOL, T_STRING, T_ARRAY, T_STRUCT, T_ARENA, T_OWNED, T_VIEW, T_OPTION, T_RESULT, T_OWNER, T_GENERIC
+    T_VOID, T_INT, T_FLOAT, T_BOOL, T_STRING, T_ARRAY, T_STRUCT, T_ARENA, T_OWNED, T_VIEW, T_OPTION, T_RESULT, T_OWNER, T_GENERIC, T_TUPLE
 } TypeKind;
 typedef struct Type Type;
 typedef struct Field Field;
@@ -73,7 +73,8 @@ typedef enum {
     N_BLOCK, N_BIND, N_EXPR, N_IF_STMT, N_LOOP, N_RANGE, N_BREAK, N_CONTINUE, N_RETURN,
     N_INT, N_REAL, N_STRING, N_BOOL, N_NAME, N_CALL, N_IF_EXPR,
     N_UNARY, N_BINARY, N_ASSIGN, N_INDEX, N_FIELD, N_ARRAY, N_STRUCT, N_INIT,
-    N_TEXT, N_INTERPOLATION, N_NAMED_ARG, N_ARENA, N_TAG, N_MATCH_EXPR, N_MATCH_STMT, N_ARM, N_TRY
+    N_TEXT, N_INTERPOLATION, N_NAMED_ARG, N_ARENA, N_TAG, N_MATCH_EXPR, N_MATCH_STMT, N_ARM, N_TRY,
+    N_TUPLE, N_DESTRUCT
 } NodeKind;
 typedef struct Symbol Symbol;
 typedef struct Function Function;

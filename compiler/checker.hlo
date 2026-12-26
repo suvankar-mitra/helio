@@ -715,9 +715,118 @@ func check_loop(node: int, kind: string, context: CheckContext) {
     compiler_check_restore_scope(scope);
 }
 
+func check_tuple_values(group: int, context: CheckContext) {
+    var item = compiler_check_child(group, 0);
+    for item != 0 {
+        if compiler_check_kind(item) == "tuple" { check_tuple_values(item, context); }
+        else {
+            val kind = compiler_check_type_kind(check_value(item, context));
+            if kind != 1 && kind != 2 && kind != 3 {
+                compiler_check_error(item, "tuple assignment currently requires int, float, or bool leaves");
+            }
+        }
+        item = compiler_check_child(item, 3);
+    }
+}
+
+func check_same_shape(left: int, right: int) -> bool {
+    if compiler_check_type_kind(left) != compiler_check_type_kind(right) { return false; }
+    if compiler_check_type_kind(left) != 14 { return left == right; }
+    var a = compiler_check_fields(left);
+    var b = compiler_check_fields(right);
+    for a != 0 && b != 0 {
+        if !check_same_shape(compiler_check_field_type(a), compiler_check_field_type(b)) { return false; }
+        a = compiler_check_field_next(a);
+        b = compiler_check_field_next(b);
+    }
+    a == 0 && b == 0;
+}
+
+func check_tuple_return(group: int, shape: int, context: CheckContext) {
+    var item = compiler_check_child(group, 0);
+    var part = compiler_check_fields(shape);
+    for item != 0 && part != 0 {
+        val expected = compiler_check_field_type(part);
+        val nested = compiler_check_kind(item) == "tuple";
+        if nested != (compiler_check_type_kind(expected) == 14) {
+            compiler_check_error(item, "tuple shape mismatch");
+        }
+        if nested { check_tuple_return(item, expected, context); }
+        else { check_require_type(item, check_value(item, context), expected); }
+        item = compiler_check_child(item, 3);
+        part = compiler_check_field_next(part);
+    }
+    if item != 0 || part != 0 { compiler_check_error(group, "tuple shape mismatch"); }
+}
+
+func check_tuple_call_targets(pattern: int, shape: int, declare: bool, mutable: bool, boundary: int) {
+    var target = compiler_check_child(pattern, 0);
+    var part = compiler_check_fields(shape);
+    for target != 0 && part != 0 {
+        val expected = compiler_check_field_type(part);
+        val nested = compiler_check_kind(target) == "tuple";
+        if nested != (compiler_check_type_kind(expected) == 14) {
+            compiler_check_error(target, "tuple shape mismatch");
+        }
+        if nested { check_tuple_call_targets(target, expected, declare, mutable, boundary); }
+        else if compiler_check_text(target) != "_" {
+            if declare { check_declare(compiler_check_bind_span(target), expected, mutable, target, boundary); }
+            else {
+                val actual = compiler_check_binding(target);
+                if actual == 0 { compiler_check_error(target, "undefined binding '" + compiler_check_text(target) + "'"); }
+                if !compiler_check_mutable(target) { compiler_check_error(target, "cannot assign to val binding"); }
+                check_require_type(target, expected, actual);
+            }
+        }
+        target = compiler_check_child(target, 3);
+        part = compiler_check_field_next(part);
+    }
+    if target != 0 || part != 0 { compiler_check_error(pattern, "tuple shape mismatch"); }
+}
+
+func check_tuple_targets(pattern: int, rhs: int, declare: bool, mutable: bool, boundary: int) {
+    var target = compiler_check_child(pattern, 0);
+    var source = compiler_check_child(rhs, 0);
+    for target != 0 && source != 0 {
+        val nested = compiler_check_kind(target) == "tuple";
+        if nested != (compiler_check_kind(source) == "tuple") {
+            compiler_check_error(target, "tuple shape mismatch");
+        }
+        if nested { check_tuple_targets(target, source, declare, mutable, boundary); }
+        else if compiler_check_text(target) != "_" {
+            val expected = compiler_check_type(source, false);
+            if declare {
+                check_declare(compiler_check_bind_span(target), expected, mutable, target, boundary);
+            } else {
+                val actual = compiler_check_binding(target);
+                if actual == 0 { compiler_check_error(target, "undefined binding '" + compiler_check_text(target) + "'"); }
+                if !compiler_check_mutable(target) { compiler_check_error(target, "cannot assign to val binding"); }
+                check_require_type(source, expected, actual);
+            }
+        }
+        target = compiler_check_child(target, 3);
+        source = compiler_check_child(source, 3);
+    }
+    if target != 0 || source != 0 { compiler_check_error(pattern, "tuple shape mismatch"); }
+}
+
 func check_statement(node: int, context: CheckContext, boundary: int) {
     val kind = compiler_check_kind(node);
-    if kind == "block" {
+    if kind == "destruct" {
+        val rhs = compiler_check_child(node, 1);
+        if compiler_check_kind(rhs) == "tuple" {
+            check_tuple_values(rhs, context);
+            check_tuple_targets(compiler_check_child(node, 0), rhs,
+                compiler_check_op(node) != "=", compiler_check_is_var(node), boundary);
+        } else {
+            val shape = check_value(rhs, context);
+            if compiler_check_type_kind(shape) != 14 {
+                compiler_check_error(rhs, "destructuring requires a tuple return call or literal");
+            }
+            check_tuple_call_targets(compiler_check_child(node, 0), shape,
+                compiler_check_op(node) != "=", compiler_check_is_var(node), boundary);
+        }
+    } else if kind == "block" {
         check_block(node, false, context);
     } else if kind == "arena" {
         val owner = compiler_check_child(node, 1);
@@ -758,6 +867,22 @@ func check_statement(node: int, context: CheckContext, boundary: int) {
         compiler_check_set_stops(node, true);
     } else if kind == "return" {
         val expression = compiler_check_child(node, 0);
+        if compiler_check_type_kind(context.result) == 14 {
+            if expression == 0 { compiler_check_error(node, "missing return value"); }
+            if compiler_check_kind(expression) == "tuple" { check_tuple_return(expression, context.result, context); }
+            else {
+                val shape = check_value(expression, context);
+                if !check_same_shape(shape, context.result) {
+                    compiler_check_error(expression, "tuple return shape mismatch: expected " +
+                        compiler_check_type_name(context.result) + ", got " + compiler_check_type_name(shape));
+                }
+            }
+            compiler_check_set_stops(node, true);
+            return;
+        }
+        if expression != 0 && compiler_check_kind(expression) == "tuple" {
+            compiler_check_error(expression, "tuple return requires a multiple return signature");
+        }
         val actual = if expression == 0 { compiler_check_primitive(0); } else { check_value(expression, context); };
         if expression != 0 {
             if compiler_check_result_lifetime(context.function) != 0 {
@@ -843,8 +968,11 @@ func check_function(function: int) {
     val body = compiler_check_body(function);
     val result = compiler_check_result(function);
     val context = CheckContext { result: result, function: function, in_loop: false, scope_depth: 1, loop_depth: 0 };
-    val wants_value = compiler_check_type_kind(result) != 0;
+    val wants_value = compiler_check_type_kind(result) != 0 && compiler_check_type_kind(result) != 14;
     val actual = check_block_contents(body, wants_value, context, boundary);
+    if compiler_check_type_kind(result) == 14 && !compiler_check_stops(body) {
+        compiler_check_span_error(compiler_check_function_span(function), "missing return value");
+    }
     if wants_value && !compiler_check_stops(body) {
         val tail = compiler_check_child(body, 1);
         if tail == 0 { compiler_check_span_error(compiler_check_function_span(function), "missing return value"); }

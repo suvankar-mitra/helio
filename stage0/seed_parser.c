@@ -147,6 +147,33 @@ static uint64_t integer(Program *p, Span span, uint64_t limit) {
 
 static Type *parse_type(Program *p);
 
+static Type *return_type(Program *p) {
+    if (!at(p, '(')) {
+        Span site = p->current.span;
+        Type *leaf = parse_type(p);
+        if (leaf->kind != T_INT && leaf->kind != T_FLOAT && leaf->kind != T_BOOL)
+            error(p, site, "multiple return leaves must be int, float, or bool");
+        return leaf;
+    }
+    enter(p);
+    Span opener = expect(p, '(');
+    Type *shape = allocate(sizeof(*shape));
+    shape->kind = T_TUPLE; shape->name = opener;
+    Field **tail = &shape->fields;
+    unsigned count = 0;
+    do {
+        Type *part = return_type(p);
+        Field *field = allocate(sizeof(*field));
+        field->type = part;
+        *tail = field; tail = &field->next;
+        count++;
+    } while (accept(p, ','));
+    if (count < 2) error(p, opener, "return shape needs at least two elements");
+    expect(p, ')');
+    p->depth--;
+    return shape;
+}
+
 static void generic_parameters(Program *p) {
     bool optional = false;
     do {
@@ -512,6 +539,70 @@ static Node *expression(Program *p, int minimum) {
     return left;
 }
 
+/* Tuple nodes are syntax trees. They never become Helio value types. */
+static Node *tuple_pattern(Program *p) {
+    enter(p);
+    Span opener = expect(p, '(');
+    Node *group = node(N_TUPLE, opener);
+    Node **tail = &group->a;
+    unsigned count = 0;
+    do {
+        if (at(p, '(')) *tail = tuple_pattern(p);
+        else *tail = node(N_NAME, expect(p, ID));
+        tail = &(*tail)->next;
+        count++;
+    } while (accept(p, ','));
+    if (count < 2) error(p, opener, "tuple pattern needs at least two elements");
+    expect(p, ')');
+    p->depth--;
+    return group;
+}
+
+static bool starts_tuple_rhs(Program *p) {
+    Program look = *p;
+    int depth = 0;
+    do {
+        int kind = look.current.kind;
+        if (kind == '(') depth++;
+        else if (kind == ')') depth--;
+        else if (kind == ',' && depth == 1) return true;
+        if (depth == 0) return false;
+        advance(&look);
+    } while (look.current.kind != END);
+    return false;
+}
+
+static Node *tuple_rhs(Program *p) {
+    enter(p);
+    Span opener = expect(p, '(');
+    Node *group = node(N_TUPLE, opener);
+    Node **tail = &group->a;
+    unsigned count = 0;
+    do {
+        *tail = at(p, '(') && starts_tuple_rhs(p) ? tuple_rhs(p) : expression(p, 1);
+        tail = &(*tail)->next;
+        count++;
+    } while (accept(p, ','));
+    if (count < 2) error(p, opener, "tuple literal needs at least two elements");
+    expect(p, ')');
+    p->depth--;
+    return group;
+}
+
+static bool starts_tuple_assignment(Program *p) {
+    Program look = *p;
+    int depth = 0;
+    do {
+        int kind = look.current.kind;
+        if (kind == '(') depth++;
+        else if (kind == ')') depth--;
+        else if (kind != ID && kind != ',') return false;
+        if (depth < 0) return false;
+        advance(&look);
+    } while (depth && look.current.kind != END);
+    return depth == 0 && look.current.kind == '=';
+}
+
 static Node *statement(Program *p) {
     Token start = p->current;
     Node *result;
@@ -526,6 +617,14 @@ static Node *statement(Program *p) {
         return result;
     case VAL: case VAR:
         advance(p);
+        if (at(p, '(')) {
+            result = node(N_DESTRUCT, start.span);
+            result->a = tuple_pattern(p);
+            result->mutable = start.kind == VAR;
+            expect(p, '=');
+            result->b = at(p, '(') && starts_tuple_rhs(p) ? tuple_rhs(p) : expression(p, 1);
+            break;
+        }
         result = node(N_BIND, expect(p, ID));
         result->mutable = start.kind == VAR;
         if (accept(p, ':')) {
@@ -561,7 +660,16 @@ static Node *statement(Program *p) {
     case RETURN:
         advance(p);
         result = node(N_RETURN, start.span);
-        if (!at(p, ';') && !at(p, '}')) result->a = expression(p, 1);
+        if (!at(p, ';') && !at(p, '}'))
+            result->a = at(p, '(') && starts_tuple_rhs(p) ? tuple_rhs(p) : expression(p, 1);
+        break;
+    case '(':
+        if (!starts_tuple_assignment(p)) return NULL;
+        result = node(N_DESTRUCT, start.span);
+        result->a = tuple_pattern(p);
+        result->op = '=';
+        expect(p, '=');
+        result->b = at(p, '(') && starts_tuple_rhs(p) ? tuple_rhs(p) : expression(p, 1);
         break;
     default:
         return NULL;
@@ -667,7 +775,7 @@ void parse(Program *p, const Source *source) {
             }
             expect(p, '(');
             function->params = fields(p, ')', false);
-            function->result = accept(p, ARROW) ? parse_type(p) : primitive(p, T_VOID);
+            function->result = accept(p, ARROW) ? (at(p, '(') ? return_type(p) : parse_type(p)) : primitive(p, T_VOID);
             if (function->result->kind == T_ARRAY && function->result->length == 0)
                 error(p, function->name, "length-independent arrays are only allowed in function parameters");
             if (accept(p, IN)) function->result_lifetime_name = expect(p, ID);

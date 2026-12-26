@@ -3,13 +3,16 @@
 Declares a top-level function.
 
 ```text
-func name ["[" TypeParam {"," TypeParam} "]"] "(" [Param {"," Param} [","]] ")" ["->" Type ["in" arena]] Block
+func name ["[" TypeParam {"," TypeParam} "]"] "(" [Param {"," Param} [","]] ")" ["->" (Type | ReturnShape) ["in" arena]] Block
 Param = name ":" Type ["=" constant Expr]
+ReturnShape = "(" ReturnPart "," ReturnPart {"," ReturnPart} ")"
 ```
 
 Parameters are immutable and typed. The default result is `void`; a non-void
 function must return a matching expression on every path that reaches its end.
-The final expression of its block is an implicit return. Calls may be
+The final expression of its block is an implicit return for a scalar result.
+A [multiple return shape](../concepts/tuple-assignment.md) requires an explicit
+return. Calls may be
 recursive or refer to later declarations. `main` takes no parameters and
 returns `void` or `int`.
 

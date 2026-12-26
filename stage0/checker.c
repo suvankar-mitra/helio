@@ -135,6 +135,10 @@ static void check_owner_projection(Program *p, Node *field, Type *type) {
 }
 
 static void finish_value(Program *p, Node *node, Type *type) {
+    if (type->kind == T_TUPLE && node->kind == N_CALL &&
+        (!node->parent || !((node->parent->kind == N_DESTRUCT && node->parent->b == node) ||
+                             (node->parent->kind == N_RETURN && node->parent->a == node))))
+        error(p, node->span, "multiple return call requires destructuring or return");
     if (node->kind == N_CALL && node->function->fresh_result) {
         node->collection_form = COLLECTION_FRESH_CALL;
         node->origin_depth = 1;
@@ -302,6 +306,8 @@ void install_builtins(Program *p) {
         {"compiler_import_path", "h_compiler_import_path", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_import", "h_compiler_import", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_function", "h_compiler_function", T_VOID, 7, {T_INT, T_INT, T_INT, T_INT, T_INT, T_INT, T_BOOL}, true},
+        {"compiler_return_shape", "h_compiler_return_shape", T_INT, 2, {T_INT, T_INT}, true},
+        {"compiler_return_part", "h_compiler_return_part", T_VOID, 4, {T_INT, T_INT, T_INT, T_INT}, true},
         {"compiler_check_kind", "h_compiler_check_kind", T_STRING, 1, {T_INT}, true},
         {"compiler_check_child", "h_compiler_check_child", T_INT, 2, {T_INT, T_INT}, true},
         {"compiler_check_text", "h_compiler_check_text", T_STRING, 1, {T_INT}, true},
@@ -440,6 +446,14 @@ static void bind_argument(Node *call, Field *parameter, Node *argument) {
 }
 
 static const char *type_name(Type *type) {
+    if (type->kind == T_TUPLE) {
+        Buffer name = {0};
+        append(&name, "(");
+        for (Field *part = type->fields; part; part = part->next)
+            append(&name, "%s%s", part == type->fields ? "" : ", ", type_name(part->type));
+        append(&name, ")");
+        return name.data;
+    }
     if (type->kind == T_GENERIC) return format("%.*s", (int)type->name.len, type->name.data);
     if (type->template) {
         Buffer name = {0};
@@ -1803,9 +1817,88 @@ static Type *value(Check *ctx, Node *node) {
     return type;
 }
 
+static void tuple_values(Check *ctx, Node *group) {
+    for (Node *item = group->a; item; item = item->next) {
+        if (item->kind == N_TUPLE) { tuple_values(ctx, item); continue; }
+        Type *type = value(ctx, item);
+        if (type->kind != T_INT && type->kind != T_FLOAT && type->kind != T_BOOL)
+            error(ctx->program, item->span, "tuple assignment currently requires int, float, or bool leaves");
+    }
+}
+
+static bool same_shape(Type *a, Type *b) {
+    if (a->kind != b->kind) return false;
+    if (a->kind != T_TUPLE) return a == b;
+    Field *left = a->fields, *right = b->fields;
+    for (; left && right; left = left->next, right = right->next)
+        if (!same_shape(left->type, right->type)) return false;
+    return !left && !right;
+}
+
+static void tuple_return(Check *ctx, Node *group, Type *shape) {
+    Node *item = group->a;
+    Field *part = shape->fields;
+    for (; item && part; item = item->next, part = part->next) {
+        if ((item->kind == N_TUPLE) != (part->type->kind == T_TUPLE))
+            error(ctx->program, item->span, "tuple shape mismatch");
+        if (item->kind == N_TUPLE) tuple_return(ctx, item, part->type);
+        else require_type(ctx, item->span, value(ctx, item), part->type);
+    }
+    if (item || part) error(ctx->program, group->span, "tuple shape mismatch");
+}
+
+static void tuple_call_targets(Check *ctx, Node *pattern, Type *shape, bool declare, bool mutable) {
+    Node *target = pattern->a;
+    Field *part = shape->fields;
+    for (; target && part; target = target->next, part = part->next) {
+        if ((target->kind == N_TUPLE) != (part->type->kind == T_TUPLE))
+            error(ctx->program, target->span, "tuple shape mismatch");
+        if (target->kind == N_TUPLE) { tuple_call_targets(ctx, target, part->type, declare, mutable); continue; }
+        if (is(target->span, "_")) continue;
+        if (declare) {
+            target->type = part->type;
+            target->symbol = bind(ctx, target->span, part->type, mutable);
+        } else {
+            Type *actual = value(ctx, target);
+            if (!target->symbol->mutable) error(ctx->program, target->span, "cannot assign to val binding");
+            require_type(ctx, target->span, part->type, actual);
+        }
+    }
+    if (target || part) error(ctx->program, pattern->span, "tuple shape mismatch");
+}
+
+static void tuple_targets(Check *ctx, Node *pattern, Node *rhs, bool declare, bool mutable) {
+    Node *target = pattern->a, *source = rhs->a;
+    for (; target && source; target = target->next, source = source->next) {
+        if ((target->kind == N_TUPLE) != (source->kind == N_TUPLE))
+            error(ctx->program, target->span, "tuple shape mismatch");
+        if (target->kind == N_TUPLE) { tuple_targets(ctx, target, source, declare, mutable); continue; }
+        if (is(target->span, "_")) continue;
+        if (declare) {
+            target->type = source->type;
+            target->symbol = bind(ctx, target->span, source->type, mutable);
+        } else {
+            Type *actual = value(ctx, target);
+            if (!target->symbol->mutable) error(ctx->program, target->span, "cannot assign to val binding");
+            require_type(ctx, source->span, source->type, actual);
+        }
+    }
+    if (target || source) error(ctx->program, pattern->span, "tuple shape mismatch");
+}
+
 static void statement(Check *ctx, Node *node) {
     Program *p = ctx->program;
     switch (node->kind) {
+    case N_DESTRUCT:
+        if (node->b->kind == N_TUPLE) {
+            tuple_values(ctx, node->b);
+            tuple_targets(ctx, node->a, node->b, node->op != '=', node->mutable);
+        } else {
+            Type *result = value(ctx, node->b);
+            if (result->kind != T_TUPLE) error(p, node->b->span, "destructuring requires a tuple return call or literal");
+            tuple_call_targets(ctx, node->a, result, node->op != '=', node->mutable);
+        }
+        break;
     case N_BIND: {
         Type *actual = value(ctx, node->a);
         if (actual->kind == T_ARENA) error(p, node->a->span, "arena name can only be used by alloc");
@@ -1869,6 +1962,20 @@ static void statement(Check *ctx, Node *node) {
         node->stops = true;
         break;
     case N_RETURN: {
+        if (ctx->function->result->kind == T_TUPLE) {
+            if (!node->a) error(p, node->span, "missing return value");
+            if (node->a->kind == N_TUPLE) tuple_return(ctx, node->a, ctx->function->result);
+            else {
+                Type *actual_shape = value(ctx, node->a);
+                if (actual_shape->kind != T_TUPLE || !same_shape(actual_shape, ctx->function->result))
+                    error(p, node->a->span, "tuple return shape mismatch: expected %s, got %s",
+                          type_name(ctx->function->result), type_name(actual_shape));
+            }
+            node->stops = true;
+            break;
+        }
+        if (node->a && node->a->kind == N_TUPLE)
+            error(p, node->a->span, "tuple return requires a multiple return signature");
         Type *actual = node->a ? value(ctx, node->a) : primitive(p, T_VOID);
         if (node->a) {
             if (ctx->function->result_lifetime) {
@@ -2366,6 +2473,12 @@ static void demand_text(StoragePlan *plan, Node *node, TextDemand use, StorageLo
         use = local;
     }
     switch (node->kind) {
+    case N_DESTRUCT:
+        demand_text(plan, b, local, loop);
+        break;
+    case N_TUPLE:
+        for (Node *item = a; item; item = item->next) demand_text(plan, item, local, loop);
+        break;
     case N_BLOCK:
         for (Node *item = a; item; item = item->next) demand_text(plan, item, local, loop);
         demand_text(plan, b, use, loop);
@@ -2596,7 +2709,10 @@ void check(Program *p) {
             }
         }
         function->symbols = ctx.scope;
-        Type *result = block_type(&ctx, function->body, true, function->result->kind != T_VOID);
+        Type *result = block_type(&ctx, function->body, true,
+                                  function->result->kind != T_VOID && function->result->kind != T_TUPLE);
+        if (function->result->kind == T_TUPLE && !function->body->stops)
+            error(p, function->name, "missing return value");
         if (!function->body->stops && function->result->kind != T_VOID) {
             if (!function->body->b) error(p, function->name, "missing return value");
             require_type(&ctx, function->body->b->span, result, function->result);

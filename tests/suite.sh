@@ -93,6 +93,54 @@ chmod +x "$suite/forbidden-cc"
 
 positive hello "$examples/basics/hello_world.hlo" 'Hello, Helio!
 '
+positive tuple-assignment "$examples/basics/tuple_assignment.hlo" '1
+2
+3
+4
+2
+1
+true
+5
+'
+positive multiple-returns "$examples/functions/multiple_returns.hlo" '4
+5
+true
+3.5
+0
+1
+false
+3.5
+1
+true
+'
+source='func pair() -> (int, bool) { return (1, true); } func main() { val x = pair(); }'
+negative tuple-call-scalar "$source" 1:72 'multiple return call requires destructuring or return' "$source" '                                                                       ^^^^'
+source='func pair() -> (int, bool) { return (1, true); } func main() { val (a, (b, c)) = pair(); }'
+negative tuple-call-shape "$source" 1:72 'tuple shape mismatch' "$source" '                                                                       ^'
+source='func pair() -> (int, bool) { return (1, true); } func main() { println(pair()); }'
+negative tuple-call-argument "$source" 1:72 'multiple return call requires destructuring or return' "$source" '                                                                       ^^^^'
+source='func pair() -> (int, bool) { return (1, true); } func main() { pair(); }'
+negative tuple-call-statement "$source" 1:64 'multiple return call requires destructuring or return' "$source" '                                                               ^^^^'
+source='func bad() -> (int, bool) { return (1, 2); } func main() {}'
+negative tuple-return-leaf "$source" 1:40 'type mismatch: expected bool, got int' "$source" '                                       ^'
+source='func bad() -> int { return (1, 2); } func main() {}'
+negative tuple-return-in-scalar "$source" 1:28 'tuple return requires a multiple return signature' "$source" '                           ^'
+source='func bad() -> (int, string) { return (1, "text"); } func main() {}'
+negative tuple-return-text-pending "$source" 1:21 'multiple return leaves must be int, float, or bool' "$source" '                    ^^^^^^'
+source='func bad() -> (int, bool) { println(1); } func main() {}'
+negative tuple-missing-return "$source" 1:6 'missing return value' "$source" '     ^^^'
+source='func pair() -> (int, bool) { return (1, true); } func bad() -> (bool, int) { return pair(); } func main() {}'
+negative tuple-forward-shape "$source" 1:85 'tuple return shape mismatch: expected (bool, int), got (int, bool)' "$source" '                                                                                    ^^^^'
+source='func main() { val (a, b) = (1, (2, 3)); }'
+negative tuple-shape "$source" 1:23 'tuple shape mismatch' "$source" '                      ^'
+source='func main() { val (a, a) = (1, 2); }'
+negative tuple-duplicate "$source" 1:23 'duplicate binding' "$source" '                      ^'
+source='func main() { val (a, b) = (1, 2); (a, b) = (2, 1); }'
+negative tuple-immutable "$source" 1:37 'cannot assign to val binding' "$source" '                                    ^'
+source='func main() { var (a, b) = (1, true); (a, b) = (2, 3); }'
+negative tuple-leaf-type "$source" 1:52 'type mismatch: expected bool, got int' "$source" '                                                   ^'
+source='func main() { val (a, b) = (1, "hi"); }'
+negative tuple-text-pending "$source" 1:32 'tuple assignment currently requires int, float, or bool leaves' "$source" '                               ^^^^'
 positive fib "$examples/functions/recursive_fibonacci.hlo" '55
 '
 positive generic-functions "$examples/functions/generic_identity.hlo" '42

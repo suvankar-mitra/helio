@@ -1,0 +1,26 @@
+// Execute: ./helio run doc/examples/basics/tuple_assignment.hlo
+// Behavior: Nested primitive tuple assignment evaluates leaves before writing targets.
+// Expected output (exit 0):
+// 1
+// 2
+// 3
+// 4
+// 2
+// 1
+// true
+// 5
+func mark(value: int) -> int {
+    println(value);
+    value;
+}
+
+func main() {
+    var (left, (right, _)) = (mark(1), (mark(2), mark(3)));
+    (left, (right, _)) = (right, ((left), mark(4)));
+    println(left);
+    println(right);
+
+    val (ready, count) = (true, 5);
+    println(ready);
+    println(count);
+}

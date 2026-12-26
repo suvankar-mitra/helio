@@ -22,6 +22,7 @@ guided path, see the [cookbook](../cookbook/README.md).
 | --- | --- |
 | [hello_world.hlo](basics/hello_world.hlo) | The parameterless `main` entry point and `println`. |
 | [primitive_values_and_scopes.hlo](basics/primitive_values_and_scopes.hlo) | `int`, `float`, `bool`, `string`, and `void`, explicit types and inference, `val`, `var`, assignment, boolean literals, and block shadowing. |
+| [tuple_assignment.hlo](basics/tuple_assignment.hlo) | Nested primitive tuple patterns, wildcards, left-to-right evaluation, and parallel swaps. |
 | [numeric_conversions_and_bitwise.hlo](basics/numeric_conversions_and_bitwise.hlo) | Explicit `int`/`float` conversions, bitwise operators, and checked shifts. |
 | [operators_and_short_circuiting.hlo](basics/operators_and_short_circuiting.hlo) | Arithmetic, precedence, parentheses, unary negation, remainder, comparisons, compound assignment, and short-circuit logic. |
 | [line_and_block_comments.hlo](basics/line_and_block_comments.hlo) | Line comments, multi-line block comments, inline block comments, and comment delimiters inside strings. |
@@ -43,6 +44,7 @@ guided path, see the [cookbook](../cookbook/README.md).
 | Program | Demonstrates |
 | --- | --- |
 | [explicit_and_final_expression_returns.hlo](functions/explicit_and_final_expression_returns.hlo) | Typed parameters, explicit and final-expression returns, and early void return. |
+| [multiple_returns.hlo](functions/multiple_returns.hlo) | Nested primitive return shapes, forwarding, and call-based destructuring. |
 | [named_and_default_arguments.hlo](functions/named_and_default_arguments.hlo) | Positional and named calls, constant defaults, and source-order evaluation of named arguments. |
 | [recursive_fibonacci.hlo](functions/recursive_fibonacci.hlo) | Recursion and an `if` expression as the return value. |
 | [generic_identity.hlo](functions/generic_identity.hlo) | Inferred generic function specializations for primitives and fixed arrays, repeated type checks, and recursion. |

@@ -57,7 +57,7 @@ bool h_compiler_valid_float(int64_t start, int64_t width) {
 
 int64_t h_compiler_node(HString tag, int64_t start, int64_t width) {
     Span name = {.data = tag.data, .len = tag.len};
-    for (int i = N_BLOCK; i <= N_TRY; i++) {
+    for (int i = N_BLOCK; i <= N_DESTRUCT; i++) {
         if (is(name, node_kind_name((NodeKind)i))) {
             Node *node = allocate(sizeof(*node));
             *node = (Node){.kind = (NodeKind)i, .span = compiler_span(start, width)};
@@ -155,6 +155,24 @@ int64_t h_compiler_array_type(int64_t element, int64_t length, int64_t start, in
     Type *type = array_type(bridge->program, record(element, HANDLE_TYPE), length);
     if (!type->name.data) type->name = compiler_span(start, width);
     return handle(type, HANDLE_TYPE);
+}
+
+int64_t h_compiler_return_shape(int64_t start, int64_t width) {
+    Type *shape = allocate(sizeof(*shape));
+    shape->kind = T_TUPLE;
+    shape->name = compiler_span(start, width);
+    return handle(shape, HANDLE_TYPE);
+}
+
+void h_compiler_return_part(int64_t shape_id, int64_t part_id, int64_t start, int64_t width) {
+    Type *shape = record(shape_id, HANDLE_TYPE);
+    Type *part = record(part_id, HANDLE_TYPE);
+    if (part->kind != T_TUPLE && part->kind != T_INT && part->kind != T_FLOAT && part->kind != T_BOOL)
+        error(bridge->program, compiler_span(start, width), "multiple return leaves must be int, float, or bool");
+    Field **tail = &shape->fields;
+    while (*tail) tail = &(*tail)->next;
+    *tail = allocate(sizeof(**tail));
+    (*tail)->type = part;
 }
 
 bool h_compiler_type_is_void(int64_t id) {

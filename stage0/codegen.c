@@ -47,7 +47,30 @@ static void line(Code *code, const char *pattern, ...) {
 HString h_f_emit_type(int64_t kind, HString name, int64_t id);
 #endif
 
+static void return_name_parts(Buffer *out, Type *shape) {
+    if (shape->kind != T_TUPLE) {
+        append(out, "%c", shape->kind == T_INT ? 'i' : shape->kind == T_FLOAT ? 'f' : 'b');
+        return;
+    }
+    unsigned count = 0;
+    for (Field *part = shape->fields; part; part = part->next) count++;
+    append(out, "g%u_", count);
+    for (Field *part = shape->fields; part; part = part->next) {
+        return_name_parts(out, part->type);
+        append(out, "_");
+    }
+    append(out, "e");
+}
+
+static const char *return_name(Type *shape) {
+    Buffer out = {0};
+    append(&out, "h_return_");
+    return_name_parts(&out, shape);
+    return out.data;
+}
+
 static const char *c_type(Type *type) {
+    if (type->kind == T_TUPLE) return return_name(type);
 #ifdef HELIO_HOSTED
     const char *name = type->kind == T_STRUCT ? type->name.data : "";
     size_t length = type->kind == T_STRUCT ? type->name.len : 0;
@@ -754,8 +777,70 @@ static void loop_body(Code *code, Node *node) {
     if (labels.breaks) line(code, "%s: ;", labels.exit_label);
 }
 
+typedef struct TupleSlot {
+    Node *target;
+    const char *snapshot;
+    struct TupleSlot *next;
+} TupleSlot;
+
+static void snapshot_tuple(Code *code, Node *pattern, Node *rhs, TupleSlot ***tail) {
+    Node *target = pattern->a, *source = rhs->a;
+    for (; target && source; target = target->next, source = source->next) {
+        if (target->kind == N_TUPLE) { snapshot_tuple(code, target, source, tail); continue; }
+        TupleSlot *slot = allocate(sizeof(*slot));
+        slot->target = target;
+        slot->snapshot = freeze(code, source);
+        **tail = slot;
+        *tail = &slot->next;
+    }
+}
+
+static void snapshot_shape(Code *code, Node *pattern, Type *shape, const char *record,
+                           unsigned *index, TupleSlot ***tail) {
+    Node *target = pattern->a;
+    for (Field *part = shape->fields; part; part = part->next, target = target->next) {
+        if (part->type->kind == T_TUPLE) {
+            snapshot_shape(code, target, part->type, record, index, tail);
+            continue;
+        }
+        TupleSlot *slot = allocate(sizeof(*slot));
+        slot->target = target;
+        slot->snapshot = save(code, part->type, format("%s.f%u", record, (*index)++));
+        **tail = slot;
+        *tail = &slot->next;
+    }
+}
+
+static void snapshot_return(Code *code, Node *group, TupleSlot ***tail) {
+    for (Node *item = group->a; item; item = item->next) {
+        if (item->kind == N_TUPLE) { snapshot_return(code, item, tail); continue; }
+        TupleSlot *slot = allocate(sizeof(*slot));
+        slot->snapshot = freeze(code, item);
+        **tail = slot;
+        *tail = &slot->next;
+    }
+}
+
 static void statement(Code *code, Node *node) {
     switch (node->kind) {
+    case N_DESTRUCT: {
+        TupleSlot *slots = NULL, **tail = &slots;
+        if (node->b->kind == N_TUPLE) snapshot_tuple(code, node->a, node->b, &tail);
+        else {
+            const char *record = expression(code, node->b);
+            unsigned index = 0;
+            snapshot_shape(code, node->a, node->b->type, record, &index, &tail);
+        }
+        for (TupleSlot *slot = slots; slot; slot = slot->next) {
+            if (is(slot->target->span, "_")) { line(code, "(void)%s;", slot->snapshot); continue; }
+            const char *name = symbol_name(slot->target->symbol);
+            if (node->op == '=') line(code, "%s = %s;", name, slot->snapshot);
+            else line(code, "%s%s %s = %s;", node->mutable ? "" : "const ",
+                      c_type(slot->target->symbol->type), name, slot->snapshot);
+            line(code, "(void)%s;", name);
+        }
+        break;
+    }
     case N_BIND: {
         const char *initial = expression(code, node->a);
         const char *name = symbol_name(node->symbol);
@@ -817,7 +902,15 @@ static void statement(Code *code, Node *node) {
         line(code, "goto %s;", code->loop->step_label);
         break;
     case N_RETURN: {
-        const char *value = node->a ? expression(code, node->a) : NULL;
+        const char *value = NULL;
+        if (node->a && node->a->kind == N_TUPLE) {
+            TupleSlot *slots = NULL, **tail = &slots;
+            Buffer values = {0};
+            snapshot_return(code, node->a, &tail);
+            for (TupleSlot *slot = slots; slot; slot = slot->next)
+                append(&values, "%s%s", slot == slots ? "" : ", ", slot->snapshot);
+            value = format("(%s){%s}", c_type(code->function->result), values.data);
+        } else if (node->a) value = expression(code, node->a);
         if (node->a && node->a->stops) break;
         if (value && code->arena) value = save(code, node->a->type, value);
         teardown(code, NULL);
@@ -850,6 +943,13 @@ static void signature(Buffer *out, Function *function) {
     append(out, ")");
 }
 
+static void emit_return_fields(Buffer *out, Type *shape, unsigned *index) {
+    for (Field *part = shape->fields; part; part = part->next) {
+        if (part->type->kind == T_TUPLE) emit_return_fields(out, part->type, index);
+        else append(out, "    %s f%u;\n", c_type(part->type), (*index)++);
+    }
+}
+
 void generate(Program *program, Buffer *output) {
     Buffer types = {0}, declarations = {0}, functions = {0};
     Type **ordered = allocate(((size_t)program->order + 1) * sizeof(*ordered));
@@ -875,6 +975,20 @@ void generate(Program *program, Buffer *output) {
             append(&types, "    %s %s;\n", c_type(field->type), field_name(field->name));
         append(&types, "} %s;\n\n", c_type(type));
     }
+    for (Function *function = program->functions; function; function = function->next) {
+        if (!function->body || function->result->kind != T_TUPLE ||
+            (!function->template && is_specialization_template(function))) continue;
+        bool emitted = false;
+        for (Function *prior = program->functions; prior != function; prior = prior->next)
+            if (prior->body && prior->result->kind == T_TUPLE &&
+                (prior->template || !is_specialization_template(prior)) &&
+                strcmp(c_type(prior->result), c_type(function->result)) == 0) emitted = true;
+        if (emitted) continue;
+        append(&types, "typedef struct {\n");
+        unsigned index = 0;
+        emit_return_fields(&types, function->result, &index);
+        append(&types, "} %s;\n\n", c_type(function->result));
+    }
     Code code = {.program = program, .out = &functions, .indent = 1};
     for (Function *function = program->functions; function; function = function->next) {
         if (!function->body || (!function->template && is_specialization_template(function))) continue;
@@ -895,7 +1009,8 @@ void generate(Program *program, Buffer *output) {
         for (Symbol *symbol = function->symbols; symbol; symbol = symbol->next)
             if (owns_arena(symbol->type))
                 track_owner(&code, owner_slot(symbol->type, symbol_name(symbol)), symbol);
-        block(&code, function->body, NULL, function->result->kind != T_VOID);
+        block(&code, function->body, NULL,
+              function->result->kind != T_VOID && function->result->kind != T_TUPLE);
         append(&functions, "}\n\n");
     }
     bool entry_int = program->entry->result->kind == T_INT;
