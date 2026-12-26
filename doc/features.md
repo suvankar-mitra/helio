@@ -130,9 +130,56 @@ ideas about reuse, borrowing, independent lifetimes and generic collections.
 
 ## Remaining work in priority order
 
-The language and standard library backlog retains this order. Verify each
-milestone with regression tests, documentation and bootstrap checks before
-marking it complete.
+Work iteratively using the suggested order below. Independent chunks can be
+pulled forward when useful. Complexity is an estimate of engineering effort
+and risk on a scale of 1 (small) to 5 (cross-cutting ownership or compiler work).
+Dependencies are chunk IDs; a dash means no dependency on another pending chunk.
+Check off a chunk after its tests and affected documentation are verified.
+Compiler and runtime changes also require bootstrap checks.
+
+### Iteration tracker
+
+| Done | Chunk | Scope | Complexity | Depends on |
+| --- | --- | --- | --- | --- |
+| [x] | T0 | Primitive tuple patterns and multiple returns | 4/5 | — |
+| [ ] | T1 | Text leaves in tuple literals and destructuring | 3/5 | — |
+| [ ] | T2 | Text return shapes, forwarding and caller storage | 4/5 | T1 |
+| [ ] | T3 | Owned resource leaves and move tracking | 5/5 | — |
+| [ ] | T4 | Resource cleanup, wildcard disposal and parallel reassignment | 5/5 | T3 |
+| [ ] | T5 | Scoped view leaves and escape checks | 5/5 | — |
+| [x] | E0 | Built-in string parsing receiver forms | 2/5 | — |
+| [ ] | E1 | Concrete receiver calls with explicit arguments | 3/5 | — |
+| [ ] | E2 | Parenthesis-free zero argument calls | 2/5 | E1 |
+| [ ] | E3 | User-defined declarations and overload resolution | 4/5 | E1 |
+| [ ] | E4 | Imports, visibility and name conflicts | 4/5 | E3 |
+| [ ] | E5 | Generic receiver extensions | 5/5 | E3 |
+| [ ] | E6 | Mutating and consuming receivers, allocation and lifetime checks | 5/5 | E3 |
+| [ ] | E7 | Chaining and migration of builtins with compatibility checks | 3/5 | E2, E3, E6 |
+| [ ] | S1 | Path manipulation | 2/5 | — |
+| [ ] | S2 | Filesystem queries and directory operations | 3/5 | — |
+| [ ] | S3 | File metadata and richer file errors | 3/5 | — |
+| [ ] | S4 | Time, durations and timestamps | 3/5 | — |
+| [ ] | S5 | JSON parsing and serialization | 4/5 | — |
+| [ ] | S6 | TCP sockets and basic networking | 4/5 | — |
+| [ ] | S7 | Higher-level network protocols | 5/5 | S6 |
+| [ ] | M1 | Map key rules, hashing and ownership | 4/5 | — |
+| [ ] | M2 | Typed map implementation | 4/5 | M1 |
+| [ ] | M3 | Typed sets using the map implementation | 3/5 | M2 |
+| [ ] | G1 | Remaining generic constraints and scoped returns/defaults | 5/5 | — |
+| [ ] | C1 | Foreign declaration and ABI design | 4/5 | — |
+| [ ] | C2 | Checked C bindings and verification | 5/5 | C1 |
+
+Suggested cross-track order for the next iterations is S1, T1, E1, T2,
+S2, S4, S3, E2, E3, E4, E6, E5, E7, T3, T4, T5, M1, M2, M3,
+S5, S6, S7, G1, C1, C2.
+This favors small independent work and useful foundations while scheduling
+the harder ownership work later. Reorder as needed when a feature needs a
+particular chunk. For S5, evaluate text ownership and collection needs when
+choosing the JSON API. For networking, establish socket ownership and error
+contracts within S6. G1 is deferred until needed by a later milestone.
+Split chunks further if implementation reveals new dependencies.
+
+### Feature milestones
 
 - [ ] **Syntax-only tuple destructuring and multiple returns.** Add nested
   return shapes, declaration and assignment patterns, wildcard targets, and
