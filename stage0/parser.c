@@ -103,6 +103,22 @@ int64_t h_compiler_named_type(int64_t start, int64_t width) {
 void h_compiler_generic_type(int64_t start, int64_t width) {
     declare_generic_type(bridge->program, compiler_span(start, width));
 }
+void h_compiler_generic_default(int64_t id) {
+    Type *param = bridge->program->generic_params;
+    while (param->next) param = param->next;
+    param->default_type = record(id, HANDLE_TYPE);
+    if (type_has_generic(param->default_type))
+        error(bridge->program, param->name, "type parameter default must be concrete");
+    if (!generic_value_type(param->default_type, 0))
+        error(bridge->program, param->name, "type parameter default must be an unscoped value type");
+}
+void h_compiler_call_type_arg(int64_t call_id, int64_t type_id) {
+    Node *call = record(call_id, HANDLE_NODE);
+    unsigned count = call->op;
+    if (count == 8) error(bridge->program, call->span, "generic function supports at most 8 type arguments");
+    call->generic_arguments[count] = record(type_id, HANDLE_TYPE);
+    call->op = count + 1;
+}
 bool h_compiler_parse_generic_struct(int64_t start, int64_t width) {
     return find_generic_struct(bridge->program, compiler_span(start, width)) != NULL;
 }
@@ -236,13 +252,6 @@ void h_compiler_function(int64_t start, int64_t width, int64_t params, int64_t r
     function->params = record(params, HANDLE_FIELD);
     function->result = result ? record(result, HANDLE_TYPE) : primitive(bridge->program, T_VOID);
     function->generic_params = bridge->program->generic_params;
-    for (Type *parameter = function->generic_params; parameter; parameter = parameter->next) {
-        bool inferred = false;
-        for (Field *field = function->params; field; field = field->next)
-            if (type_uses_generic(field->type, parameter)) inferred = true;
-        if (!inferred) error(bridge->program, parameter->name,
-                             "type parameter must appear in a function parameter");
-    }
     if (lifetime) function->result_lifetime_name = compiler_span(lifetime >> 32, lifetime & 0xffffffffu);
     function->body = record(body, HANDLE_NODE);
     function->public = public;

@@ -1,0 +1,31 @@
+// Execute: ./helio run doc/examples/functions/generic_owner.hlo
+// Behavior: A generic function transfers an owner and accepts scoped handles without returning them.
+// Expected output (exit 0):
+// 42
+// 2
+// 1
+
+struct Dataset[T] { pool: arena_owner; data: T in pool; }
+
+func prepare() -> Dataset[owned[int]] {
+    val owner = arena_new();
+    arena memory in owner {
+        val items = alloc(memory, 1, 42);
+        return Dataset[owned[int]] { pool: owner, data: items };
+    }
+}
+
+func identity[T](value: T) -> T { value; }
+func length[T](value: T) -> int { value.len; }
+
+func main() {
+    val original = prepare();
+    val received = identity(original);
+    println(received.data[0]);
+    arena scratch {
+        val items = alloc(scratch, 2, 7);
+        val first = slice(items, 0, 1);
+        println(length(items));
+        println(length[view[int]](first));
+    }
+}

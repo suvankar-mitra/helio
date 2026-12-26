@@ -81,6 +81,20 @@ func parse_generic_instance(source: string, base: int, site: LexToken) -> int {
     compiler_generic_end(pending);
 }
 
+func parse_generic_parameters(source: string) {
+    var optional = false;
+    for true {
+        val parameter = parse_expect(source, "identifier");
+        compiler_generic_type(parameter.start, parameter.width);
+        if parse_accept(source, "=") {
+            optional = true;
+            compiler_generic_default(parse_type(source));
+        } else if optional { parse_error(parameter, "required type parameter follows a default"); }
+        if !parse_accept(source, ",") { break; }
+    }
+    parse_expect(source, "]");
+}
+
 func parse_type(source: string) -> int {
     if !parse_at("[") {
         val name = if parse_at("arena") { parse_advance(source); } else { parse_expect(source, "identifier"); };
@@ -376,6 +390,22 @@ func parse_precedence(kind: int) -> int {
     0;
 }
 
+func parse_bracket_call(source: string) -> bool {
+    var token = parse_current();
+    var depth = 1;
+    var steps = 0;
+    for token.kind != lex_kind("end of file") && steps < 256 {
+        if token.kind == lex_kind("[") { depth += 1; }
+        if token.kind == lex_kind("]") {
+            depth -= 1;
+            if depth == 0 { return parse_peek(source, token).kind == lex_kind("("); }
+        }
+        token = parse_peek(source, token);
+        steps += 1;
+    }
+    false;
+}
+
 func parse_expression(source: string, minimum: int) -> ParseNode {
     parse_enter();
     var left = parse_prefix(source);
@@ -395,6 +425,19 @@ func parse_expression(source: string, minimum: int) -> ParseNode {
             if qualified { compiler_node_name(left.id, module_start, module_width); }
             compiler_node_children(left.id, parse_arguments(source, ")"), 0, 0);
         } else if op.kind == lex_kind("[") {
+            if (left.kind == "name" || left.kind == "field") && parse_bracket_call(source) {
+                val call = parse_node("call", LexToken { kind: 0, start: left.start, width: left.width });
+                if left.kind == "field" { compiler_node_name(call.id, left.module_start, left.module_width); }
+                for !parse_at("]") {
+                    compiler_call_type_arg(call.id, parse_type(source));
+                    if !parse_accept(source, ",") { break; }
+                }
+                parse_expect(source, "]");
+                parse_expect(source, "(");
+                compiler_node_children(call.id, parse_arguments(source, ")"), 0, 0);
+                left = call;
+                continue;
+            }
             val result = parse_node("index", op);
             compiler_node_children(result.id, left.id, parse_expression(source, 1).id, 0);
             parse_expect(source, "]");
@@ -594,12 +637,7 @@ func parse_source(source: string) {
             compiler_declare_type(type_id, name.start, name.width);
             compiler_type_public(type_id, exported);
             if parse_accept(source, "[") {
-                for true {
-                    val parameter = parse_expect(source, "identifier");
-                    compiler_generic_type(parameter.start, parameter.width);
-                    if !parse_accept(source, ",") { break; }
-                }
-                parse_expect(source, "]");
+                parse_generic_parameters(source);
                 compiler_type_generic_params(type_id);
             }
             parse_expect(source, "{");
@@ -610,12 +648,7 @@ func parse_source(source: string) {
             val name = parse_expect(source, "identifier");
             compiler_require_new_function(name.start, name.width);
             if parse_accept(source, "[") {
-                for true {
-                    val parameter = parse_expect(source, "identifier");
-                    compiler_generic_type(parameter.start, parameter.width);
-                    if !parse_accept(source, ",") { break; }
-                }
-                parse_expect(source, "]");
+                parse_generic_parameters(source);
             }
             parse_expect(source, "(");
             val params = parse_fields(source, ")", false);

@@ -42,6 +42,7 @@ struct Type {
     int64_t length;
     Field *fields, *owner_field;
     Type *generic_params, *template;
+    Type *default_type;
     Type *type_args[8];
     unsigned type_arg_count;
     Type *next;
@@ -141,6 +142,7 @@ struct Function {
     bool planning_storage, storage_planned;
     Type *result;
     Type *generic_params;
+    Type *generic_arguments[8];
     Field *params;
     size_t param_count;
     Symbol *symbols;

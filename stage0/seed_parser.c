@@ -147,6 +147,22 @@ static uint64_t integer(Program *p, Span span, uint64_t limit) {
 
 static Type *parse_type(Program *p);
 
+static void generic_parameters(Program *p) {
+    bool optional = false;
+    do {
+        Type *param = declare_generic_type(p, expect(p, ID));
+        if (accept(p, '=')) {
+            optional = true;
+            param->default_type = parse_type(p);
+            if (type_has_generic(param->default_type))
+                error(p, param->name, "type parameter default must be concrete");
+            if (!generic_value_type(param->default_type, 0))
+                error(p, param->name, "type parameter default must be an unscoped value type");
+        } else if (optional) error(p, param->name, "required type parameter follows a default");
+    } while (accept(p, ','));
+    expect(p, ']');
+}
+
 static Type *parse_named_type_suffix(Program *p, Span name) {
     Type *base = named_type(p, name);
     if (!base->generic_params) return base;
@@ -413,6 +429,20 @@ static int precedence(int kind) {
     }
 }
 
+static bool bracket_call(Program *p) {
+    Program look = *p;
+    unsigned depth = 1;
+    for (unsigned steps = 0; steps < 256 && look.current.kind != END; steps++) {
+        if (look.current.kind == '[') depth++;
+        else if (look.current.kind == ']' && --depth == 0) {
+            advance(&look);
+            return look.current.kind == '(';
+        }
+        advance(&look);
+    }
+    return false;
+}
+
 static Node *expression(Program *p, int minimum) {
     enter(p);
     Node *left = prefix(p);
@@ -429,6 +459,18 @@ static Node *expression(Program *p, int minimum) {
             result->a = arguments(p, ')', false);
             break;
         case '[':
+            if (left->kind == N_NAME && bracket_call(p)) {
+                    result = node(N_CALL, left->span);
+                    while (!at(p, ']')) {
+                        if (result->op == 8) error(p, p->current.span, "generic function supports at most 8 type arguments");
+                        result->generic_arguments[result->op++] = parse_type(p);
+                        if (!accept(p, ',')) break;
+                    }
+                    expect(p, ']');
+                    expect(p, '(');
+                    result->a = arguments(p, ')', false);
+                    break;
+            }
             result = node(N_INDEX, op.span);
             result->a = left;
             result->b = expression(p, 1);
@@ -606,8 +648,7 @@ void parse(Program *p, const Source *source) {
             type->declared = true;
             type->name = name;
             if (accept(p, '[')) {
-                do { declare_generic_type(p, expect(p, ID)); } while (accept(p, ','));
-                expect(p, ']');
+                generic_parameters(p);
                 type->generic_params = p->generic_params;
             }
             expect(p, '{');
@@ -621,19 +662,12 @@ void parse(Program *p, const Source *source) {
             Function *function = allocate(sizeof(*function));
             function->name = name;
             if (accept(p, '[')) {
-                do { declare_generic_type(p, expect(p, ID)); } while (accept(p, ','));
-                expect(p, ']');
+                generic_parameters(p);
                 function->generic_params = p->generic_params;
             }
             expect(p, '(');
             function->params = fields(p, ')', false);
             function->result = accept(p, ARROW) ? parse_type(p) : primitive(p, T_VOID);
-            for (Type *parameter = function->generic_params; parameter; parameter = parameter->next) {
-                bool inferred = false;
-                for (Field *field = function->params; field; field = field->next)
-                    if (type_uses_generic(field->type, parameter)) inferred = true;
-                if (!inferred) error(p, parameter->name, "type parameter must appear in a function parameter");
-            }
             if (function->result->kind == T_ARRAY && function->result->length == 0)
                 error(p, function->name, "length-independent arrays are only allowed in function parameters");
             if (accept(p, IN)) function->result_lifetime_name = expect(p, ID);

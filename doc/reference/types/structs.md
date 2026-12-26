@@ -38,7 +38,7 @@ Structs have no equality operators. Use individual fields for comparisons.
 
 ## Generic value structs
 
-A copyable struct may declare up to eight type parameters:
+A struct may declare up to eight type parameters:
 
 ```helio
 struct Box[T] { value: T }
@@ -51,7 +51,10 @@ func main() {
 
 Use explicit type arguments in a type annotation or constructor, including
 when the arguments are themselves arrays, options, results, or concrete
-generic structs. A bare `Box` is not a type or constructor. A generic struct
+generic structs. Trailing parameters may have concrete defaults, as in
+`struct Box[T = int] { value: T }`. Write `Box[]` to use all defaults or
+`Pair[string]` to supply the first type and default the rest. A bare `Box` is
+not a type or constructor. A generic struct
 must be declared before use within the same source file. Public structs in
 imported modules may be named as `module.Box[int]` in types and literals.
 Each distinct argument tuple creates one C99 value type; up to 128 concrete
@@ -60,9 +63,12 @@ types, even when fields have identical layouts. Field initialization and
 copying follow ordinary struct rules. Generic functions can infer their type
 parameters from an argument such as `Box[int]` and can return `Box[T]`.
 
-Type arguments must be copyable values. `void`, owned handles, views, arena
-capabilities, owners, and values containing those resources are rejected.
-Generic scoped handles and move-only generic structs are not yet supported.
+Type arguments may be copyable values, arena owners, or scoped owned handles
+and views when the generic parameter is used only as a direct field associated
+with a concrete `arena_owner` field by `in`. Such a concrete struct is
+move-only. Owner structs cannot be nested inside another struct, including a
+generic struct. `void`, unassociated scoped handles, and arena capabilities
+are rejected. A generic parameter default must be an unscoped value type.
 See the [generic struct example](../../examples/aggregates/generic_value_structs.hlo)
 and [generic function rules](../concepts/functions-and-calls.md#generic-functions).
 

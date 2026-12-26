@@ -104,9 +104,40 @@ red
 `[T]` also accepts different fixed lengths while inferring the element
 type. Once you learn about options and results in Chapter 04, you can use
 `option[T]` and `result[T, E]` in generic function signatures. Generic type
-parameters can appear in returns and local annotations as well. Only copyable
-values are accepted for now; owned handles and arena capabilities need more
-ownership rules. The
+parameters can appear in returns and local annotations as well. Write type
+arguments at a call when you want to choose them yourself. You can give a
+trailing type parameter a default:
+
+```helio
+func seven[T = int]() -> T { 7; }
+func identity[T](value: T) -> T { value; }
+
+func main() {
+    println(seven());
+    println(seven[int]());
+    println(identity[string]("hello"));
+}
+```
+
+```text
+7
+7
+hello
+```
+
+The two `seven` calls both select `int`: the first uses the default, and the
+second names it explicitly. `seven` cannot infer `T` from a value because it
+takes no arguments. Without the default, its caller would have to write a
+type argument. `identity[string]` must receive a string; the explicit type
+argument is checked against the value. Defaults apply after inference, so
+`identity[T = int]` can still infer `string` from a string argument.
+
+Copyable values and move-only arena owners or owner structs may be passed to
+generic functions. Owners transfer to the callee, so the original binding
+cannot be read afterward. A function can also take a scoped owned handle or
+view as a generic argument when its result does not contain that type. The
+handle stays tied to its original arena; an owned handle moves into the call.
+Chapter 05 shows this with a complete program. The
 [generic functions reference](../reference/concepts/functions-and-calls.md#generic-functions)
 has the current limits, and the [example](../examples/functions/generic_identity.hlo)
 shows a recursive generic call. As practice, write a `first[T]` function
@@ -458,7 +489,13 @@ blue
 copy like those of ordinary structs. Type arguments may include other
 copyable generic structs, arrays, options, and results. Define a generic
 struct before using it in the same file; public generic structs can be used
-through a module name. A bare `Box` is incomplete. See the
+through a module name. A bare `Box` is incomplete. A declaration such as
+`struct Box[T = int] { value: T }` lets you write `Box[] { value: 12 }` to
+use the default. An `arena_owner` type argument makes a concrete generic
+struct move-only. A generic field may also hold a scoped handle if it says
+`in pool` and the struct has a concrete `pool: arena_owner` field.
+[Chapter 05](05-d-advanced-arenas.md#move-an-arena-with-its-data)
+explains this ownership rule. See the
 [struct rules](../reference/types/structs.md#generic-value-structs) and the
 [nested example](../examples/aggregates/generic_value_structs.hlo).
 As practice, define `Pair[A, B]` with two fields, then construct

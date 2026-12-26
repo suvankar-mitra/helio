@@ -22,28 +22,34 @@ See the [named/default argument example](../../examples/functions/named_and_defa
 ## Generic functions
 
 A function may declare up to eight type parameters after its name:
-`func identity[T](value: T) -> T { value; }`. Each type parameter must occur
-in at least one required parameter type. The caller supplies ordinary values;
-the compiler infers each type from those arguments, including through fixed
+`func identity[T](value: T) -> T { value; }`. Callers may put `[int]` after
+`identity` to select its type, or let the compiler infer it from values, including through fixed
 arrays (`[T; 2]` and length-independent `[T]`), `option[T]`, `result[T, E]`,
 and [generic value structs](../types/structs.md#generic-value-structs).
-Repeated uses of the same parameter must match exactly. Function type
-arguments are not written at the call site. Type parameters may also appear
+Repeated uses of the same parameter must match exactly. Explicit arguments
+must agree with inferred arguments. Trailing type parameters may have concrete
+defaults, such as `func choose[T = int](value: T) -> T`. A default applies only
+when the argument cannot be inferred. A type parameter used only in a return
+type needs an explicit argument or a default. Type parameters may also appear
 in return types and local annotations through these value forms.
 
 Each distinct concrete parameter tuple creates one checked function body and
 one deterministic C99 specialization. Recursive calls can reuse a signature.
 The compiler rejects more than 128 specializations of one function. Type
-parameters currently accept copyable value types, including primitives,
-fixed arrays and copyable structs. `void`, arena capabilities, owned handles,
-views, owners and structs containing resources are excluded. Generic
-parameter defaults and generic scoped handles are not yet supported. The
-checker checks operations in the body
+parameters accept copyable values, move-only arena owners and owner structs.
+Scoped `owned[T]` and `view[T]` handles may be type arguments when the generic
+parameter does not appear in the function result. Owned handles move through
+the call; views remain scoped to their arena. Owner values also move, so their
+original bindings cannot be reused. `void` and arena capabilities are excluded.
+Generic functions cannot return a scoped type parameter or use a scoped type
+as a generic parameter default. The checker checks operations in the body
 for each concrete type, so an operation valid for one specialization can fail
 for another at compile time. There is no declared constraint syntax yet.
 
 See [generic identity and recursion](../../examples/functions/generic_identity.hlo)
-and [nested generic types](../../examples/functions/generic_nested_types.hlo).
+and [nested generic types](../../examples/functions/generic_nested_types.hlo),
+[explicit arguments and defaults](../../examples/functions/generic_explicit_defaults.hlo),
+and [owner transfer](../../examples/functions/generic_owner.hlo).
 
 ## Example
 

@@ -134,26 +134,32 @@ The language and standard library backlog retains this order. Verify each
 milestone with regression tests, documentation and bootstrap checks before
 marking it complete.
 
-- [ ] **General-purpose generics.** Support reusable, type-safe functions
-  and value types parameterized by types, building on existing compile-time
-  array-length specialization. Define constraints and specialization limits
-  while preserving deterministic C99 emission and ownership rules. **In progress:**
-  functions infer up to eight copyable type parameters through direct values,
-  fixed arrays, `option`, `result`, and generic value structs. Generic structs
-  take explicit type arguments and can compose with those forms. Each function
-  or struct supports up to 128 concrete specializations. Explicit function
-  type arguments, defaults on generic parameters, declared constraints beyond
-  copyability, and ownership-aware generic values remain open.
-- [ ] **Maps and sets.** Add practical typed associative and membership
-  collections, preferably implemented in Helio using the preceding collection
-  and generic facilities. Define key equality, hashing, and memory ownership.
 - [ ] **Extension functions.** Allow functions declared outside a type to
   be called with receiver syntax such as `value.transform()`. Start with
   concrete receiver types and resolve calls at compile time. Define how imports
   and name conflicts interact with module-qualified calls. Include generic
-  receivers after generic types are available. Keep existing
+  receivers using the current generic type support where practical. Keep existing
   function forms available until equivalent extensions pass behavior and
   compatibility tests; only then consider retiring single-purpose forms.
+- [ ] **Maps and sets.** Add practical typed associative and membership
+  collections, preferably implemented in Helio using the current collection
+  and generic facilities. Define key equality, hashing, and memory ownership.
+- [ ] **General-purpose generics.** Support reusable, type-safe functions
+  and value types parameterized by types, building on existing compile-time
+  array-length specialization. Define constraints and specialization limits
+  while preserving deterministic C99 emission and ownership rules. **Paused
+  after the verified current slice:** functions infer up to eight type
+  parameters through direct values, fixed arrays, `option`, `result`, and
+  generic value structs. Generic structs take explicit type arguments and can
+  compose with those forms. Calls may supply explicit type arguments, and
+  trailing generic parameters may have concrete defaults. Generic functions
+  transfer arena owners and owner structs; generic structs can hold an arena
+  owner or a scoped handle associated with a concrete owner field. Generic
+  functions can consume scoped handles when their type parameter does not
+  appear in the result. Each function or struct supports up to 128 concrete
+  specializations. Declared constraints, generic scoped returns, and generic
+  scoped parameter defaults remain open. Resume when a later milestone needs
+  these rules or after extension functions and maps and sets are complete.
 - [ ] **Controlled C interoperability.** Design explicit, checked foreign
   declarations and C ABI bindings, including clear boundaries for operations
   whose memory safety cannot be verified. Keep C99 portability and avoid

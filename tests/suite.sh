@@ -118,12 +118,49 @@ blue
 red
 2
 '
+positive generic-explicit-defaults "$examples/functions/generic_explicit_defaults.hlo" '7
+9
+12
+7
+7
+blue
+'
+positive generic-owner "$examples/functions/generic_owner.hlo" '42
+2
+1
+'
 negative generic-repeated-type 'func same[T](a: T, b: T) -> T { a; }
 func main() { same(1, "x"); }' 2:23 \
     'type mismatch: expected T, got string' 'func main() { same(1, "x"); }' '                      ^^^'
+negative generic-explicit-mismatch 'func first[T](value: T) -> T { value; }
+func main() { println(first[string](1)); }' 2:37 \
+    'type mismatch: expected T, got int' 'func main() { println(first[string](1)); }' \
+    '                                    ^'
+negative generic-uninferred 'func seven[T]() -> T { 7; }
+func main() { println(seven()); }' 2:23 \
+    "cannot infer type argument 'T'" 'func main() { println(seven()); }' \
+    '                      ^^^^^'
+negative generic-return-only-specialization 'func one[T]() -> T { 1; }
+func main() { println(one[int]()); println(one[float]()); }' 1:22 \
+    'type mismatch: expected float, got int' 'func one[T]() -> T { 1; }' \
+    '                     ^'
+negative generic-function-arity 'func first[T](value: T) -> T { value; }
+func main() { first[int, string](1); }' 2:15 \
+    'wrong number of function type arguments: expected at most 1, got 2' \
+    'func main() { first[int, string](1); }' '              ^^^^^'
+negative generic-owner-reuse 'func identity[T](value: T) -> T { value; }
+func main() { val owner = arena_new(); val moved = identity(owner); arena_destroy(owner); }' 2:83 \
+    "use of moved arena owner 'owner'" \
+    'func main() { val owner = arena_new(); val moved = identity(owner); arena_destroy(owner); }' \
+    '                                                                                  ^^^^^'
+negative generic-scoped-reuse 'func length[T](value: T) -> int { value.len; }
+func main() { arena scratch { val xs = alloc(scratch, 1, 0); println(length(xs)); println(xs.len); } }' 2:91 \
+    "use of moved owned handle 'xs'" \
+    'func main() { arena scratch { val xs = alloc(scratch, 1, 0); println(length(xs)); println(xs.len); } }' \
+    '                                                                                          ^^'
 negative generic-owned-argument 'func identity[T](value: T) -> T { value; }
 func main() { arena scratch { val xs = alloc(scratch, 1, 0); identity(xs); } }' 2:62 \
-    'generic type argument must be a copyable value type' \
+    'generic type argument cannot escape its arena' \
     'func main() { arena scratch { val xs = alloc(scratch, 1, 0); identity(xs); } }' \
     '                                                             ^^^^^^^^'
 negative generic-nested-mismatch 'func both[T](a: option[T], b: option[T]) -> bool { true; }
@@ -138,7 +175,7 @@ func main() { val box = Box[int, string] { value: 1 }; }' 2:25 \
     '                        ^^^'
 negative generic-struct-owned 'struct Box[T] { value: T; }
 func main() { val x: Box[owned[int]] = 0; }' 2:22 \
-    'generic struct type argument must be a copyable value type' \
+    'generic struct type argument must be an unscoped value type or associated handle' \
     'func main() { val x: Box[owned[int]] = 0; }' \
     '                     ^^^'
 positive aggregates "$examples/aggregates/array_of_structs.hlo" '15
@@ -1876,7 +1913,7 @@ func get(box: generic.Box[int]) -> int { box.value; }
 func main() {
     val number = generic.Box[int] { value: 5 };
     println(get(number));
-    println(generic.lift("hi").value);
+    println(generic.lift[string]("hi").value);
 }
 PROGRAM
 positive generic-modules "$suite/modules/generic-main.hlo" '5

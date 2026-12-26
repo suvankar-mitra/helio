@@ -47,6 +47,8 @@ guided path, see the [cookbook](../cookbook/README.md).
 | [recursive_fibonacci.hlo](functions/recursive_fibonacci.hlo) | Recursion and an `if` expression as the return value. |
 | [generic_identity.hlo](functions/generic_identity.hlo) | Inferred generic function specializations for primitives and fixed arrays, repeated type checks, and recursion. |
 | [generic_nested_types.hlo](functions/generic_nested_types.hlo) | Infer type parameters through arrays, options and results, then return nested generic values. |
+| [generic_explicit_defaults.hlo](functions/generic_explicit_defaults.hlo) | Explicit function type arguments, trailing defaults, and return-only parameters. |
+| [generic_owner.hlo](functions/generic_owner.hlo) | Transfer a generic owner struct and pass scoped handles to a generic function. |
 
 ## Arrays and structs
 

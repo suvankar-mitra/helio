@@ -163,6 +163,16 @@ the fields and move the entire struct. For text, use an `owned[buffer]`
 field and read a copy with `buffer_string`. Arrays containing strings
 cannot be transferred this way.
 
+The generic `identity[T](value: T) -> T { value; }` from Chapter 03 can
+transfer a `Dataset` as well. It creates a checked specialization for that
+owner struct and consumes the caller's binding. In a generic struct, a field
+such as `data: T in pool` may become an owned handle or view when `pool` has
+the concrete type `arena_owner`. The complete
+[generic owner example](../examples/functions/generic_owner.hlo) runs this
+transfer and passes both `owned[int]` and `view[int]` to a generic `length`
+function. `length` returns an `int`; a generic function cannot return a
+scoped type parameter because the result has no arena association.
+
 ## Keep the totals and free the readings
 
 Suppose you collect readings every day. You need the raw readings only

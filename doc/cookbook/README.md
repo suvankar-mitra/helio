@@ -61,8 +61,9 @@ contracts; the book shows how to use them.
 | Value structs and fixed arrays | [Pass and return arrays](03-functions-and-data.md#pass-and-return-arrays-in-functions), [independent struct copies](03-functions-and-data.md#copies-are-independent-values) |
 | Bounds-checked indexing | [Bounds checking](03-functions-and-data.md#bounds-checking-protects-memory) |
 | Length-independent fixed-array parameters | [Accept several fixed lengths](03-functions-and-data.md#accept-several-fixed-lengths) |
-| Inferred generic functions for copyable values | [Reuse one function for several types](03-functions-and-data.md#reuse-one-function-for-several-types) |
-| Generic value structs | [Make a reusable value struct](03-functions-and-data.md#make-a-reusable-value-struct) |
+| Generic functions, explicit arguments and defaults | [Reuse one function for several types](03-functions-and-data.md#reuse-one-function-for-several-types) |
+| Generic value structs and type defaults | [Make a reusable value struct](03-functions-and-data.md#make-a-reusable-value-struct) |
+| Generic owner transfer and associated scoped handles | [Move an arena with its data](05-d-advanced-arenas.md#move-an-arena-with-its-data) |
 | String interpolation and formatting | [Format different kinds of values](01-basics-and-ergonomics.md#format-different-kinds-of-values) |
 | Tagged optional and result types | [Choose option or result](04-io-and-errors.md#choose-option-or-result) |
 | Exhaustive tagged-value matching | [Choose option or result](04-io-and-errors.md#choose-option-or-result) |
@@ -97,7 +98,7 @@ their priorities; this book will teach them when implemented.
 
 | Missing capability | What you can use today |
 | --- | --- |
-| Ownership-aware generics, maps and sets | [Generic functions](03-functions-and-data.md#reuse-one-function-for-several-types) and [generic value structs](03-functions-and-data.md#make-a-reusable-value-struct); implement small lookup algorithms yourself |
+| Generic scoped returns, maps and sets | [Owner transfer](05-d-advanced-arenas.md#move-an-arena-with-its-data) and [generic value structs](03-functions-and-data.md#make-a-reusable-value-struct); implement small lookup algorithms yourself |
 | Expanded filesystem, time, networking and serialization APIs | [Existing file and stream operations](04-io-and-errors.md#read-and-write-an-entire-file) |
 | Public foreign C calls | [Generated C99](07-c99-and-debugging.md#look-behind-a-native-executable) for inspection only |
 | Built-in concurrency or thread APIs | Sequential code and loops |

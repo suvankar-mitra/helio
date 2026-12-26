@@ -1,0 +1,27 @@
+// Execute: ./helio run doc/examples/functions/generic_explicit_defaults.hlo
+// Behavior: Explicit and defaulted type parameters select checked specializations.
+// Expected output (exit 0):
+// 7
+// 9
+// 12
+// 7
+// 7
+// blue
+
+struct Box[T = int] { value: T; }
+struct Pair[A, B = int] { first: A; second: B; }
+
+func main() {
+    println(choose[int](7, 8));
+    println(choose(9, 10));
+    val box = Box[] { value: 12 };
+    println(count(box.value));
+    println(seven());
+    println(seven[int]());
+    val pair = Pair[string] { first: "blue", second: 3 };
+    println(pair.first);
+}
+
+func choose[T = int](left: T, right: T) -> T { left; }
+func count[T](value: T) -> int { 12; }
+func seven[T = int]() -> T { 7; }

@@ -1,6 +1,34 @@
 #include "helio_host.h"
 #include "helio.h"
 
+static bool generic_function_accepts(Type *actual, Type *parameter, Function *target) {
+    if (generic_value_type(actual, 0)) return true;
+    return (actual->kind == T_OWNED || actual->kind == T_VIEW) &&
+           !type_uses_generic(target->result, parameter);
+}
+
+static void prepare_generic_call(Program *p, Node *call, Function *target) {
+    unsigned arity = 0;
+    for (Type *param = target->generic_params; param; param = param->next) arity++;
+    if ((unsigned)call->op > arity)
+        error(p, call->span, "wrong number of function type arguments: expected at most %u, got %d",
+              arity, call->op);
+    for (Type *param = target->generic_params; param && param->id < (unsigned)call->op; param = param->next)
+        if (!generic_function_accepts(call->generic_arguments[param->id], param, target))
+            error(p, call->span, "generic type argument cannot escape its arena");
+}
+
+static void complete_generic_call(Program *p, Node *call, Function *target) {
+    for (Type *param = target->generic_params; param; param = param->next) {
+        Type **slot = &call->generic_arguments[param->id];
+        if (!*slot) *slot = param->default_type;
+        if (!*slot)
+            error(p, call->span, "cannot infer type argument '%.*s'", (int)param->name.len, param->name.data);
+        if (!generic_function_accepts(*slot, param, target))
+            error(p, call->span, "generic type argument cannot escape its arena");
+    }
+}
+
 typedef struct {
     Program *program;
     Symbol *scope;
@@ -43,7 +71,8 @@ static void resolve_owner_fields(Program *p) {
                 if (type_is_scoped(f->type)) error(p, f->name, "field cannot be a scoped value");
                 continue;
             }
-            if (f->type->kind != T_OWNED && f->type->kind != T_VIEW)
+            if (f->type->kind != T_OWNED && f->type->kind != T_VIEW &&
+                !(t->generic_params && f->type->kind == T_GENERIC))
                 error(p, f->name, "only owned and view fields may use an in clause");
             if (!t->owner_field || !same(f->lifetime_name, t->owner_field->name))
                 error(p, f->lifetime_name, "field association must name an arena_owner field");
@@ -243,6 +272,8 @@ void install_builtins(Program *p) {
         {"compiler_branch_statement", "h_compiler_branch_statement", T_VOID, 1, {T_INT}, true},
         {"compiler_named_type", "h_compiler_named_type", T_INT, 2, {T_INT, T_INT}, true},
         {"compiler_generic_type", "h_compiler_generic_type", T_VOID, 2, {T_INT, T_INT}, true},
+        {"compiler_generic_default", "h_compiler_generic_default", T_VOID, 1, {T_INT}, true},
+        {"compiler_call_type_arg", "h_compiler_call_type_arg", T_VOID, 2, {T_INT, T_INT}, true},
         {"compiler_parse_generic_struct", "h_compiler_parse_generic_struct", T_BOOL, 2, {T_INT, T_INT}, true},
         {"compiler_type_generic_arity", "h_compiler_type_generic_arity", T_INT, 1, {T_INT}, true},
         {"compiler_type_generic_params", "h_compiler_type_generic_params", T_VOID, 1, {T_INT}, true},
@@ -649,10 +680,11 @@ static void *check_record(int64_t handle, HandleKind kind) {
 
 static bool open_array(Type *type) { return type && type->kind == T_ARRAY && type->length == 0; }
 
+
 static bool generic_accepts(Program *p, Node *call, Type *actual, Type *expected) {
     if (expected->kind == T_GENERIC) {
-        if (!generic_value_type(actual, 0))
-            error(p, call->span, "generic type argument must be a copyable value type");
+        if (!generic_function_accepts(actual, expected, call->function))
+            error(p, call->span, "generic type argument cannot escape its arena");
         Type **slot = &call->generic_arguments[expected->id];
         if (!*slot) *slot = actual;
         return *slot == actual;
@@ -686,6 +718,9 @@ static void replace_generic_annotations(Program *p, Node *node, Type **arguments
     if (!node) return;
     if (node->annotation && type_has_generic(node->annotation))
         node->annotation = specialize_type(p, node->annotation, arguments);
+    for (unsigned i = 0; i < 8; i++)
+        if (node->generic_arguments[i] && type_has_generic(node->generic_arguments[i]))
+            node->generic_arguments[i] = specialize_type(p, node->generic_arguments[i], arguments);
     replace_generic_annotations(p, node->a, arguments);
     replace_generic_annotations(p, node->b, arguments);
     replace_generic_annotations(p, node->c, arguments);
@@ -736,8 +771,10 @@ static Field *copy_params(Field *field, Node *call) {
     return first;
 }
 
-static bool same_concrete_signature(Function *function, Function *base, Field *params) {
+static bool same_concrete_signature(Function *function, Function *base, Field *params, Node *call) {
     if (function->template != base) return false;
+    for (Type *param = base->generic_params; param; param = param->next)
+        if (function->generic_arguments[param->id] != call->generic_arguments[param->id]) return false;
     Field *left = function->params;
     for (Field *right = params; left && right; left = left->next, right = right->next)
         if (left->type != right->type) return false;
@@ -754,6 +791,7 @@ bool h_compiler_check_open_array_accepts(int64_t actual_id, int64_t expected_id)
 int64_t h_compiler_check_specialize_call(int64_t call_id) {
     Node *call = check_record(call_id, HANDLE_NODE);
     Function *base = call->function;
+    complete_generic_call(current_check()->program, call, base);
     bool needs = false;
     for (Field *field = base->params; field; field = field->next) if (open_array(field->type)) needs = true;
     if (base->generic_params) needs = true;
@@ -761,7 +799,7 @@ int64_t h_compiler_check_specialize_call(int64_t call_id) {
     Field *params = copy_params(base->params, call);
     Program *p = current_check()->program;
     for (Function *candidate = p->functions; candidate; candidate = candidate->next) {
-        if (same_concrete_signature(candidate, base, params)) {
+        if (same_concrete_signature(candidate, base, params, call)) {
             call->function = candidate;
             return host_handle(check_handles(), candidate, HANDLE_FUNCTION);
         }
@@ -772,6 +810,8 @@ int64_t h_compiler_check_specialize_call(int64_t call_id) {
     if (count >= 128) error(p, call->span, "specialization limit exceeded (128 per function)");
     Function *special = allocate(sizeof(*special));
     *special = *base;
+    for (Type *param = base->generic_params; param; param = param->next)
+        special->generic_arguments[param->id] = call->generic_arguments[param->id];
     special->params = params; special->body = copy_node(base->body); special->symbols = NULL;
     special->generic_params = NULL;
     if (type_has_generic(base->result))
@@ -1028,6 +1068,7 @@ int64_t h_compiler_check_target(int64_t handle) {
             }
         if (!node->function) error(p, node->span, "unknown export '%.*s'", (int)node->span.len, node->span.data);
     } else node->function = find_function(p, node->span);
+    if (node->function) prepare_generic_call(p, node, node->function);
     return host_handle(check_handles(), node->function, HANDLE_FUNCTION);
 }
 
@@ -1185,8 +1226,8 @@ static bool seed_open_array(Type *type) { return type && type->kind == T_ARRAY &
 
 static bool seed_generic_accepts(Check *ctx, Node *call, Type *actual, Type *expected) {
     if (expected->kind == T_GENERIC) {
-        if (!generic_value_type(actual, 0))
-            error(ctx->program, call->span, "generic type argument must be a copyable value type");
+        if (!generic_function_accepts(actual, expected, call->function))
+            error(ctx->program, call->span, "generic type argument cannot escape its arena");
         Type **slot = &call->generic_arguments[expected->id];
         if (!*slot) *slot = actual;
         return *slot == actual;
@@ -1220,6 +1261,9 @@ static void seed_replace_generic_annotations(Program *p, Node *node, Type **argu
     if (!node) return;
     if (node->annotation && type_has_generic(node->annotation))
         node->annotation = specialize_type(p, node->annotation, arguments);
+    for (unsigned i = 0; i < 8; i++)
+        if (node->generic_arguments[i] && type_has_generic(node->generic_arguments[i]))
+            node->generic_arguments[i] = specialize_type(p, node->generic_arguments[i], arguments);
     seed_replace_generic_annotations(p, node->a, arguments);
     seed_replace_generic_annotations(p, node->b, arguments);
     seed_replace_generic_annotations(p, node->c, arguments);
@@ -1260,6 +1304,7 @@ static Field *seed_copy_params(Program *program, Field *field, Node *call) {
 }
 
 static Function *seed_specialize(Check *ctx, Node *call, Function *base) {
+    complete_generic_call(ctx->program, call, base);
     bool needs = false;
     for (Field *field = base->params; field; field = field->next) if (seed_open_array(field->type)) needs = true;
     if (base->generic_params) needs = true;
@@ -1267,6 +1312,10 @@ static Function *seed_specialize(Check *ctx, Node *call, Function *base) {
     Field *params = seed_copy_params(ctx->program, base->params, call);
     for (Function *candidate = ctx->program->functions; candidate; candidate = candidate->next) {
         if (candidate->template != base) continue;
+        bool same_types = true;
+        for (Type *param = base->generic_params; param; param = param->next)
+            if (candidate->generic_arguments[param->id] != call->generic_arguments[param->id]) same_types = false;
+        if (!same_types) continue;
         Field *a = candidate->params, *b = params;
         while (a && b && a->type == b->type) { a = a->next; b = b->next; }
         if (!a && !b) return candidate;
@@ -1276,6 +1325,8 @@ static Function *seed_specialize(Check *ctx, Node *call, Function *base) {
         if (candidate->template == base) count++;
     if (count >= 128) error(ctx->program, call->span, "specialization limit exceeded (128 per function)");
     Function *copy = allocate(sizeof(*copy)); *copy = *base;
+    for (Type *param = base->generic_params; param; param = param->next)
+        copy->generic_arguments[param->id] = call->generic_arguments[param->id];
     copy->params = params; copy->body = seed_copy_node(base->body); copy->symbols = NULL;
     copy->generic_params = NULL;
     if (type_has_generic(base->result))
@@ -1475,6 +1526,7 @@ static Type *call(Check *ctx, Node *node) {
     } else target = find_function(p, node->span);
     if (!target) error(p, node->span, "undefined function '%.*s'", (int)node->span.len, node->span.data);
     node->function = target;
+    prepare_generic_call(p, node, target);
     if (target->native && (is(node->span, "array_push") || is(node->span, "array_pop") ||
                            is(node->span, "array_capacity"))) return array_call(ctx, node);
     if (target->native && (is(node->span, "alloc") || is(node->span, "slice")))
@@ -2563,7 +2615,7 @@ void check(Program *p) {
     for (Type *type = p->types; type; type = type->next) {
         if (!type->owner_field) continue;
         for (Field *field = type->fields; field; field = field->next)
-            if (field->lifetime && field->type->element->contains_text)
+            if (field->lifetime && field->type->element && field->type->element->contains_text)
                 error(p, field->name, "arena-backed field elements cannot contain strings");
     }
     // Fix the ABI for the entire call graph before visiting recursive calls.

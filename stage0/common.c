@@ -208,16 +208,38 @@ Type *specialize_type(Program *p, Type *type, Type **arguments) {
 }
 
 bool generic_value_type(Type *type, unsigned depth) {
-    if (depth > 64 || type->kind == T_VOID || type_forbids_copy(type) || type->contains_resource)
+    if (depth > 64 || type->kind == T_VOID || type_is_scoped(type))
         return false;
+    if (type->kind == T_OWNER) return true;
     if (type->kind == T_ARRAY || type->kind == T_OPTION || type->kind == T_RESULT) {
         if (!generic_value_type(type->element, depth + 1)) return false;
         if (type->failure && !generic_value_type(type->failure, depth + 1)) return false;
     }
-    if (type->kind == T_STRUCT)
+    if (type->kind == T_STRUCT) {
+        Field *owner = NULL;
         for (Field *field = type->fields; field; field = field->next)
+            if (field->type->kind == T_OWNER) owner = field;
+        for (Field *field = type->fields; field; field = field->next) {
+            if (owner && (field->type->kind == T_OWNED || field->type->kind == T_VIEW) &&
+                same(field->lifetime_name, owner->name)) continue;
             if (!generic_value_type(field->type, depth + 1)) return false;
+        }
+    }
     return true;
+}
+
+static bool generic_struct_scoped_accepts(Type *base, Type *parameter) {
+    Field *owner = NULL;
+    for (Field *field = base->fields; field; field = field->next)
+        if (field->type->kind == T_OWNER) owner = field;
+    if (!owner) return false;
+    bool used = false;
+    for (Field *field = base->fields; field; field = field->next) {
+        if (!type_uses_generic(field->type, parameter)) continue;
+        if (field->type != parameter || !same(field->lifetime_name, owner->name)) return false;
+        used = true;
+    }
+    return used;
 }
 
 static void fill_generic_struct_instance(Program *p, Type *type) {
@@ -232,10 +254,14 @@ static void fill_generic_struct_instance(Program *p, Type *type) {
     if (type->type_arg_count != arity)
         error(p, site, "wrong number of type arguments: expected %u, got %u", arity,
               type->type_arg_count);
-    for (unsigned i = 0; i < type->type_arg_count; i++)
-        if (!type_has_generic(type->type_args[i]) &&
-            !generic_value_type(type->type_args[i], 0))
-            error(p, site, "generic struct type argument must be a copyable value type");
+    Type *param = base->generic_params;
+    for (unsigned i = 0; i < type->type_arg_count; i++, param = param->next) {
+        Type *argument = type->type_args[i];
+        if (type_has_generic(argument) || generic_value_type(argument, 0)) continue;
+        if ((argument->kind == T_OWNED || argument->kind == T_VIEW) &&
+            generic_struct_scoped_accepts(base, param)) continue;
+        error(p, site, "generic struct type argument must be an unscoped value type or associated handle");
+    }
     if (type->fields) return;
     Field **tail = &type->fields;
     for (Field *field = base->fields; field; field = field->next) {
@@ -256,6 +282,16 @@ void finalize_generic_struct_instances(Program *p, Type *base) {
 Type *instantiate_generic_struct(Program *p, Type *base, Type **arguments,
                                   unsigned count, Span site) {
     if (base->declared && base->fields && !base->generic_params)
+        error(p, site, "type is not generic");
+    if (count > 8) error(p, site, "generic type supports at most 8 arguments");
+    unsigned supplied = count;
+    for (Type *param = base->generic_params; param; param = param->next) {
+        if (param->id < supplied) continue;
+        if (!param->default_type)
+            error(p, site, "missing type argument for '%.*s'", (int)param->name.len, param->name.data);
+        arguments[count++] = specialize_type(p, param->default_type, arguments);
+    }
+    if (count != supplied && !base->generic_params)
         error(p, site, "type is not generic");
     unsigned instances = 0;
     for (Type *type = p->types; type; type = type->next) {
